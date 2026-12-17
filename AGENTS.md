@@ -92,6 +92,9 @@ pid=$(pgrep -x ELEMENTCLIENT.E)
 cat /proc/sys/kernel/yama/ptrace_scope
 ```
 
+- **Sem sudo (preferido)**: lance o cliente via `autogather/externo/nos.py --conta N -- <autologin...>`.
+  Ele vira child-subreaper, o cliente fica descendente e `/proc/<pid>/mem` é legível com
+  `ptrace_scope=1`. Também publica `logs/trilha.nos` (nós vivos; os IDs de recurso mudam).
 - Se `ptrace_scope` for `0`, leitura direta de `/proc/<pid>/mem` funciona como usuário.
 - Se for `1`, peça autorização ao usuário e use `sudo` para abrir/ler, ou (com autorização
   explícita) `sudo sysctl -w kernel.yama.ptrace_scope=0`. Evite deixar `0` sem necessidade.
