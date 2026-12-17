@@ -143,7 +143,9 @@ RTTI vtables [verified from `/tmp/re/vtables.json`]: `CECMonster 0xdef3ac`, `CEC
 0xe22170`. So `vtable == 0xdef3ac` ⇒ monster, `0xdefa58` ⇒ service NPC; or look the tid up in
 MONSTER_ESSENCE [hyp, not checked live].
 
-Level / current HP / max HP in CECNPC: not mapped. Community 1.4.x tables put them right after
+Level / current HP / max HP in CECNPC: **see re/notes/combat-natives.md** (static: level `+0x124`,
+cur HP `+0x12c`, max HP `+0x178`, target id `+0x1fc`); the community guesses below are wrong.
+Old text: Community 1.4.x tables put them right after
 `tid` (level ≈ `+0x120`, cur HP ≈ `+0x128`, max HP ≈ `+0x168` here, given this build's id/tid
 are 4 bytes lower) [hyp, unverified]. Check live: a full-HP mob should show
 `cur == max == MONSTER_ESSENCE.life` and level == `+0x220` of its record.

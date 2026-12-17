@@ -147,3 +147,5 @@ status  = "hypothesis"
 network/session object), not `cdecl(int 0)`. The Payload's `revive` verb called it without
 `ecx`, so the Daemon no longer uses it (`PayloadExecutor::reviveInTown` returns false) until the
 revive path is mapped again (phase 0.4 step 8).
+`0x851150` is PlayerAPI.ReviveByItem (calls `0x6d2d00`, C2S 5, thiscall on the session); the real
+AcceptRevive binding is `0x850f20` (C2S 0x57). Details: re/notes/combat-natives.md.

@@ -29,5 +29,5 @@ logs/
 /The Classic PW 1.4.4
 
 # Reverse-engineering toolchain (scripts/re-setup)
-/.tools/
+/tools/
 /re/.venv/

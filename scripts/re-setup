@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Installs the reverse-engineering toolchain inside the repo (outside git, in .tools/):
+# Installs the reverse-engineering toolchain inside the repo (outside git, in tools/):
 #   - Temurin JDK and Ghidra (pinned, sha256-checked)
 #   - Python env re/.venv (uv: pyghidra, capstone, lief; locked in re/uv.lock)
-#   - the analyzed Ghidra project of the ORIGINAL ELEMENTCLIENT.EXE (.tools/re-proj)
+#   - the analyzed Ghidra project of the ORIGINAL ELEMENTCLIENT.EXE (tools/re-proj)
 # Usage: scripts/re-setup [--tools-only | --import-project DIR]   # DIR: an already analyzed project
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-tools=$root/.tools
+tools=$root/tools
 mkdir -p "$tools/downloads"
 
 JDK_URL=https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.5.1%2B2/OpenJDK25U-jdk_x64_linux_hotspot_25.0.5.1_2.tar.gz

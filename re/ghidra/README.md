@@ -1,6 +1,6 @@
 # Reverse-engineering toolchain
 
-Everything lives in the repo (outside git: `.tools/`, `re/.venv/`):
+Everything lives in the repo (outside git: `tools/`, `re/.venv/`):
 
 ```bash
 scripts/re-setup                          # JDK + Ghidra 12.2 (pinned, sha256), uv env, analyzed project

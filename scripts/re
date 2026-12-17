@@ -5,9 +5,9 @@
 #   scripts/re python   # REPL with pyghidra/capstone/lief
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-export JAVA_HOME=$root/.tools/jdk-25.0.5.1+2
-export GHIDRA_INSTALL_DIR=$root/.tools/ghidra_12.2_PUBLIC
-export TCG_RE_PROJ=${TCG_RE_PROJ:-$root/.tools/re-proj}
+export JAVA_HOME=$root/tools/jdk-25.0.5.1+2
+export GHIDRA_INSTALL_DIR=$root/tools/ghidra_12.2_PUBLIC
+export TCG_RE_PROJ=${TCG_RE_PROJ:-$root/tools/re-proj}
 export TCG_CLIENT_EXE="$root/The Classic PW 1.4.4/ELEMENTCLIENT.EXE"
 [[ -d $GHIDRA_INSTALL_DIR ]] || { echo "run scripts/re-setup first" >&2; exit 1; }
 [[ ${1:-} == python ]] && shift
