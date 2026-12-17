@@ -140,3 +140,10 @@ status  = "hypothesis"
    After a gather of a new material, `free` should drop by 1. Stacking onto an existing stack
    leaves it unchanged, and the matching item's `+0x14` count goes up instead.
 4. Equip (`+0xf9c`) should report size 0x26, which confirms the inventory struct layout.
+
+## Correction (phase 0.4)
+
+`0x5cab40` starts `push ecx; push esi; ...; add ecx, 0x110`: it is a **thiscall** (ecx = a
+network/session object), not `cdecl(int 0)`. The Payload's `revive` verb called it without
+`ecx`, so the Daemon no longer uses it (`PayloadExecutor::reviveInTown` returns false) until the
+revive path is mapped again (phase 0.4 step 8).
