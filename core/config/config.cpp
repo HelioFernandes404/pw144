@@ -76,7 +76,8 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   c.keyringApp = opt<std::string>(a, "account", "keyring_app", c.keyringApp);
 
   auto& cl = section(doc, "client", true);
-  onlyKeys(cl, "client", {"original", "copy", "wineprefix", "window_class", "choose_click", "executor", "payload_port"});
+  onlyKeys(cl, "client",
+           {"original", "copy", "wineprefix", "window_class", "choose_click", "executor", "payload_port", "no_tree_collision"});
   c.original = resolve(need<std::string>(cl, "client", "original"), root);
   c.copy = resolve(opt<std::string>(cl, "client", "copy", "build/clients/account-" + std::to_string(c.id)), root);
   c.wineprefix = resolve(opt<std::string>(cl, "client", "wineprefix", "~/.local/share/wineprefixes/theclassicpw"), root);
@@ -94,6 +95,7 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
     c.executor = AccountConfig::Executor::Payload;
   else
     bad("client", "executor must be \"bridge\" or \"payload\"");
+  c.noTreeCollision = opt<bool>(cl, "client", "no_tree_collision", false);
   auto port = opt<std::int64_t>(cl, "client", "payload_port", 47100 + c.id);
   if (port < 1024 || port > 65535) bad("client", "payload_port must be 1024..65535");
   c.payloadPort = static_cast<std::uint16_t>(port);

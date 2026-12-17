@@ -156,6 +156,21 @@ PrepareReport prepareClient(const PrepareOptions& o) {
     if (current != onlyPickup) throw std::runtime_error("Client copy executable was modified by someone else");
   }
 
+  {
+    // trees.pck <-> grasses.pck (reflink copies of the originals; never renames the originals).
+    auto place = [&](const char* from, const char* to) {
+      fs::path tmp = o.copy / (std::string(to) + ".tcgtmp");
+      fs::copy_file(o.original / from, tmp, fs::copy_options::overwrite_existing);
+      fs::rename(tmp, o.copy / to);
+    };
+    bool swapped = fs::file_size(o.copy / "trees.pck") == fs::file_size(o.original / "grasses.pck");
+    if (o.swapTreesGrasses != swapped) {
+      place("trees.pck", o.swapTreesGrasses ? "grasses.pck" : "trees.pck");
+      place("grasses.pck", o.swapTreesGrasses ? "trees.pck" : "grasses.pck");
+    }
+    r.steps.push_back(o.swapTreesGrasses ? "trees.pck/grasses.pck swapped (no tree collision)"
+                                         : "trees.pck/grasses.pck original");
+  }
   const bool payload = !o.payloadDll.empty();
   fs::path script = o.copy / "script" / "interfaces" / "autogather.lua";
   if (payload) {

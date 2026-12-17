@@ -99,8 +99,11 @@ double distance3d(const Vec3& a, const Vec3& b) {
   return std::sqrt(dx * dx + dy * dy + dz * dz);
 }
 
-namespace hv {  // hypothesis offsets until the live check promotes them to re/symbols.toml
-constexpr std::uint32_t cur_hp = 0x4cc, cur_mp = 0x4d0, max_hp = 0x518, max_mp = 0x51c;
+namespace hv {
+// HP/MP: confirmed (re/symbols.toml). Dead bit and inventory stay "hypothesis" in re/symbols.toml
+// until seen live on a death / a full pack; kept here, validated by range checks, until then.
+constexpr std::uint32_t cur_hp = offsets::host::cur_hp, cur_mp = offsets::host::cur_mp;
+constexpr std::uint32_t max_hp = offsets::host::max_hp, max_mp = offsets::host::max_mp;
 constexpr std::uint32_t state = 0x764, dead_bit = 0x80;
 constexpr std::uint32_t pack = 0xf98, pack_vtable = 0xdf0444, pack_items = 0x0c, pack_size = 0x10;
 }  // namespace hv

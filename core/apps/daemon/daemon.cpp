@@ -47,8 +47,8 @@ class WineClient final : public features::ClientControl {
     // EC.log is rewritten by every Client start; Wine double-forks, the Daemon (subreaper)
     // stays the Client's ancestor so /proc/<pid>/mem is readable under ptrace_scope=1.
     platform::SpawnOptions o;
-    o.argv = {"wine",         "ELEMENTCLIENT.EXE", "startbypatcher", "user:" + *user,
-              "pwd:" + *pass, "area:" + c_.area,   "role:" + c_.role};
+    o.argv = {"wine",         "ELEMENTCLIENT.EXE", "startbypatcher",  "user:" + *user,
+              "pwd:" + *pass, "area:" + c_.area,   "role:" + c_.role, "console:1"};
     // No vsync wait: on a hidden workspace the compositor stops frame callbacks and a blocking
     // present would stall the Client's game loop (the character then walks at ~0.5 m/s).
     o.env = {{"WINEPREFIX", c_.wineprefix.string()},
@@ -360,6 +360,10 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         bool sent =
             exec.requestMapMines(req.value("x_min", 0), req.value("z_min", 0), req.value("x_max", 0), req.value("z_max", 0));
         server.send(msg.client, json{{"type", "map.request"}, {"sent", sent}}.dump());
+      } else if (type == "move.to") {  // debug: only with the Route stopped (tcg route-stop)
+        bool ok = !routeWanted && view.host.has_value();
+        if (ok) exec.moveTo({req.value("x", 0.0F), req.value("y", view.host->position.y), req.value("z", 0.0F)});
+        server.send(msg.client, json{{"type", "move.to"}, {"sent", ok}}.dump());
       } else if (type == "relog") {
         session.requestRelog("cli");
         server.send(msg.client, json{{"type", "ok"}}.dump());

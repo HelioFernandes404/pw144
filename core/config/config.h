@@ -24,6 +24,7 @@ struct AccountConfig {
   enum class Executor { Bridge, Payload };
   Executor executor = Executor::Bridge;
   std::uint16_t payloadPort = 0;  // default 47100 + id
+  bool noTreeCollision = false;   // [client] no_tree_collision: swap trees.pck/grasses.pck in the copy
 
   features::RouteConfig route;
   features::SessionConfig session;

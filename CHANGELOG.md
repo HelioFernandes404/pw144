@@ -2,6 +2,33 @@
 
 All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 
+## [0.3.0] - 2026-12-17
+
+### Added
+- Route Area: `[route] area` polygon; the Payload asks the server for its map Mine list every
+  `map_refresh_s` (no map opened) and the planner picks the best Materials per second among
+  available Mines; with none available, it goes to the first to respawn and waits there.
+  `route.weights` per category (0 excludes). Waypoints are only a fallback patrol.
+- Route Session replaces Route Lap; events `route.session_*`, `route.target_chosen`,
+  `route.mine_gone` (taken / not_there / unreachable), `route.fallback`,
+  `map.respawn_observed`; `tcg stats`: per hour, sessions, respawn times per Material.
+- Character watch: HP/MP (validated live), death (Incident, revive in town via the Payload,
+  then relog), inventory free slots (low: notice; full: Route paused + Incident).
+- `[client] no_tree_collision`: `prepare-client` swaps `trees.pck`/`grasses.pck` in the copy
+  (most trees lose their collision; validated in game). Client launched with `console:1`.
+- `tcg map-mines`, `tcg map-request`, `tcg move-to` (debug, Route stopped).
+- `re/symbols.toml`: map Mine list globals, `send_packet`, server feature bit, host HP/MP
+  (confirmed); dead bit, inventory, revive in town (hypothesis until seen live).
+
+### Fixed (live)
+- A planned Mine is approached only within 25 m (objects are visible ~100 m away).
+- A Mine the auto move cannot reach (no progress for 12 s) is dropped with its whole cluster
+  for 30 min instead of being retried one by one.
+
+### Known
+- One cluster at x 2400..2490, z -3366..-3400 is blocked by a terrain object (map model, not
+  a tree); it is dropped automatically. Route Area is still the provisional rectangle.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

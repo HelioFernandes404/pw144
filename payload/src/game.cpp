@@ -59,9 +59,9 @@ void* dialogByName(void* manager, const char* name) {
 bool verified = false;
 
 // Map Mine list request (hypothesis until promoted to re/symbols.toml after the live check).
-constexpr std::uint32_t kSendPacket = 0x0093c220;      // ecx = opcode, edx = data, push len; caller pops
-constexpr std::uint32_t kServerFeatures = 0x010ea57c;  // bit 0x40: map Mines feature
-constexpr std::uint32_t kMapMinesOpcode = 0x460;
+constexpr std::uint32_t kSendPacket = offsets::functions::send_packet;        // ecx = opcode, edx = data, push len; caller pops
+constexpr std::uint32_t kServerFeatures = offsets::globals::server_features;  // bit 0x40: map Mines feature
+constexpr std::uint32_t kMapMinesOpcode = offsets::constants::map_mines::opcode;
 constexpr std::uint32_t kReviveInTown = 0x005cab40;  // void __cdecl(int 0), re/notes/host-vitals-inventory.md
 constexpr std::uint32_t kHostState = 0x764, kDeadBit = 0x80;
 

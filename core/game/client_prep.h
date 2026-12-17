@@ -16,6 +16,9 @@ struct PrepareOptions {
   std::filesystem::path bridgeXml;  // bridge/interfaces/autogather.xml
   // Set: install this Payload (VERSION.dll) and leave the Lua Bridge out. Empty: Lua Bridge.
   std::filesystem::path payloadDll;
+  // Swap trees.pck and grasses.pck in the copy: most trees lose their collision (the old
+  // community trick). Off: the copy keeps the original archives.
+  bool swapTreesGrasses = false;
 };
 
 struct PrepareReport {

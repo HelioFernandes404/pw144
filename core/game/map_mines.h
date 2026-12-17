@@ -1,4 +1,5 @@
 #pragma once
+#include "game/offsets.h"
 // Mines the server lists on the world map (TC144 materiaismapa, re/notes/map-materials.md):
 // position, tid and respawn deadline for every Mine of the requested map rectangle.
 // Addresses are hypotheses until the live check promotes them to re/symbols.toml.
@@ -25,19 +26,19 @@ struct MapMines {
   std::vector<MapMine> mines;
 };
 
-namespace mapmat {
-inline constexpr std::uint32_t valid = 0x0112d3d3;
-inline constexpr std::uint32_t world_id = 0x0112d484;
-inline constexpr std::uint32_t count = 0x0112d50c;
-inline constexpr std::uint32_t entries = 0x0112d510;  // stride 0xc
-inline constexpr std::uint32_t entry_size = 0xc;
-inline constexpr std::uint32_t types = 0x010d5090;  // stride 0x18, +0 tid
-inline constexpr std::uint32_t type_size = 0x18;
-inline constexpr std::uint32_t type_count = 0x0113b64c;
-inline constexpr std::uint32_t last_frame_ms = 0x010d506c;
-inline constexpr std::uint32_t last_request_ms = 0x010d5068;
-inline constexpr std::uint32_t world_current_id = 0x90;  // offset in the world object
-inline constexpr int max_entries = 1600;
+namespace mapmat {  // re/symbols.toml (generated offsets.h)
+inline constexpr std::uint32_t valid = offsets::globals::map_mines_valid;
+inline constexpr std::uint32_t world_id = offsets::globals::map_mines_world_id;
+inline constexpr std::uint32_t count = offsets::globals::map_mines_count;
+inline constexpr std::uint32_t entries = offsets::globals::map_mines_entries;
+inline constexpr std::uint32_t entry_size = offsets::constants::map_mines::entry_size;
+inline constexpr std::uint32_t types = offsets::globals::map_mine_types;
+inline constexpr std::uint32_t type_size = offsets::constants::map_mines::type_size;
+inline constexpr std::uint32_t type_count = offsets::globals::map_mine_type_count;
+inline constexpr std::uint32_t last_frame_ms = offsets::globals::map_mines_last_frame_ms;
+inline constexpr std::uint32_t last_request_ms = offsets::globals::map_mines_last_request_ms;
+inline constexpr std::uint32_t world_current_id = offsets::world::world_id;
+inline constexpr int max_entries = static_cast<int>(offsets::constants::map_mines::max_entries);
 }  // namespace mapmat
 
 // nullopt when the globals are unreadable. `world` is the current world object (0 = unknown).

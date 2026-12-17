@@ -237,6 +237,9 @@ int main(int argc, char** argv) {
                                     {"z_min", std::stoi(a.flag("z-min", "-3500"))},
                                     {"x_max", std::stoi(a.flag("x-max", "3100"))},
                                     {"z_max", std::stoi(a.flag("z-max", "-1400"))}}));
+    if (cmd == "move-to")
+      return print(
+          ask(account(a), {{"type", "move.to"}, {"x", std::stof(a.flag("x", "0"))}, {"z", std::stof(a.flag("z", "0"))}}));
     if (cmd == "route-start") return print(ask(account(a), {{"type", "route.start"}}));
     if (cmd == "route-stop") return print(ask(account(a), {{"type", "route.stop"}}));
     if (cmd == "stats") return print(stats(account(a), std::stod(a.flag("hours", "24"))));
@@ -244,7 +247,8 @@ int main(int argc, char** argv) {
       auto c = account(a);
       fs::path root = a.flag("root", fs::current_path().string());
       tcg::game::PrepareOptions po{
-          c.original, c.copy, root / "bridge" / "autogather.lua", root / "bridge" / "interfaces" / "autogather.xml", {}};
+          c.original, c.copy,           root / "bridge" / "autogather.lua", root / "bridge" / "interfaces" / "autogather.xml",
+          {},         c.noTreeCollision};
       if (c.executor == tcg::config::AccountConfig::Executor::Payload) {
         po.payloadDll = root / "build" / "payload" / "version.dll";
         if (!fs::exists(po.payloadDll)) return print({{"error", "build the Payload first: scripts/build-payload"}});
