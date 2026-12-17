@@ -28,6 +28,8 @@ TEST_CASE("bridge writes numbered commands and drops acked ones") {
   CHECK(cmd.find("moveto") == std::string::npos);
   CHECK(cmd.find("gather") != std::string::npos);
 
+  platform::atomicWrite(dir / "bridge.state", "v1\t12");  // partial write: last good state kept
+  CHECK(b.poll());
   clock.advance(10'000);
   CHECK_FALSE(b.poll());  // stale report
   std::filesystem::remove_all(dir);

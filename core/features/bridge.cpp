@@ -38,10 +38,10 @@ std::optional<double> BridgeExecutor::stateAge() const { return platform::ageSec
 
 std::optional<ExecutorState> BridgeExecutor::poll() {
   auto text = platform::readFile(logs_ / "bridge.state");
-  if (!text) return std::nullopt;
-  auto st = parseState(*text);
-  if (!st) return std::nullopt;
-  if (clock_.epochMs() / 1000 - st->epochS > staleAfterS_) return std::nullopt;
+  auto st = text ? parseState(*text) : std::nullopt;
+  if (st) lastGood_ = st;
+  else st = lastGood_;
+  if (!st || clock_.epochMs() / 1000 - st->epochS > staleAfterS_) return std::nullopt;
   if (st->lastDone > acked_) {
     acked_ = st->lastDone;
     bool changed = false;
@@ -51,7 +51,6 @@ std::optional<ExecutorState> BridgeExecutor::poll() {
     }
     if (changed) flush();
   }
-  // Commands older than 10 s are useless (the Bridge refuses them anyway): drop.
   return st;
 }
 

@@ -130,7 +130,8 @@ PrepareReport prepareClient(const PrepareOptions& o) {
   PrepareReport r;
   if (fs::is_symlink(o.copy)) throw std::runtime_error("Client copy must not be a symlink");
   if (!fs::exists(o.copy)) {
-    auto res = platform::run({"cp", "-a", "--reflink=auto", o.original.string(), o.copy.string()}, std::chrono::minutes(30));
+    fs::create_directories(o.copy.parent_path());
+    auto res = platform::run({"cp", "-a", "--reflink=auto", fs::canonical(o.original).string(), o.copy.string()}, std::chrono::minutes(30));
     if (res.exitCode != 0) throw std::runtime_error("copying the Client failed");
     r.copied = true;
     r.steps.push_back("copied original install");

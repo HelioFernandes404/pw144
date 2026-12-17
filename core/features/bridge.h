@@ -34,6 +34,7 @@ class BridgeExecutor final : public ActionExecutor {
   std::uint64_t seq_;
   std::deque<std::pair<std::uint64_t, std::string>> pending_;
   std::uint64_t acked_ = 0;
+  std::optional<ExecutorState> lastGood_;  // Lua writes non-atomically: bridge partial reads
 };
 
 }  // namespace tcg::features
