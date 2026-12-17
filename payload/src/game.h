@@ -14,8 +14,6 @@ bool setItemText(const char* dialog, const char* item, const char* utf8Text, std
 bool dialogCommand(const char* dialog, const char* command, std::string& error);
 bool dialogVisible(const char* dialog);
 // C2S 1120: ask the server for the map Mine list of a world rect (re/notes/map-materials.md).
-// Revive in town (C2S command 4); only while the host is dead.
-bool reviveInTown(std::string& error);
 bool requestMapMines(int xMin, int zMin, int xMax, int zMax, std::string& error);
 
 }  // namespace tcg::payload

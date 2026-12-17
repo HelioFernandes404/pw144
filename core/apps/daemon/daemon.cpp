@@ -232,7 +232,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     auto dumpPid = pidForDump.value_or(0);
     if (name == ev::HostDied::kName) {
       log.recordIncident("death", "the character died", dumpPid);
-      platform::notify("tcg: character died", "reviving in town");
+      platform::notify("tcg: character died", "stopped, Incident recorded");
     } else if (name == ev::InventoryFull::kName) {
       log.recordIncident("inventory_full", "no free inventory slot", dumpPid);
       platform::notify("tcg: inventory full", "Route stopped until slots are freed");
