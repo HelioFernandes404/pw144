@@ -21,6 +21,9 @@ struct AccountConfig {
   std::filesystem::path wineprefix;
   std::string windowClass = "elementclient";
   int chooseX = 379, chooseY = 716;
+  enum class Executor { Bridge, Payload };
+  Executor executor = Executor::Bridge;
+  std::uint16_t payloadPort = 0;  // default 47100 + id
 
   features::RouteConfig route;
   features::SessionConfig session;

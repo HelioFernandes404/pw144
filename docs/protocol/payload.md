@@ -1,4 +1,26 @@
-# Payload protocol (Daemon ⇄ Payload) — planned for 0.2
+# Payload protocol v1 (Daemon ⇄ Payload)
 
-TCP on 127.0.0.1, length-prefixed binary frames (ADR 0004). Specified together with the
-Payload in 0.2; until then the Lua Bridge (bridge.md) is the executor.
+The Payload is `version.dll` in the Account's Client copy (proxy of system32 `version.dll`,
+ADR 0006), loaded with `WINEDLLOVERRIDES=version=n,b`. It is dormant unless
+`TCG_PAYLOAD_PORT` is set. The Daemon listens on `127.0.0.1:<payload_port>` (default
+`47100 + account id`); the Payload connects and reconnects every 2 s.
+
+## Framing
+
+`u32 length (little-endian)` of `[u8 type][body]`; body is UTF-8, fields separated by tabs.
+Frames over 1 MiB close the connection.
+
+| type | direction | body |
+|---|---|---|
+| 1 hello | Payload → Daemon | `tcg-payload\t<protocol=1>\t<pid>\t<version>` |
+| 2 command | Daemon → Payload | `<seq>\t<verb>\t<args...>` — verbs as in [bridge.md](bridge.md) |
+| 3 state | Payload → Daemon, every 500 ms | `<ready 0\|1>\t<challenge_visible 0\|1>\t<last_seq>\t<last_error>` |
+
+## Semantics
+
+- `ready` = the Payload verified build 2457 (mapped code at every called address and the
+  navigator patch bytes). Until then it executes nothing and the Daemon treats it as absent.
+- Commands are queued and run on the Client's UI thread (subclassed main window procedure),
+  one per window message, so `SetItemText` and `OnCommand` never share a frame.
+- Native calls: [re/notes/native-calls.md](../../re/notes/native-calls.md).
+- The Daemon treats the Payload as dead when no `state` arrives for 5 s.

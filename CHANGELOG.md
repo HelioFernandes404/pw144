@@ -2,6 +2,21 @@
 
 All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 
+## [0.2.0] - 2026-12-17
+
+### Added
+- Payload: `version.dll` proxy (MinGW i686) loaded by the Client; TCP framed protocol to the
+  Daemon; commands run on the UI thread through native calls (Pickup, auto move, SetItemText,
+  OnCommand, IsShow) found by disassembling the Lua bindings; refuses to act unless build 2457
+  and the navigator patch are verified.
+- `PayloadExecutor` in the Daemon; `[client] executor = "bridge" | "payload"`;
+  `tcg prepare-client` installs the Payload and leaves the Lua Bridge out in payload mode.
+- `scripts/build-payload`; Ghidra helper scripts in `re/ghidra/`; `re/notes/native-calls.md`.
+
+### Pending
+- Live smoke with a logged-in session (Pickup/MoveTo/OnCommand through the Payload) before
+  switching the default executor to `payload` and removing the Lua Bridge.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added

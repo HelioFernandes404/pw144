@@ -1,0 +1,19 @@
+LIBRARY version
+EXPORTS
+  GetFileVersionInfoA = tcg_GetFileVersionInfoA
+  GetFileVersionInfoByHandle = tcg_GetFileVersionInfoByHandle
+  GetFileVersionInfoExA = tcg_GetFileVersionInfoExA
+  GetFileVersionInfoExW = tcg_GetFileVersionInfoExW
+  GetFileVersionInfoSizeA = tcg_GetFileVersionInfoSizeA
+  GetFileVersionInfoSizeExA = tcg_GetFileVersionInfoSizeExA
+  GetFileVersionInfoSizeExW = tcg_GetFileVersionInfoSizeExW
+  GetFileVersionInfoSizeW = tcg_GetFileVersionInfoSizeW
+  GetFileVersionInfoW = tcg_GetFileVersionInfoW
+  VerFindFileA = tcg_VerFindFileA
+  VerFindFileW = tcg_VerFindFileW
+  VerInstallFileA = tcg_VerInstallFileA
+  VerInstallFileW = tcg_VerInstallFileW
+  VerLanguageNameA = tcg_VerLanguageNameA
+  VerLanguageNameW = tcg_VerLanguageNameW
+  VerQueryValueA = tcg_VerQueryValueA
+  VerQueryValueW = tcg_VerQueryValueW

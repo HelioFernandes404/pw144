@@ -76,7 +76,7 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   c.keyringApp = opt<std::string>(a, "account", "keyring_app", c.keyringApp);
 
   auto& cl = section(doc, "client", true);
-  onlyKeys(cl, "client", {"original", "copy", "wineprefix", "window_class", "choose_click"});
+  onlyKeys(cl, "client", {"original", "copy", "wineprefix", "window_class", "choose_click", "executor", "payload_port"});
   c.original = resolve(need<std::string>(cl, "client", "original"), root);
   c.copy = resolve(opt<std::string>(cl, "client", "copy", "build/clients/account-" + std::to_string(c.id)), root);
   c.wineprefix = resolve(opt<std::string>(cl, "client", "wineprefix", "~/.local/share/wineprefixes/theclassicpw"), root);
@@ -87,6 +87,16 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
     c.chooseX = static_cast<int>((*click)[0].value_or<std::int64_t>(0));
     c.chooseY = static_cast<int>((*click)[1].value_or<std::int64_t>(0));
   }
+  auto executor = opt<std::string>(cl, "client", "executor", "bridge");
+  if (executor == "bridge")
+    c.executor = AccountConfig::Executor::Bridge;
+  else if (executor == "payload")
+    c.executor = AccountConfig::Executor::Payload;
+  else
+    bad("client", "executor must be \"bridge\" or \"payload\"");
+  auto port = opt<std::int64_t>(cl, "client", "payload_port", 47100 + c.id);
+  if (port < 1024 || port > 65535) bad("client", "payload_port must be 1024..65535");
+  c.payloadPort = static_cast<std::uint16_t>(port);
   if (fs::weakly_canonical(c.copy) == fs::weakly_canonical(c.original)) bad("client", "copy must differ from original");
 
   auto& r = section(doc, "route", true);

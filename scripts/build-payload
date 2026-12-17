@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Cross-compiles the Payload (VERSION.dll, i686 MinGW) into build/payload/version.dll.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[ -f build/build.ninja ] || cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug >/dev/null
+ninja -C build tcg_generated >/dev/null
+[ -f build/payload/build.ninja ] || cmake -S payload -B build/payload -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_TOOLCHAIN_FILE="$PWD/cmake/toolchain-mingw32.cmake" -DTCG_GENERATED="$PWD/build/generated" >/dev/null
+ninja -C build/payload

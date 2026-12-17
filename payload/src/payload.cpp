@@ -1,0 +1,224 @@
+// Payload entry: a worker thread connects to the Daemon (TCP 127.0.0.1:$TCG_PAYLOAD_PORT,
+// docs/protocol/payload.md), queues commands, and runs them on the Client's UI thread through a
+// subclassed window procedure. Dormant (pure VERSION.dll proxy) when the port is not set.
+#include <winsock2.h>  // must precede windows.h
+
+#include <windows.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <string>
+#include <vector>
+
+#include "game.h"
+
+bool tcgLoadRealVersion();
+
+namespace {
+
+constexpr UINT kRunMessage = WM_APP + 0x54;
+constexpr UINT kProbeMessage = WM_APP + 0x55;
+constexpr std::uint8_t kHello = 1, kCommand = 2, kState = 3;
+constexpr int kProtocol = 1;
+
+CRITICAL_SECTION gLock;
+std::deque<std::string> gQueue;  // command lines "<seq>\t<verb>\t<args...>"
+volatile LONG gChallengeVisible = 0;
+volatile LONG gReady = 0;  // build verified on the UI thread
+std::uint64_t gLastSeq = 0;
+std::string gLastError;
+HWND gWindow = nullptr;
+WNDPROC gOriginal = nullptr;
+
+void lock() { EnterCriticalSection(&gLock); }
+void unlock() { LeaveCriticalSection(&gLock); }
+
+std::vector<std::string> split(const std::string& s) {
+  std::vector<std::string> out;
+  std::size_t start = 0;
+  while (start <= s.size()) {
+    std::size_t tab = s.find('\t', start);
+    if (tab == std::string::npos) tab = s.size();
+    out.push_back(s.substr(start, tab - start));
+    start = tab + 1;
+  }
+  return out;
+}
+
+void runOne() {
+  std::string line;
+  lock();
+  if (!gQueue.empty()) {
+    line = gQueue.front();
+    gQueue.pop_front();
+  }
+  bool more = !gQueue.empty();
+  unlock();
+  if (line.empty()) return;
+  auto f = split(line);
+  std::string error;
+  bool ok = false;
+  const std::string& verb = f.size() > 1 ? f[1] : std::string();
+  auto arg = [&](std::size_t i) -> const char* { return i < f.size() ? f[i].c_str() : ""; };
+  if (!gReady)
+    error = "payload not ready";
+  else if (verb == "moveto" && f.size() >= 5)
+    ok = tcg::payload::moveTo(std::strtof(arg(2), nullptr), std::strtof(arg(3), nullptr), std::strtof(arg(4), nullptr), error);
+  else if (verb == "gather" && f.size() >= 3)
+    ok = tcg::payload::gather(static_cast<int>(std::strtol(arg(2), nullptr, 10)), error);
+  else if (verb == "stop")
+    ok = tcg::payload::stopMove(error);
+  else if (verb == "settext" && f.size() >= 4)
+    ok = tcg::payload::setItemText(arg(2), arg(3), arg(4), error);
+  else if (verb == "command" && f.size() >= 4)
+    ok = tcg::payload::dialogCommand(arg(2), arg(3), error);
+  else
+    error = "bad command";
+  lock();
+  gLastSeq = std::strtoull(arg(0), nullptr, 10);
+  gLastError = ok ? std::string() : verb + ": " + error;
+  unlock();
+  // One command per message: SetItemText and OnCommand never share a frame.
+  if (more) PostMessageA(gWindow, kRunMessage, 0, 0);
+}
+
+LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  if (msg == kRunMessage) {
+    runOne();
+    return 0;
+  }
+  if (msg == kProbeMessage) {
+    if (!gReady) {
+      std::string why;
+      if (tcg::payload::verifyBuild(why))
+        InterlockedExchange(&gReady, 1);
+      else {
+        lock();
+        gLastError = "verify: " + why;
+        unlock();
+      }
+    }
+    InterlockedExchange(&gChallengeVisible, tcg::payload::dialogVisible("Win_TC144CaptchaMina") ? 1 : 0);
+    return 0;
+  }
+  return CallWindowProcA(gOriginal, hwnd, msg, wp, lp);
+}
+
+struct Found {
+  HWND hwnd = nullptr;
+  long area = 0;
+};
+
+BOOL CALLBACK enumWindows(HWND hwnd, LPARAM lp) {
+  DWORD pid = 0;
+  GetWindowThreadProcessId(hwnd, &pid);
+  if (pid != GetCurrentProcessId() || !IsWindowVisible(hwnd)) return TRUE;
+  RECT r;
+  GetClientRect(hwnd, &r);
+  long area = (r.right - r.left) * (r.bottom - r.top);
+  auto* f = reinterpret_cast<Found*>(lp);
+  if (area > f->area) *f = {hwnd, area};
+  return TRUE;
+}
+
+bool hookWindow() {
+  Found f;
+  EnumWindows(enumWindows, reinterpret_cast<LPARAM>(&f));
+  if (!f.hwnd || f.area < 320 * 200) return false;
+  gWindow = f.hwnd;
+  gOriginal = reinterpret_cast<WNDPROC>(SetWindowLongPtrA(gWindow, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(windowProc)));
+  return gOriginal != nullptr;
+}
+
+bool sendFrame(SOCKET s, std::uint8_t type, const std::string& body) {
+  std::uint32_t len = static_cast<std::uint32_t>(body.size() + 1);
+  std::string frame(reinterpret_cast<const char*>(&len), 4);
+  frame += static_cast<char>(type);
+  frame += body;
+  std::size_t done = 0;
+  while (done < frame.size()) {
+    int n = send(s, frame.data() + done, static_cast<int>(frame.size() - done), 0);
+    if (n <= 0) return false;
+    done += static_cast<std::size_t>(n);
+  }
+  return true;
+}
+
+void session(SOCKET s) {
+  char hello[128];
+  std::snprintf(hello, sizeof hello, "tcg-payload\t%d\t%lu\t0.2.0", kProtocol, GetCurrentProcessId());
+  if (!sendFrame(s, kHello, hello)) return;
+  u_long nonblocking = 1;
+  ioctlsocket(s, FIONBIO, &nonblocking);
+  std::string buffer;
+  DWORD nextState = 0;
+  for (;;) {
+    char chunk[4096];
+    int n = recv(s, chunk, sizeof chunk, 0);
+    if (n == 0) return;
+    if (n < 0 && WSAGetLastError() != WSAEWOULDBLOCK) return;
+    if (n > 0) buffer.append(chunk, static_cast<std::size_t>(n));
+    while (buffer.size() >= 5) {
+      std::uint32_t len;
+      std::memcpy(&len, buffer.data(), 4);
+      if (len == 0 || len > (1u << 20)) return;
+      if (buffer.size() < 4 + len) break;
+      std::uint8_t type = static_cast<std::uint8_t>(buffer[4]);
+      std::string body = buffer.substr(5, len - 1);
+      buffer.erase(0, 4 + len);
+      if (type == kCommand && gWindow) {
+        lock();
+        gQueue.push_back(body);
+        while (gQueue.size() > 64) gQueue.pop_front();
+        unlock();
+        PostMessageA(gWindow, kRunMessage, 0, 0);
+      }
+    }
+    DWORD now = GetTickCount();
+    if (static_cast<LONG>(now - nextState) >= 0) {
+      nextState = now + 500;
+      if (gWindow) PostMessageA(gWindow, kProbeMessage, 0, 0);
+      lock();
+      char state[512];
+      std::snprintf(state, sizeof state, "%ld\t%ld\t%llu\t%s", gReady, gChallengeVisible,
+                    static_cast<unsigned long long>(gLastSeq), gLastError.substr(0, 400).c_str());
+      unlock();
+      if (!sendFrame(s, kState, state)) return;
+    }
+    Sleep(20);
+  }
+}
+
+DWORD WINAPI worker(LPVOID) {
+  const char* port = std::getenv("TCG_PAYLOAD_PORT");
+  if (!port || !*port) return 0;  // dormant: plain VERSION.dll proxy
+  WSADATA wsa;
+  if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) return 0;
+  while (!gWindow && !hookWindow()) Sleep(500);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(static_cast<u_short>(std::atoi(port)));
+  addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  for (;;) {
+    SOCKET s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (s != INVALID_SOCKET && connect(s, reinterpret_cast<sockaddr*>(&addr), sizeof addr) == 0) session(s);
+    if (s != INVALID_SOCKET) closesocket(s);
+    Sleep(2000);
+  }
+}
+
+}  // namespace
+
+extern "C" BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID) {
+  if (reason == DLL_PROCESS_ATTACH) {
+    DisableThreadLibraryCalls(instance);
+    InitializeCriticalSection(&gLock);
+    if (!tcgLoadRealVersion()) return FALSE;
+    HANDLE t = CreateThread(nullptr, 0, worker, nullptr, 0, nullptr);
+    if (t) CloseHandle(t);
+  }
+  return TRUE;
+}

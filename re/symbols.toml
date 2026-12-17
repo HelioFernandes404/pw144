@@ -226,3 +226,18 @@ note     = "re/notes/challenge-captchamina.md"
 address = 0xb16690
 status  = "confirmed"
 note    = "re/notes/challenge-captchamina.md"
+
+# ---- native calls behind the Lua bindings (used by the Payload, re/notes/native-calls.md)
+[functions.host_pickup]
+address   = 0x50ae70
+signature = "bool __thiscall CECHostPlayer::Pickup(int id, int mode /*0 ground item, 1 Mine*/)"
+status    = "confirmed"
+found_by  = "Ghidra disasm of the PlayerAPI.Pickup binding (0x85028c); live through Pickup(id, 1)"
+
+[constants.aui_slot]
+status           = "confirmed"
+note             = "vtable byte offsets, thiscall; from the DlgApi bindings' disassembly"
+get_dialog       = 0x34   # AUIManager::GetDialog(const char* name) -> dialog*
+on_command       = 0x14   # AUIManager::OnCommand(const char* cmd, dialog*)
+dialog_is_show   = 0x3c   # AUIDialog::IsShow() -> bool
+control_set_text = 0x44   # AUIObject::SetText(const wchar_t* text)

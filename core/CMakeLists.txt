@@ -49,7 +49,7 @@ add_custom_target(tcg_generated ALL DEPENDS
 # ------------------------------------------------------------------ libraries
 add_library(tcg_platform STATIC
   platform/memory.cpp platform/process.cpp platform/files.cpp platform/clock.cpp
-  platform/desktop.cpp platform/unix_socket.cpp platform/dump.cpp)
+  platform/desktop.cpp platform/unix_socket.cpp platform/dump.cpp platform/tcp.cpp)
 target_include_directories(tcg_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tcg_platform PUBLIC tcg_warnings PkgConfig::ZSTD Threads::Threads)
 
@@ -64,7 +64,7 @@ target_include_directories(tcg_observability PUBLIC ${GEN} ${CMAKE_CURRENT_SOURC
 target_link_libraries(tcg_observability PUBLIC tcg_platform nlohmann_json)
 
 add_library(tcg_features STATIC
-  features/bridge.cpp features/gathering.cpp features/session.cpp features/challenge.cpp config/config.cpp)
+  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/session.cpp features/challenge.cpp config/config.cpp)
 target_link_libraries(tcg_features PUBLIC tcg_game tcg_observability tomlplusplus)
 
 # ------------------------------------------------------------------ apps

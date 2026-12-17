@@ -1,0 +1,163 @@
+#include "game.h"
+
+#include <windows.h>
+
+#include <cstdint>
+#include <cstring>
+
+#include "game/navigator_blob.h"
+#include "game/offsets.h"
+
+namespace tcg::payload {
+
+namespace off = tcg::offsets;
+
+namespace {
+
+bool readable(std::uint32_t address, std::size_t size) {
+  MEMORY_BASIC_INFORMATION mbi{};
+  if (!address || VirtualQuery(reinterpret_cast<void*>(address), &mbi, sizeof mbi) == 0) return false;
+  if (mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD))) return false;
+  auto end = reinterpret_cast<std::uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+  return address + size <= end;
+}
+
+std::uint32_t u32(std::uint32_t address) {
+  return readable(address, 4) ? *reinterpret_cast<volatile std::uint32_t*>(address) : 0;
+}
+
+void* host() {
+  std::uint32_t game = u32(off::globals::game);
+  std::uint32_t pm = game ? u32(game + off::game::player_manager) : 0;
+  std::uint32_t h = pm ? u32(pm + off::player_manager::host) : 0;
+  if (!h || u32(h) != off::host::vtable) return nullptr;
+  return reinterpret_cast<void*>(h);
+}
+
+using GetAuiManager = void* (*)();
+using GetDialog = void*(__attribute__((thiscall)) *)(void* self, const char* name);
+using GetItem = void*(__attribute__((thiscall)) *)(void* dialog, const char* name);
+using SetText = void(__attribute__((thiscall)) *)(void* control, const wchar_t* text);
+using OnCommand = void(__attribute__((thiscall)) *)(void* self, const char* cmd, void* dialog);
+using IsShow = bool(__attribute__((thiscall)) *)(void* dialog);
+using Pickup = bool(__attribute__((thiscall)) *)(void* host, int id, int mode);
+
+template <class F>
+F slot(void* object, std::uint32_t offset) {
+  std::uint32_t vt = u32(reinterpret_cast<std::uint32_t>(object));
+  std::uint32_t fn = vt ? u32(vt + offset) : 0;
+  return reinterpret_cast<F>(fn);
+}
+
+void* auiManager() { return reinterpret_cast<GetAuiManager>(off::functions::get_aui_manager)(); }
+
+void* dialogByName(void* manager, const char* name) {
+  auto f = slot<GetDialog>(manager, off::constants::aui_slot::get_dialog);
+  return f ? f(manager, name) : nullptr;
+}
+
+bool verified = false;
+
+}  // namespace
+
+bool verifyBuild(std::string& why) {
+  // Prologues of every function we call, plus the auto-move entry used by the live navigator.
+  struct Expect {
+    std::uint32_t address;
+    const char* name;
+  };
+  const Expect fns[] = {{off::functions::get_aui_manager, "get_aui_manager"},
+                        {off::functions::dialog_get_item, "dialog_get_item"},
+                        {off::functions::host_pickup, "host_pickup"},
+                        {off::functions::auto_move_xyz, "auto_move_xyz"}};
+  for (auto& f : fns) {
+    if (!readable(f.address, 16)) {
+      why = std::string("not mapped: ") + f.name;
+      return false;
+    }
+    MEMORY_BASIC_INFORMATION mbi{};
+    VirtualQuery(reinterpret_cast<void*>(f.address), &mbi, sizeof mbi);
+    if (!(mbi.Protect & (PAGE_EXECUTE_READ | PAGE_EXECUTE | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) {
+      why = std::string("not code: ") + f.name;
+      return false;
+    }
+  }
+  // The patched MoveTo body proves this is a prepared build-2457 copy.
+  const auto& blob = tcg::embedded::kNavigatorPatch;
+  if (!readable(off::patches::navigator_address, blob.size()) ||
+      std::memcmp(reinterpret_cast<const void*>(off::patches::navigator_address), blob.data(), blob.size()) != 0) {
+    why = "navigator patch missing (not a prepared copy)";
+    return false;
+  }
+  verified = true;
+  return true;
+}
+
+bool moveTo(float x, float z, float y, std::string& error) {
+  if (!verified || !host()) return (error = "not in world"), false;
+  float vec[3] = {x, y, z};
+  std::uint32_t fn = off::functions::auto_move_xyz;
+  // ecx = &vec, edx = 0, push 0. Stack cleanup unproven: restore esp ourselves.
+  std::uint32_t clobA, clobC, clobD;
+  __asm__ volatile(
+      "movl %%esp, %%esi\n\t"
+      "pushl $0\n\t"
+      "call *%%eax\n\t"
+      "movl %%esi, %%esp\n\t"
+      : "=a"(clobA), "=c"(clobC), "=d"(clobD)
+      : "0"(fn), "1"(vec), "2"(0)
+      : "esi", "memory", "cc");
+  (void)clobA;
+  (void)clobC;
+  (void)clobD;
+  return true;
+}
+
+bool gather(int mineId, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  bool ok = reinterpret_cast<Pickup>(off::functions::host_pickup)(h, mineId, 1);
+  if (!ok) error = "pickup refused";
+  return ok;
+}
+
+bool stopMove(std::string& error) { return dialogCommand("Win_AutoMove", "Stop", error); }
+
+bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error) {
+  if (!verified) return (error = "unverified build"), false;
+  void* m = auiManager();
+  void* d = m ? dialogByName(m, dialog) : nullptr;
+  if (!d) return (error = std::string("no dialog ") + dialog), false;
+  void* c = reinterpret_cast<GetItem>(off::functions::dialog_get_item)(d, item);
+  if (!c) return (error = std::string("no item ") + item), false;
+  auto set = slot<SetText>(c, off::constants::aui_slot::control_set_text);
+  if (!set) return (error = "no SetText"), false;
+  wchar_t wide[256];
+  int n = MultiByteToWideChar(CP_UTF8, 0, utf8Text, -1, wide, 255);
+  if (n <= 0) return (error = "text conversion"), false;
+  wide[255] = 0;
+  set(c, wide);
+  return true;
+}
+
+bool dialogCommand(const char* dialog, const char* command, std::string& error) {
+  if (!verified) return (error = "unverified build"), false;
+  void* m = auiManager();
+  void* d = m ? dialogByName(m, dialog) : nullptr;
+  if (!d) return (error = std::string("no dialog ") + dialog), false;
+  auto cmd = slot<OnCommand>(m, off::constants::aui_slot::on_command);
+  if (!cmd) return (error = "no OnCommand"), false;
+  cmd(m, command, d);
+  return true;
+}
+
+bool dialogVisible(const char* dialog) {
+  if (!verified) return false;
+  void* m = auiManager();
+  void* d = m ? dialogByName(m, dialog) : nullptr;
+  if (!d) return false;
+  auto f = slot<IsShow>(d, off::constants::aui_slot::dialog_is_show);
+  return f && f(d);
+}
+
+}  // namespace tcg::payload

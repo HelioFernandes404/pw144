@@ -221,8 +221,13 @@ int main(int argc, char** argv) {
     if (cmd == "prepare-client") {
       auto c = account(a);
       fs::path root = a.flag("root", fs::current_path().string());
-      auto r = tcg::game::prepareClient(
-          {c.original, c.copy, root / "bridge" / "autogather.lua", root / "bridge" / "interfaces" / "autogather.xml"});
+      tcg::game::PrepareOptions po{
+          c.original, c.copy, root / "bridge" / "autogather.lua", root / "bridge" / "interfaces" / "autogather.xml", {}};
+      if (c.executor == tcg::config::AccountConfig::Executor::Payload) {
+        po.payloadDll = root / "build" / "payload" / "version.dll";
+        if (!fs::exists(po.payloadDll)) return print({{"error", "build the Payload first: scripts/build-payload"}});
+      }
+      auto r = tcg::game::prepareClient(po);
       return print({{"copy", c.copy.string()}, {"copied", r.copied}, {"steps", r.steps}});
     }
     if (cmd == "read-state") return print(readState(std::stoi(a.flag("pid", "0"))));

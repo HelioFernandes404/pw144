@@ -1,0 +1,85 @@
+#include "features/payload_executor.h"
+
+#include <sstream>
+#include <vector>
+
+namespace tcg::features {
+
+PayloadExecutor::PayloadExecutor(std::uint16_t port, const platform::Clock& clock, int staleAfterMs)
+    : server_(port), clock_(clock), staleAfterMs_(staleAfterMs), seq_(static_cast<std::uint64_t>(clock.epochMs())) {}
+
+std::optional<std::pair<bool, ExecutorState>> PayloadExecutor::parseState(const std::string& body) {
+  std::vector<std::string> f;
+  std::string cell;
+  std::istringstream in(body);
+  while (std::getline(in, cell, '\t')) f.push_back(cell);
+  if (f.size() < 3) return std::nullopt;
+  try {
+    ExecutorState s;
+    s.challengeVisible = f[1] == "1";
+    s.lastDone = std::stoull(f[2]);
+    if (f.size() > 3) s.lastError = f[3];
+    return std::make_pair(f[0] == "1", s);
+  } catch (...) {
+    return std::nullopt;
+  }
+}
+
+std::optional<ExecutorState> PayloadExecutor::poll() {
+  auto frames = server_.poll();
+  if (server_.generation() != generation_) {  // new connection: forget the previous peer
+    generation_ = server_.generation();
+    hello_ = ready_ = false;
+    last_.reset();
+  }
+  for (auto& fr : frames) {
+    if (fr.type == kPayloadHello) {
+      hello_ = fr.body.rfind("tcg-payload\t" + std::to_string(kPayloadProtocol) + "\t", 0) == 0;
+      peer_ = fr.body;
+    } else if (fr.type == kPayloadState && hello_) {
+      if (auto st = parseState(fr.body)) {
+        ready_ = st->first;
+        last_ = st->second;
+        last_->epochS = clock_.epochMs() / 1000;
+        lastStateMs_ = clock_.monoMs();
+      }
+    }
+  }
+  if (!server_.connected()) {
+    hello_ = false;
+    ready_ = false;
+    return std::nullopt;
+  }
+  // Alive = verified build reporting within the window. Not ready = never execute.
+  if (!last_ || !ready_ || clock_.monoMs() - lastStateMs_ > staleAfterMs_) return std::nullopt;
+  return last_;
+}
+
+void PayloadExecutor::push(const std::string& verbAndArgs) {
+  server_.send(kPayloadCommand, std::to_string(++seq_) + "\t" + verbAndArgs);
+}
+
+static std::string num(double v) {
+  std::ostringstream ss;
+  ss.precision(2);
+  ss << std::fixed << v;
+  return ss.str();
+}
+
+static std::string clean(std::string s) {
+  for (auto& c : s)
+    if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+  return s;
+}
+
+void PayloadExecutor::moveTo(const platform::Vec3& d) { push("moveto\t" + num(d.x) + "\t" + num(d.z) + "\t" + num(d.y)); }
+void PayloadExecutor::gather(std::uint32_t id) { push("gather\t" + std::to_string(static_cast<std::int32_t>(id))); }
+void PayloadExecutor::stop() { push("stop"); }
+void PayloadExecutor::setItemText(const std::string& dialog, const std::string& item, const std::string& text) {
+  push("settext\t" + clean(dialog) + "\t" + clean(item) + "\t" + clean(text));
+}
+void PayloadExecutor::dialogCommand(const std::string& dialog, const std::string& command) {
+  push("command\t" + clean(dialog) + "\t" + clean(command));
+}
+
+}  // namespace tcg::features

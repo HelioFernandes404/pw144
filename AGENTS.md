@@ -10,7 +10,8 @@ English (ADR 0002); game data stays PT-BR. Vocabulary: [GLOSSARY.md](GLOSSARY.md
 |---|---|
 | `core/` | C++ (CMake): `platform/`, `game/`, `features/`, `observability/`, `config/`, `apps/{daemon,cli,codegen}`, `inject/`, `tests/` |
 | `ai/` | TypeScript (pnpm): `packages/shared` (generated event types, socket client), `packages/captcha` (Challenge solver, Agent SDK) |
-| `bridge/` | Interim Lua Bridge (thin executor, removed in 0.2) |
+| `payload/` | Payload: `version.dll` proxy (MinGW i686), native calls on the UI thread — `scripts/build-payload` |
+| `bridge/` | Interim Lua Bridge (thin executor; `executor = "bridge"`) until the Payload passes its live smoke |
 | `re/` | Knowledge base: `symbols.toml` (source of `offsets.h`), `notes/`, `dumps/` |
 | `config/accounts/N.toml` | Account profile (strictly validated) |
 | `docs/` | `adr/`, `protocol/` (bridge, socket, payload), `observability/events.md` (generated) |
@@ -38,7 +39,8 @@ English (ADR 0002); game data stays PT-BR. Vocabulary: [GLOSSARY.md](GLOSSARY.md
 ```bash
 cmake -S . -B build -G Ninja && ninja -C build        # C++ + generated headers/docs
 (cd ai && pnpm install)
-build/core/tcg prepare-client --account 1              # Client copy, patched + Bridge
+scripts/build-payload                                  # Payload DLL (needed for executor = "payload")
+build/core/tcg prepare-client --account 1              # Client copy, patched + Bridge or Payload
 build/core/tcgd --account 1 [--hours 24]               # Daemon: login, Route, Challenge, solver
 build/core/tcgd --account 1 --observe                  # read-only attach to a running Client
 build/core/tcg status | stats --hours 24 | relog | read-state --pid P | dump --pid P --out F

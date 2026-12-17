@@ -1,0 +1,17 @@
+#pragma once
+// Native Client calls (re/notes/native-calls.md). Call ONLY on the Client's UI thread.
+#include <string>
+
+namespace tcg::payload {
+
+// Checks code bytes and globals of build 2457 before any call is allowed.
+bool verifyBuild(std::string& why);
+
+bool moveTo(float x, float z, float y, std::string& error);
+bool gather(int mineId, std::string& error);
+bool stopMove(std::string& error);
+bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error);
+bool dialogCommand(const char* dialog, const char* command, std::string& error);
+bool dialogVisible(const char* dialog);
+
+}  // namespace tcg::payload

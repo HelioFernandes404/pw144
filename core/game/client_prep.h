@@ -14,6 +14,8 @@ struct PrepareOptions {
   std::filesystem::path copy;       // per-Account copy
   std::filesystem::path bridgeLua;  // bridge/autogather.lua
   std::filesystem::path bridgeXml;  // bridge/interfaces/autogather.xml
+  // Set: install this Payload (VERSION.dll) and leave the Lua Bridge out. Empty: Lua Bridge.
+  std::filesystem::path payloadDll;
 };
 
 struct PrepareReport {

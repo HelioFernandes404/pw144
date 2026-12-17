@@ -15,6 +15,9 @@ step "build (C++, -Werror)"
 [ -f build/build.ninja ] || cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug >/dev/null
 ninja -C build
 
+step "Payload (MinGW i686)"
+scripts/build-payload
+
 if [ "$FAST" != "--fast" ]; then
   step "clang-tidy"
   run-clang-tidy -p build -quiet '^(?!.*(tests|third_party|generated)).*/(core|payload)/' >/tmp/tcg-tidy.$$ 2>&1 || {

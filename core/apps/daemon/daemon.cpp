@@ -3,6 +3,7 @@
 #include "features/bridge.h"
 #include "features/challenge.h"
 #include "features/gathering.h"
+#include "features/payload_executor.h"
 #include "features/session.h"
 #include "game/reader.h"
 #include "observability/event_log.h"
@@ -45,6 +46,10 @@ class WineClient final : public features::ClientControl {
     o.argv = {"wine",         "ELEMENTCLIENT.EXE", "startbypatcher", "user:" + *user,
               "pwd:" + *pass, "area:" + c_.area,   "role:" + c_.role};
     o.env = {{"WINEPREFIX", c_.wineprefix.string()}, {"WINEDEBUG", "-all"}};
+    if (c_.executor == config::AccountConfig::Executor::Payload) {
+      o.env.emplace_back("WINEDLLOVERRIDES", "version=n,b");
+      o.env.emplace_back("TCG_PAYLOAD_PORT", std::to_string(c_.payloadPort));
+    }
     o.cwd = c_.copy.string();
     o.logPath = (c_.runDir / "client.out").string();
     launcher_ = platform::spawn(o);
@@ -102,7 +107,7 @@ class PassiveClient final : public features::ClientControl {
 
 class NullExecutor final : public features::ActionExecutor {
  public:
-  explicit NullExecutor(features::BridgeExecutor& reader) : reader_(reader) {}
+  explicit NullExecutor(features::ActionExecutor& reader) : reader_(reader) {}
   std::optional<features::ExecutorState> poll() override { return reader_.poll(); }
   void moveTo(const platform::Vec3&) override {}
   void gather(std::uint32_t) override {}
@@ -111,7 +116,7 @@ class NullExecutor final : public features::ActionExecutor {
   void dialogCommand(const std::string&, const std::string&) override {}
 
  private:
-  features::BridgeExecutor& reader_;
+  features::ActionExecutor& reader_;
 };
 
 // ------------------------------------------------------------------ bus with incident hooks
@@ -184,8 +189,13 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   SocketSolver solver(server);
 
   features::BridgeExecutor bridge(acc.logsDir(), clock);
+  std::unique_ptr<features::PayloadExecutor> payload;
+  if (acc.executor == config::AccountConfig::Executor::Payload && !o.observe)
+    payload = std::make_unique<features::PayloadExecutor>(acc.payloadPort, clock);
   NullExecutor nullExec(bridge);
-  features::ActionExecutor& exec = o.observe ? static_cast<features::ActionExecutor&>(nullExec) : bridge;
+  features::ActionExecutor& exec = o.observe ? static_cast<features::ActionExecutor&>(nullExec)
+                                   : payload ? static_cast<features::ActionExecutor&>(*payload)
+                                             : static_cast<features::ActionExecutor&>(bridge);
 
   WineClient wine(acc);
   PassiveClient passive(wine);
@@ -245,6 +255,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
               {"gathering", gathering.status()},
               {"challenge", challenge.status()},
               {"memory_ok", memoryOk},
+              {"executor", payload ? "payload" : "bridge"},
               {"executor_alive", execState.has_value()},
               {"solver", solver.available() ? solver.name() : ""}};
     if (view.host) j["position"] = {view.host->position.x, view.host->position.y, view.host->position.z};

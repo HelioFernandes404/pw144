@@ -156,6 +156,22 @@ PrepareReport prepareClient(const PrepareOptions& o) {
     if (current != onlyPickup) throw std::runtime_error("Client copy executable was modified by someone else");
   }
 
+  const bool payload = !o.payloadDll.empty();
+  fs::path script = o.copy / "script" / "interfaces" / "autogather.lua";
+  if (payload) {
+    // Payload: pristine archives, no Bridge script, proxy DLL next to the executable.
+    for (const char* pck : {"interfaces.pck", "configs.pck"}) {
+      fs::copy_file(o.original / pck, o.copy / (std::string(pck) + ".tcgtmp"), fs::copy_options::overwrite_existing);
+      fs::rename(o.copy / (std::string(pck) + ".tcgtmp"), o.copy / pck);
+    }
+    fs::remove(script);
+    fs::copy_file(o.payloadDll, o.copy / "version.dll", fs::copy_options::overwrite_existing);
+    writeBytes(o.copy / exe, patched);
+    r.steps.push_back("executable patched (Pickup arity, navigator)");
+    r.steps.push_back("Payload installed (version.dll); Lua Bridge removed");
+    return r;
+  }
+  fs::remove(o.copy / "version.dll");
   // interfaces.pck: register the hidden Bridge dialog.
   {
     Pck pck(o.original / "interfaces.pck");
@@ -196,7 +212,6 @@ PrepareReport prepareClient(const PrepareOptions& o) {
   }
   writeBytes(o.copy / exe, patched);
   r.steps.push_back("executable patched (Pickup arity, navigator)");
-  fs::path script = o.copy / "script" / "interfaces" / "autogather.lua";
   fs::create_directories(script.parent_path());
   fs::copy_file(o.bridgeLua, script, fs::copy_options::overwrite_existing);
   r.steps.push_back("Bridge script installed");
