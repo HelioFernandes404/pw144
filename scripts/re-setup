@@ -41,7 +41,7 @@ if [[ ! -d $proj ]]; then
     echo "d1a0a6b46dd2310a0ff42114ef79b4712aee27843acf4056fc663182ab3d791e  $exe" | sha256sum -c --quiet -
     mkdir -p "$proj"
     echo "analyzing the original executable (takes a while)…" >&2
-    JAVA_HOME=$tools/$JDK_DIR "$tools/$GHIDRA_DIR/support/analyzeHeadless" "$proj" tcg -import "$exe" -readOnly
+    JAVA_HOME=$tools/$JDK_DIR "$tools/$GHIDRA_DIR/support/analyzeHeadless" "$proj" tcg -import "$exe"
   fi
 fi
 echo "ready: scripts/re re/ghidra/decomp.py 0xADDR"
