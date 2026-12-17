@@ -16,15 +16,19 @@ Decisions from the design session (2026-12-17). Terms: GLOSSARY.md.
 4. **Skills**: a per-class rotation in the Account TOML, complete: damage, control
    (stun/slow), self buffs kept up, debuffs, heals/shields; conditions on own HP/MP, target HP,
    attackers count, buff state, cooldown. Normal attack when nothing is ready. Skill data from
-   RE of the client's skill tables.
+   RE of the client's skill tables. Mercenary now: normal attack + skill 1111 "Ataque
+   Contínuo" (3 s cooldown). Skill 167 "Portal da Cidade" (1 h) is reserved for a future
+   emergency (out of potions / very low HP → town to buy potions).
 5. **Recovery**: HP < 50% in combat → HP potion, MP < 30% → MP potion (thresholds/items in
    config, cooldowns respected); out of combat below 70% HP / 50% MP → meditate. No potion and
    critical HP → walk away from mobs and meditate.
 6. **Loot**: potions only, and only ours (owner from memory or our last hit); items of other
    players ignored; a refused pickup goes to an ignore list (no loop); aggressive mob on the way
    → kill it first.
-7. **Attribute points**: target ratio in config. Mercenary = Full DEX:
-   `ratio = { dex = 4, str = 1 }`, `str_until = N` (strength needed for equipment; then all DEX).
+7. **Attribute points**: Mercenary = Full DEX. Strength needed = the highest STR requirement of
+   the Mercenary daggers usable at the current level (elements.data,
+   re/notes/weapon-requirements.md; e.g. level 10 → 7, 20 → 15). Below it: 4 DEX : 1 STR per
+   level; at or above it: everything into DEX. First live test: 1 DEX point.
 8. **Other players / safety**: never attack a mob already fighting another player; avoid paths
    near aggressive mobs above level +3; 3+ attackers → weakest first and earlier potions;
    another player hunting the same ground for > 2 min → move to an equivalent ground.
@@ -33,6 +37,8 @@ Decisions from the design session (2026-12-17). Terms: GLOSSARY.md.
 10. **Mode**: one per Account: `[account] mode = "gather" | "level"`, `tcg mode level|gather`
    switches at runtime (ends the current session). Challenge, relog, death and inventory
    handling apply to both.
+Live tests of levels 1 → 8 use a new character (Account `role` changed for that test).
+
 11. **Death**: confirm revive in the death dialog (native, back to nearest town), use the
     "recuperação de zen" recovery (RE to identify), meditate to full, walk back; band −1 for
     30 min; 3 deaths in 1 h → stop and notify. Each death records an Incident with dump.
