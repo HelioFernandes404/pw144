@@ -71,3 +71,11 @@ _Avoid_: game, jogo, exe
 **Auto Leveling**:
 The mode in which an Account levels its character by killing mobs, choosing where to hunt by its level and using potions, skills and attribute points on its own.
 _Avoid_: Auto Cultivo, cultivo, grind, farm, hunt, update
+
+**Hunting Ground**:
+An area where Auto Leveling kills mobs, derived from where mobs of a level band spawn.
+_Avoid_: área de mobs, spot, farm area, map zone
+
+**Rotation**:
+The ordered, conditional list of skills a class uses in combat.
+_Avoid_: combo, macro, sequência
