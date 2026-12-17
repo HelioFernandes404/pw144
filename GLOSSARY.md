@@ -25,7 +25,7 @@ One game login with one character, run by its own Daemon and Client copy.
 _Avoid_: conta, profile, user
 
 **Route**:
-The ordered set of waypoints an Account walks to find resources; each Account owns exactly one.
+Where an Account gathers: a Route Area plus optional Route Waypoints for patrol; each Account owns exactly one.
 _Avoid_: trilha, rota, path, trail
 
 **Mine**:
@@ -52,8 +52,12 @@ _Avoid_: captcha, desafio, CaptchaMina (as the general term)
 An abnormal situation the Daemon detects and records with its surrounding events, state and a memory dump.
 _Avoid_: crash, error, problema
 
+**Route Area**:
+The polygon of (x, z) points that bounds a Route; only Mines inside it are gathered.
+_Avoid_: zone, region, área, polígono
+
 **Route Waypoint**:
-One (x, z) point of a Route the character walks through.
+One (x, z) point of a Route the character patrols through when no Mine is worth going to.
 _Avoid_: waypoint alone, ponto, passo, step
 
 **Route Lap**:
