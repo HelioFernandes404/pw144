@@ -17,6 +17,7 @@ bool normalAttack(std::string& error);
 bool castSkill(int skill, std::string& error);
 bool useItem(int slot, std::string& error);
 // C2S 0x16: spend attribute points (validated against host unspent points first).
+bool sit(bool down, std::string& error);  // meditate (C2S 0x2e) / stand (0x2f)
 bool setStatusPoints(int vit, int intel, int str, int agi, std::string& error);
 bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error);
 bool dialogCommand(const char* dialog, const char* command, std::string& error);

@@ -76,6 +76,9 @@ constexpr std::uint32_t kSendGameData =
     offsets::functions::send_game_data;  // bool __thiscall(ecx=[game+0x20], const void* buf, int len), RET 8
 constexpr std::uint32_t kGameNet = 0x20;
 using SendGameData = bool(__attribute__((thiscall)) *)(void* net, const void* buf, int len);
+constexpr std::uint32_t kHostCanDo =
+    offsets::functions::host_can_do;  // bool __thiscall(host, int what), RET 4; 0 = sit (re/notes/combat-natives.md)
+constexpr std::uint32_t kHostState = 0x764, kSittingBit = 0x20;
 using Fn1 = bool(__attribute__((thiscall)) *)(void* host, int);  // natives return bool in al
 using Fn3 = bool(__attribute__((thiscall)) *)(void* host, int, int, int);
 using Fn4 = bool(__attribute__((thiscall)) *)(void* host, int, int, int, int);
@@ -97,7 +100,8 @@ bool verifyBuild(std::string& why) {
                         {kNormalAttack, "host_normal_attack"},
                         {kApplySkill, "host_apply_skill"},
                         {kUseItem, "host_use_item_in_pack"},
-                        {kSendGameData, "send_game_data"}};
+                        {kSendGameData, "send_game_data"},
+                        {kHostCanDo, "host_can_do"}};
   for (auto& f : fns) {
     if (!readable(f.address, 16)) {
       why = std::string("not mapped: ") + f.name;
@@ -187,6 +191,21 @@ bool setStatusPoints(int vit, int intel, int str, int agi, std::string& error) {
   std::uint32_t net = game ? u32(game + kGameNet) : 0;
   if (!net) return (error = "no net session"), false;
   reinterpret_cast<SendGameData>(kSendGameData)(reinterpret_cast<void*>(net), pkt.data(), static_cast<int>(pkt.size()));
+  return true;
+}
+
+// Sit (meditate) / stand: C2S 0x2e / 0x2f, as CECSCCommand::Execute case 0 sends them.
+bool sit(bool down, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  bool sitting = (u32(reinterpret_cast<std::uintptr_t>(h) + kHostState) & kSittingBit) != 0;
+  if (sitting == down) return (error = down ? "already sitting" : "not sitting"), false;
+  if (down && !reinterpret_cast<Fn1>(kHostCanDo)(h, 0)) return (error = "cannot sit now"), false;
+  std::uint32_t game = u32(off::globals::game);
+  std::uint32_t net = game ? u32(game + kGameNet) : 0;
+  if (!net) return (error = "no net session"), false;
+  const unsigned char pkt[2] = {static_cast<unsigned char>(down ? 0x2e : 0x2f), 0};
+  reinterpret_cast<SendGameData>(kSendGameData)(reinterpret_cast<void*>(net), pkt, 2);
   return true;
 }
 

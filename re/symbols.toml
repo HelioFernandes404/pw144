@@ -95,7 +95,7 @@ cur_hp         = { offset = 0x4cc,  type = "i32",   status = "confirmed", note =
 cur_mp         = { offset = 0x4d0,  type = "i32",   status = "confirmed", note = "live 204/204 = UI" }
 max_hp         = { offset = 0x518,  type = "i32",   status = "confirmed" }
 max_mp         = { offset = 0x51c,  type = "i32",   status = "confirmed" }
-state          = { offset = 0x764,  type = "u32",   status = "hypothesis", note = "bit 7 = dead (PlayerAPI.IsDead 0x850a20), also checked by Pickup; not yet seen live on a death" }
+state          = { offset = 0x764,  type = "u32",   status = "hypothesis", note = "bit 7 = dead (PlayerAPI.IsDead 0x850a20), not yet seen live on a death; bit 5 = sitting, live: 0 -> 0x20 ~0.4 s after C2S 0x2e, back to 0 after 0x2f" }
 pack           = { offset = 0xf98,  type = "ptr",   status = "confirmed", note = "CECInventory* main pack; live capacity 32; slot 3 potion count 10 -> 9 after UseItem(0, 3)" }
 equip_pack     = { offset = 0xf9c,  type = "ptr",   status = "confirmed", note = "equipment pack; slot 0 = weapon (tid 25767, re/notes/weapon-requirements.md)" }
 id             = { offset = 0x4b8,  type = "u32",   status = "confirmed", note = "live 0x8d4c0; npc.target becomes it when a mob attacks us" }
@@ -376,6 +376,12 @@ address   = 0x8c1040
 signature = "bool __thiscall GNET session send(ecx = u32(game+0x20), const void* buf, int len) /*RET 8, copies buf*/"
 status    = "confirmed"
 found_by  = "callers 0x5107e0 / 0x5c8460; called directly live: C2S 0x16 {0,0,0,24} -> AGI 17 -> 41, points 24 -> 0"
+
+[functions.host_can_do]
+address   = 0x50b650
+signature = "bool __thiscall CECHostPlayer::CanDo(int what /*0 sit, 2 melee, 8 skill, 9 item, 0x12 select*/)"
+status    = "confirmed"
+found_by  = "callers 0x57bc10 / 0x5107e0; live: CanDo(0) true before a successful sit"
 
 [constants.aui_slot]
 status           = "confirmed"

@@ -391,3 +391,6 @@ A dying mob's position reads NaN.
   - Each value must be ≥ 0, the sum ≥ 1 and the sum ≤ a fresh read of `host+0x4dc`.
   - `0x8c1040` copies the buffer into a `GNET::Octets` (memcpy `0xd04110`), so a stack buffer is fine.
 - Direct call live: `points 0 0 0 24` → AGI 17 → 41, points 24 → 0, Client fine.
+- Sit / stand live: the Payload sends `{u16 0x2e}` / `{u16 0x2f}` through `send_game_data` after `host_can_do(0)`. Bit 5 of `host+0x764` turns on ~0.4 s later and off again after 0x2f.
+- Sitting right after a kill did not take: the server answered nothing and the bit stayed 0. A retry a few seconds later worked. Retry the sit until the bit turns on.
+- The regen rate while sitting was not measured: with AGI 41 the character took almost no damage from lv7 mobs.
