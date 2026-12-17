@@ -4,6 +4,7 @@ id = 1
 role = "Heliox"
 area = "The Classic PW"         # server group, not the server name
 keyring_app = "theclassicpw"    # secret-tool lookup app <keyring_app> campo usuario|senha
+mode = "level"                  # "gather" (Route) | "level" (Auto Leveling); one activity per Account
 
 [client]
 original = "The Classic PW 1.4.4"   # never modified
@@ -43,3 +44,9 @@ run_dir = "runs/account-1"
 incident_cap_gb = 100
 retention_days = 30
 no_gathering_incident_s = 300
+
+[leveling]                      # Auto Leveling (docs/design/phase-0.4.md)
+ground = [2380, -2870]          # Hunting Ground center: island 1, Raia Filhote / Sereia Fantasma lv7
+radius_m = 40
+skills = [1111]                 # Mercenary: Ataque Continuo (167 Portal da Cidade is not combat)
+hp_potions = [8617, 8618]       # Pocao Pequena / Media de Cura

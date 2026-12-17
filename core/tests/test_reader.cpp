@@ -76,10 +76,25 @@ TEST_CASE("GameReader reads vitals and inventory space") {
   w.mem.put<std::uint32_t>(kPack + 0x0c, kItems);
   w.mem.put<std::int32_t>(kPack + 0x10, 4);
   w.mem.put<std::uint32_t>(kItems + 4, 0x2400000);
+  w.zero(0x2400000, 0x100);
+  w.mem.put<std::uint32_t>(0x2400000 + offsets::item::tid, 8617);
+  w.mem.put<std::int32_t>(0x2400000 + offsets::item::count, 10);
   auto inv = r.inventory(*r.host());
   REQUIRE(inv);
   CHECK(inv->capacity == 4);
   CHECK(inv->free == 3);
+  auto items = r.items(*r.host());
+  REQUIRE(items);
+  REQUIRE(items->size() == 1);
+  CHECK((*items)[0].slot == 1);
+  CHECK((*items)[0].tid == 8617);
+  CHECK((*items)[0].count == 10);
+  w.mem.put<std::int32_t>(WorldFixture::kHost + offsets::host::cur_hp, 250);
+  w.mem.put<std::uint32_t>(WorldFixture::kHost + 0x764, 0x20);
+  auto sat = r.vitals(*r.host());
+  REQUIRE(sat);
+  CHECK(sat->sitting);
+  CHECK_FALSE(sat->dead);
 }
 
 TEST_CASE("readMapMines decodes the server's map Mine list") {

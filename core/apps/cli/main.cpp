@@ -1,7 +1,7 @@
 // tcg: command line for humans and AI agents. Every command prints JSON on stdout.
 //   tcg status [--account N]                 live state from the Daemon socket
 //   tcg stats [--account N] [--hours H]      aggregates from the event log (no Daemon needed)
-//   tcg relog | route-start | route-stop [--account N]
+//   tcg relog | route-start | route-stop | level-start | level-stop [--account N]
 //   tcg prepare-client [--account N]         build/refresh the Account's Client copy
 //   tcg read-state --pid P                   one memory read (host, action, Mines)
 //   tcg dump --pid P --out FILE              full memory dump (zstd)
@@ -225,7 +225,9 @@ int pckCommand(const Args& a) {
 int main(int argc, char** argv) {
   auto a = parse(argc, argv);
   if (a.positional.empty()) {
-    std::cerr << "usage: tcg status|stats|relog|route-start|route-stop|prepare-client|read-state|dump|dump-info|pck ...\n";
+    std::cerr
+        << "usage: tcg "
+           "status|stats|relog|route-start|route-stop|level-start|level-stop|prepare-client|read-state|dump|dump-info|pck ...\n";
     return 2;
   }
   const auto& cmd = a.positional[0];
@@ -267,6 +269,8 @@ int main(int argc, char** argv) {
       }
       return print({{"monsters", data.monsters.size()}, {"spawns", data.spawns.size()}, {"grounds", arr}});
     }
+    if (cmd == "level-start" || cmd == "level-stop")
+      return print(ask(account(a), {{"type", cmd == "level-start" ? "level.start" : "level.stop"}}));
     if (cmd == "payload") {  // tcg payload --cmd "select 0x8010cc6b" (spaces become the verb's tabs)
       auto line = a.flag("cmd", "");
       std::replace(line.begin(), line.end(), ' ', '\t');

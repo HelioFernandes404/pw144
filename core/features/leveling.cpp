@@ -1,0 +1,251 @@
+#include "features/leveling.h"
+
+#include "observability/events.h"  // generated
+
+#include <algorithm>
+#include <cmath>
+
+namespace tcg::features {
+
+namespace ev = tcg::events;
+
+LevelingEngine::LevelingEngine(LevelingConfig config, std::unordered_map<std::uint32_t, game::MonsterTemplate> templates,
+                               ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
+    : c_(std::move(config)), templates_(std::move(templates)), exec_(executor), bus_(bus), clock_(clock) {}
+
+const char* LevelingEngine::phaseName(Phase p) {
+  switch (p) {
+    case Phase::Stopped: return "stopped";
+    case Phase::Paused: return "paused";
+    case Phase::Seeking: return "seeking";
+    case Phase::Fighting: return "fighting";
+    case Phase::Resting: return "resting";
+    case Phase::Returning: return "returning";
+  }
+  return "?";
+}
+
+void LevelingEngine::start(int level) {
+  if (phase_ != Phase::Stopped) return;
+  phase_ = Phase::Seeking;
+  paused_ = false;
+  startedMs_ = clock_.monoMs();
+  kills_ = 0;
+  expTotal_ = 0;
+  lastLevel_ = level;
+  target_ = 0;
+  skipUntil_.clear();
+  bus_.emit(ev::LevelingStarted{c_.x, c_.z, c_.radiusM, level});
+}
+
+void LevelingEngine::stop(const std::string& reason) {
+  if (phase_ == Phase::Stopped) return;
+  phase_ = Phase::Stopped;
+  target_ = 0;
+  bus_.emit(ev::LevelingStopped{reason, kills_, expTotal_, (clock_.monoMs() - startedMs_) / 1000});
+}
+
+void LevelingEngine::setPaused(bool paused) { paused_ = paused; }
+
+std::string LevelingEngine::nameOf(std::uint32_t tid) const {
+  auto it = templates_.find(tid);
+  return it == templates_.end() ? std::string() : it->second.name;
+}
+
+bool LevelingEngine::skipped(std::uint32_t id) const {
+  auto it = skipUntil_.find(id);
+  return it != skipUntil_.end() && it->second > clock_.monoMs();
+}
+
+void LevelingEngine::skip(std::uint32_t id, std::uint32_t tid, const std::string& reason) {
+  skipUntil_[id] = clock_.monoMs() + c_.skipMs;
+  bus_.emit(ev::LevelingTargetSkipped{id, tid, reason});
+  if (id == target_) target_ = 0;
+  phase_ = Phase::Seeking;
+}
+
+static double dist2d(const platform::Vec3& a, double x, double z) { return std::hypot(a.x - x, a.z - z); }
+
+bool LevelingEngine::usePotion(const LevelingView& v) {
+  const auto& vit = *v.vitals;
+  auto now = clock_.monoMs();
+  if (vit.maxHp <= 0 || vit.hp * 100.0 >= c_.potionHpPct * vit.maxHp) return false;
+  if (now - lastPotionMs_ < c_.potionGapMs || !v.items) return false;
+  for (auto tid : c_.hpPotions) {
+    for (const auto& it : *v.items) {
+      if (it.tid != tid) continue;
+      if (!exec_.useItem(it.slot)) return false;
+      lastPotionMs_ = now;
+      bus_.emit(ev::LevelingPotionUsed{tid, vit.hp, vit.maxHp, it.count - 1});
+      return true;
+    }
+  }
+  bus_.emit(ev::LevelingOutOfPotions{vit.hp, vit.maxHp});
+  stop("out_of_potions");
+  return true;
+}
+
+std::optional<LevelingEngine::Candidate> LevelingEngine::best(const LevelingView& v, const game::Character& me) const {
+  std::optional<Candidate> out;
+  for (const auto& m : *v.monsters) {
+    if (!m.selectable || skipped(m.id)) continue;
+    if (m.maxHp > 0 && m.hp <= 0) continue;            // dead
+    if (m.hasTarget() && m.target != me.id) continue;  // someone else's fight
+    if (m.level > me.level + c_.maxLevelAbove) continue;
+    if (dist2d(m.position, c_.x, c_.z) > c_.radiusM) continue;
+    auto t = templates_.find(m.tid);
+    if (t == templates_.end() || t->second.exp <= 0 || t->second.hp <= 0) continue;  // critters, unknown
+    double d = game::distance2d(m.position, v.host->position);
+    double score = (static_cast<double>(t->second.exp) / t->second.hp) / (1.0 + d / 30.0);
+    if (!out || score > out->score) out = Candidate{&m, score, d};
+  }
+  return out;
+}
+
+void LevelingEngine::engage(const game::Monster& m, const game::Character& me, const game::HostState& host, bool defending) {
+  auto now = clock_.monoMs();
+  target_ = m.id;
+  targetTid_ = m.tid;
+  targetLevel_ = m.level;
+  engagedMs_ = lastSelectMs_ = lastAttackMs_ = now;
+  selects_ = 1;
+  selectedOnce_ = false;
+  expAtEngage_ = me.exp;
+  exec_.selectTarget(m.id);
+  exec_.normalAttack();
+  phase_ = Phase::Fighting;
+  bus_.emit(
+      ev::LevelingTargetChosen{m.id, m.tid, nameOf(m.tid), m.level, game::distance2d(m.position, host.position), defending});
+}
+
+void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
+  auto now = clock_.monoMs();
+  const game::Monster* m = nullptr;
+  for (const auto& x : *v.monsters)
+    if (x.id == target_) m = &x;
+  // Death: the Client clears the selection and the mob's HP reads 0/0 again (the server only sends
+  // HP for the selected target), so a cleared selection with an exp gain is a kill.
+  bool died = !m || (m->maxHp > 0 && m->hp <= 0) || (selectedOnce_ && me.selectedTarget != target_ && me.exp > expAtEngage_);
+  if (died) {
+    if (!selectedOnce_) return skip(target_, targetTid_, "vanished");
+    int gain = std::max(0, me.exp - expAtEngage_);
+    expTotal_ += gain;
+    ++kills_;
+    bus_.emit(ev::LevelingKill{targetTid_, nameOf(targetTid_), targetLevel_, gain, now - engagedMs_});
+    target_ = 0;
+    phase_ = Phase::Seeking;
+    return;
+  }
+  if (me.selectedTarget == target_) {
+    selectedOnce_ = true;
+  } else if (now - lastSelectMs_ >= c_.selectTimeoutMs) {
+    // The Client refuses while the mob's unselectable bit is on (it toggles): wait for it, up to the
+    // fight timeout, without spending attempts.
+    if (!m->selectable) return;
+    if (selects_ >= c_.selectAttempts) return skip(target_, targetTid_, selectedOnce_ ? "lost" : "select_refused");
+    ++selects_;
+    lastSelectMs_ = lastAttackMs_ = now;
+    exec_.selectTarget(target_);
+    exec_.normalAttack();
+    return;
+  }
+  // Another player hit it first (it is not at full HP and fights someone else).
+  if (m->hasTarget() && m->target != me.id && m->maxHp > 0 && m->hp < m->maxHp) return skip(target_, targetTid_, "taken");
+  if (now - engagedMs_ > c_.fightTimeoutMs) return skip(target_, targetTid_, "timeout");
+  if (me.selectedTarget != target_) return;
+  if (v.skills && m->maxHp > 0 && now - lastCastMs_ >= c_.skillGapMs) {
+    for (int id : c_.skills) {
+      auto s = std::find_if(v.skills->begin(), v.skills->end(), [&](const game::Skill& k) { return k.id == id; });
+      if (s == v.skills->end() || s->cooldownMs > 0) continue;
+      if (exec_.castSkill(id)) {
+        lastCastMs_ = lastAttackMs_ = now;
+        return;
+      }
+    }
+  }
+  bool idle = v.action && v.action->kind == game::ActionKind::Idle;
+  if (idle && now - lastAttackMs_ >= c_.attackReissueMs) {
+    lastAttackMs_ = now;
+    exec_.normalAttack();
+  }
+}
+
+void LevelingEngine::tick(const LevelingView& v) {
+  if (phase_ == Phase::Stopped || paused_) return;
+  if (!v.host || !v.character || !v.vitals || !v.monsters) return;
+  const auto& me = *v.character;
+  const auto& vit = *v.vitals;
+  if (vit.dead) return stop("died");
+  auto now = clock_.monoMs();
+  if (lastLevel_ && me.level > lastLevel_) bus_.emit(ev::LevelingLevelUp{me.level});
+  lastLevel_ = me.level;
+
+  if (usePotion(v) && phase_ == Phase::Stopped) return;
+
+  const game::Monster* attacker = nullptr;
+  double attackerD = 1e9;
+  for (const auto& m : *v.monsters) {
+    if (m.target != me.id || (m.maxHp > 0 && m.hp <= 0) || skipped(m.id)) continue;
+    double d = game::distance2d(m.position, v.host->position);
+    if (d < attackerD) attacker = &m, attackerD = d;
+  }
+
+  switch (phase_) {
+    case Phase::Fighting: return fight(v, me);
+    case Phase::Resting: {
+      bool recovered = vit.hp * 100.0 >= c_.restUntilPct * vit.maxHp && vit.mp * 100.0 >= c_.restUntilPct * vit.maxMp;
+      if (attacker || recovered) {
+        bus_.emit(ev::LevelingRestEnded{vit.hp, vit.mp, now - restStartMs_, attacker ? "attacked" : "recovered"});
+        if (vit.sitting && !attacker) exec_.sit(false);  // the attack stands up by itself
+        phase_ = Phase::Seeking;
+        if (attacker) engage(*attacker, me, *v.host, true);
+        return;
+      }
+      if (!vit.sitting && now - lastSitMs_ >= c_.sitRetryMs) {  // the server refuses right after a fight
+        lastSitMs_ = now;
+        exec_.sit(true);
+      }
+      return;
+    }
+    case Phase::Returning:
+      if (attacker) return engage(*attacker, me, *v.host, true);
+      if (dist2d(v.host->position, c_.x, c_.z) <= c_.radiusM * 0.5) {
+        phase_ = Phase::Seeking;
+        return;
+      }
+      if (now - lastMoveMs_ >= c_.moveReissueMs) {
+        lastMoveMs_ = now;
+        exec_.moveTo({static_cast<float>(c_.x), v.host->position.y, static_cast<float>(c_.z)});
+      }
+      return;
+    case Phase::Seeking: break;
+    default: return;
+  }
+
+  if (attacker) return engage(*attacker, me, *v.host, true);
+  if (vit.hp * 100.0 < c_.restHpPct * vit.maxHp || (vit.maxMp > 0 && vit.mp * 100.0 < c_.restMpPct * vit.maxMp)) {
+    phase_ = Phase::Resting;
+    restStartMs_ = now;
+    lastSitMs_ = now - c_.sitRetryMs;  // sit on the next tick
+    bus_.emit(ev::LevelingRestStarted{vit.hp, vit.mp});
+    return;
+  }
+  if (dist2d(v.host->position, c_.x, c_.z) > c_.radiusM) {
+    phase_ = Phase::Returning;
+    lastMoveMs_ = now - c_.moveReissueMs;
+    return;
+  }
+  if (auto b = best(v, me)) engage(*b->mob, me, *v.host, false);
+}
+
+nlohmann::json LevelingEngine::status() const {
+  nlohmann::json j{{"phase", phaseName(phase_)},
+                   {"paused", paused_},
+                   {"kills", kills_},
+                   {"exp", expTotal_},
+                   {"ground", {{"x", c_.x}, {"z", c_.z}, {"radius_m", c_.radiusM}}}};
+  if (target_) j["target"] = {{"id", target_}, {"tid", targetTid_}, {"name", nameOf(targetTid_)}};
+  return j;
+}
+
+}  // namespace tcg::features

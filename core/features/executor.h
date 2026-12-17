@@ -29,6 +29,12 @@ class ActionExecutor {
   virtual bool requestMapMines(int /*xMin*/, int /*zMin*/, int /*xMax*/, int /*zMax*/) { return false; }
   // Asks the server to revive the dead character in town. False when unsupported.
   virtual bool reviveInTown() { return false; }
+  // Combat (Payload only; re/notes/combat-natives.md). False when unsupported or not ready.
+  virtual bool selectTarget(std::uint32_t /*id*/) { return false; }
+  virtual bool normalAttack() { return false; }
+  virtual bool castSkill(int /*skill*/) { return false; }
+  virtual bool useItem(int /*slot*/) { return false; }
+  virtual bool sit(bool /*down*/) { return false; }
   // Debug: a raw executor command (Payload verb line). False when unsupported.
   virtual bool raw(const std::string& /*verbAndArgs*/) { return false; }
 };

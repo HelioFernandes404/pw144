@@ -207,3 +207,54 @@ fields = [["incident_id", "string"], ["kind", "string"], ["path", "string"], ["d
 component = "executor"
 description = "The executor rejected or failed a command."
 fields = [["command", "string"], ["error", "string"]]
+
+# ------------------------------------------------------------------ leveling (Auto Leveling)
+[events."leveling.started"]
+component = "leveling"
+description = "Auto Leveling started on a Hunting Ground."
+fields = [["x", "float"], ["z", "float"], ["radius_m", "float"], ["level", "int"]]
+
+[events."leveling.stopped"]
+component = "leveling"
+description = "Auto Leveling stopped."
+fields = [["reason", "string"], ["kills", "int"], ["exp", "int"], ["duration_s", "int"]]
+
+[events."leveling.target_chosen"]
+component = "leveling"
+description = "A mob was selected and attacked."
+fields = [["id", "uint"], ["tid", "uint"], ["name", "string"], ["level", "int"], ["distance_m", "float"], ["defending", "bool"]]
+
+[events."leveling.kill"]
+component = "leveling"
+description = "The attacked mob died; exp is the character's exp gain since the attack started."
+fields = [["tid", "uint"], ["name", "string"], ["level", "int"], ["exp", "int"], ["duration_ms", "int"]]
+
+[events."leveling.target_skipped"]
+component = "leveling"
+description = "A mob was given up and ignored for a while (select refused, timeout, taken by another player)."
+fields = [["id", "uint"], ["tid", "uint"], ["reason", "string"]]
+
+[events."leveling.potion_used"]
+component = "leveling"
+description = "An HP potion was used."
+fields = [["tid", "uint"], ["hp", "int"], ["max_hp", "int"], ["left", "int"]]
+
+[events."leveling.out_of_potions"]
+component = "leveling"
+description = "HP is low and there is no HP potion left: Auto Leveling stops."
+fields = [["hp", "int"], ["max_hp", "int"]]
+
+[events."leveling.rest_started"]
+component = "leveling"
+description = "Meditating out of combat to recover HP/MP."
+fields = [["hp", "int"], ["mp", "int"]]
+
+[events."leveling.rest_ended"]
+component = "leveling"
+description = "Meditation ended (recovered, or attacked)."
+fields = [["hp", "int"], ["mp", "int"], ["duration_ms", "int"], ["reason", "string"]]
+
+[events."leveling.level_up"]
+component = "leveling"
+description = "The character reached a new level."
+fields = [["level", "int"]]

@@ -23,6 +23,12 @@ struct FakeExecutor : features::ActionExecutor {
     log.push_back("settext " + d + " " + i + " " + t);
   }
   void dialogCommand(const std::string& d, const std::string& c) override { log.push_back("command " + d + " " + c); }
+  bool combat = true;  // supports the combat verbs
+  bool selectTarget(std::uint32_t id) override { return combat && (log.push_back("select " + std::to_string(id)), true); }
+  bool normalAttack() override { return combat && (log.push_back("attack"), true); }
+  bool castSkill(int s) override { return combat && (log.push_back("cast " + std::to_string(s)), true); }
+  bool useItem(int slot) override { return combat && (log.push_back("useitem " + std::to_string(slot)), true); }
+  bool sit(bool down) override { return combat && (log.push_back(down ? "sit" : "stand"), true); }
   std::string last() const { return log.empty() ? "" : log.back(); }
   int count(const std::string& prefix) const {
     int n = 0;

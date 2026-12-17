@@ -164,7 +164,7 @@ tid        = { offset = 0x11c, type = "u32", status = "confirmed" }
 level      = { offset = 0x124, type = "i32", status = "confirmed", note = "live = MONSTER_ESSENCE level for 50 mobs" }
 cur_hp     = { offset = 0x12c, type = "i32", status = "confirmed", note = "0 until selected (server sends it); live 297 -> 0" }
 max_hp     = { offset = 0x178, type = "i32", status = "confirmed", note = "0 until selected; live 297 = template" }
-target     = { offset = 0x1fc, type = "u32", status = "confirmed", note = "0xffffffff none; our id while it attacks us" }
+target     = { offset = 0x1fc, type = "u32", status = "confirmed", note = "0 before the first select, then 0xffffffff none; our id while it attacks us" }
 unselectable = { offset = 0x20c, type = "u32", status = "confirmed", note = "bit 7 set: host_select_target refuses (toggles live)" }
 
 [structs.skill]
@@ -233,11 +233,18 @@ dead   = 0x80
 
 [structs.inventory]
 vtable = 0xdf0444
-status = "hypothesis"
-note   = "re/notes/host-vitals-inventory.md; live: capacity 32"
+status = "confirmed"
+note   = "re/notes/host-vitals-inventory.md; live: capacity 32, slots listed with names from elements.data"
 [structs.inventory.fields]
-items = { offset = 0x0c, type = "ptr", status = "hypothesis", note = "CECIvtrItem*[size], NULL = empty" }
-size  = { offset = 0x10, type = "i32", status = "hypothesis" }
+items = { offset = 0x0c, type = "ptr", status = "confirmed", note = "CECIvtrItem*[size], NULL = empty" }
+size  = { offset = 0x10, type = "i32", status = "confirmed" }
+
+[structs.item]
+status = "confirmed"
+note   = "CECIvtrItem; re/notes/combat-natives.md"
+[structs.item.fields]
+tid   = { offset = 0x0c, type = "u32", status = "confirmed", note = "live 8617 Pocao Pequena de Cura" }
+count = { offset = 0x14, type = "i32", status = "confirmed", note = "live 10 -> 9 after UseItem" }
 
 # ---------------------------------------------------------------- functions
 [functions.send_packet]

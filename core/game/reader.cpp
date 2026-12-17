@@ -100,12 +100,13 @@ double distance3d(const Vec3& a, const Vec3& b) {
 }
 
 namespace hv {
-// HP/MP: confirmed (re/symbols.toml). Dead bit and inventory stay "hypothesis" in re/symbols.toml
-// until seen live on a death / a full pack; kept here, validated by range checks, until then.
+// The dead bit stays "hypothesis" in re/symbols.toml until seen live on a death; kept here,
+// validated by range checks, until then. Sitting (bit 5) was seen live.
 constexpr std::uint32_t cur_hp = offsets::host::cur_hp, cur_mp = offsets::host::cur_mp;
 constexpr std::uint32_t max_hp = offsets::host::max_hp, max_mp = offsets::host::max_mp;
-constexpr std::uint32_t state = 0x764, dead_bit = 0x80;
-constexpr std::uint32_t pack = 0xf98, pack_vtable = 0xdf0444, pack_items = 0x0c, pack_size = 0x10;
+constexpr std::uint32_t state = 0x764, dead_bit = 0x80, sitting_bit = 0x20;
+constexpr std::uint32_t pack = offsets::host::pack, pack_vtable = offsets::inventory::vtable,
+                        pack_items = offsets::inventory::items, pack_size = offsets::inventory::size;
 }  // namespace hv
 
 std::optional<Vitals> GameReader::vitals(const HostState& host) const {
@@ -116,7 +117,7 @@ std::optional<Vitals> GameReader::vitals(const HostState& host) const {
   auto state = m_.u32(host.host + hv::state);
   if (!hp || !maxHp || !mp || !maxMp || !state) return std::nullopt;
   if (*maxHp <= 0 || *hp < 0 || *hp > *maxHp) return std::nullopt;  // layout changed
-  return Vitals{*hp, *maxHp, *mp, *maxMp, (*state & hv::dead_bit) != 0};
+  return Vitals{*hp, *maxHp, *mp, *maxMp, (*state & hv::dead_bit) != 0, (*state & hv::sitting_bit) != 0};
 }
 
 std::optional<InventorySpace> GameReader::inventory(const HostState& host) const {
@@ -131,6 +132,25 @@ std::optional<InventorySpace> GameReader::inventory(const HostState& host) const
   for (auto s : slots)
     if (s == 0) ++inv.free;
   return inv;
+}
+
+std::optional<std::vector<InventoryItem>> GameReader::items(const HostState& host) const {
+  auto pack = m_.u32(host.host + hv::pack);
+  if (!pack || !*pack || m_.u32(*pack) != hv::pack_vtable) return std::nullopt;
+  auto items = m_.u32(*pack + hv::pack_items);
+  auto size = m_.get<std::int32_t>(*pack + hv::pack_size);
+  if (!items || !size || *size <= 0 || *size > 256) return std::nullopt;
+  std::vector<std::uint32_t> slots(static_cast<std::size_t>(*size));
+  if (!m_.read(*items, std::as_writable_bytes(std::span(slots)))) return std::nullopt;
+  std::vector<InventoryItem> out;
+  for (std::size_t i = 0; i < slots.size(); ++i) {
+    if (!slots[i]) continue;
+    auto tid = m_.u32(slots[i] + offsets::item::tid);
+    auto count = m_.get<std::int32_t>(slots[i] + offsets::item::count);
+    if (!tid || !count || *count < 1) continue;
+    out.push_back(InventoryItem{static_cast<int>(i), *tid, *count});
+  }
+  return out;
 }
 
 std::optional<Character> GameReader::character(const HostState& host) const {

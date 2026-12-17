@@ -101,4 +101,10 @@ bool PayloadExecutor::raw(const std::string& verbAndArgs) {
   return true;
 }
 
+bool PayloadExecutor::selectTarget(std::uint32_t id) { return raw("select\t" + std::to_string(id)); }
+bool PayloadExecutor::normalAttack() { return raw("attack"); }
+bool PayloadExecutor::castSkill(int skill) { return raw("cast\t" + std::to_string(skill)); }
+bool PayloadExecutor::useItem(int slot) { return raw("useitem\t" + std::to_string(slot)); }
+bool PayloadExecutor::sit(bool down) { return raw(down ? "sit" : "stand"); }
+
 }  // namespace tcg::features
