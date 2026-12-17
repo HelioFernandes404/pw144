@@ -271,3 +271,7 @@ icon_valid = { offset = 0x14, type = "u8", status = "hypothesis" }
   Wine), so `rem_ms = deadline - monotonic_ms` with no calibration.
 - 254 available / 80 respawning, remaining 0..~590 s.
 - Still open: rect filtering when zoomed in; refreshing without opening the map (Payload C2S).
+- Payload request (2026-12-17): `send_packet` `0x93c220` with `ecx = 0x460`, `edx = buf`,
+  push `10`, caller pops; buf `{1, 1, i16 xmin, zmin, xmax, zmax}`. Sent from the UI thread with
+  the map closed: the list arrived (119 Mines for x 2100..3050, z -3450..-2700). **The server
+  filters by the rect.** `last_request_ms` stays 0 (only the map overlay writes it).

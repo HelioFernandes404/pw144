@@ -58,6 +58,11 @@ void* dialogByName(void* manager, const char* name) {
 
 bool verified = false;
 
+// Map Mine list request (hypothesis until promoted to re/symbols.toml after the live check).
+constexpr std::uint32_t kSendPacket = 0x0093c220;      // ecx = opcode, edx = data, push len; caller pops
+constexpr std::uint32_t kServerFeatures = 0x010ea57c;  // bit 0x40: map Mines feature
+constexpr std::uint32_t kMapMinesOpcode = 0x460;
+
 }  // namespace
 
 bool verifyBuild(std::string& why) {
@@ -69,7 +74,8 @@ bool verifyBuild(std::string& why) {
   const Expect fns[] = {{off::functions::get_aui_manager, "get_aui_manager"},
                         {off::functions::dialog_get_item, "dialog_get_item"},
                         {off::functions::host_pickup, "host_pickup"},
-                        {off::functions::auto_move_xyz, "auto_move_xyz"}};
+                        {off::functions::auto_move_xyz, "auto_move_xyz"},
+                        {kSendPacket, "send_packet"}};
   for (auto& f : fns) {
     if (!readable(f.address, 16)) {
       why = std::string("not mapped: ") + f.name;
@@ -158,6 +164,30 @@ bool dialogVisible(const char* dialog) {
   if (!d) return false;
   auto f = slot<IsShow>(d, off::constants::aui_slot::dialog_is_show);
   return f && f(d);
+}
+
+bool requestMapMines(int xMin, int zMin, int xMax, int zMax, std::string& error) {
+  if (!verified || !host()) return (error = "not in world"), false;
+  if (!(u32(kServerFeatures) & 0x40)) return (error = "server has no map Mines feature"), false;
+  unsigned char buf[10] = {1, 1};
+  const int v[4] = {xMin, zMin, xMax, zMax};
+  for (int i = 0; i < 4; ++i) {
+    buf[2 + 2 * i] = static_cast<unsigned char>(v[i] & 0xff);
+    buf[3 + 2 * i] = static_cast<unsigned char>((v[i] >> 8) & 0xff);
+  }
+  std::uint32_t fn = kSendPacket, clobA, clobC, clobD;
+  __asm__ volatile(
+      "movl %%esp, %%esi\n\t"
+      "pushl $10\n\t"
+      "call *%%eax\n\t"
+      "movl %%esi, %%esp\n\t"
+      : "=a"(clobA), "=c"(clobC), "=d"(clobD)
+      : "0"(fn), "1"(kMapMinesOpcode), "2"(buf)
+      : "esi", "memory", "cc");
+  (void)clobA;
+  (void)clobC;
+  (void)clobD;
+  return true;
 }
 
 }  // namespace tcg::payload

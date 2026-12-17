@@ -216,6 +216,12 @@ int main(int argc, char** argv) {
     if (cmd == "status") return print(ask(account(a), {{"type", "status"}}));
     if (cmd == "relog") return print(ask(account(a), {{"type", "relog"}}));
     if (cmd == "map-mines") return print(ask(account(a), {{"type", "map.mines"}}));
+    if (cmd == "map-request")
+      return print(ask(account(a), {{"type", "map.request"},
+                                    {"x_min", std::stoi(a.flag("x-min", "1000"))},
+                                    {"z_min", std::stoi(a.flag("z-min", "-3500"))},
+                                    {"x_max", std::stoi(a.flag("x-max", "3100"))},
+                                    {"z_max", std::stoi(a.flag("z-max", "-1400"))}}));
     if (cmd == "route-start") return print(ask(account(a), {{"type", "route.start"}}));
     if (cmd == "route-stop") return print(ask(account(a), {{"type", "route.stop"}}));
     if (cmd == "stats") return print(stats(account(a), std::stod(a.flag("hours", "24"))));

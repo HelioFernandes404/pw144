@@ -82,4 +82,11 @@ void PayloadExecutor::dialogCommand(const std::string& dialog, const std::string
   push("command\t" + clean(dialog) + "\t" + clean(command));
 }
 
+bool PayloadExecutor::requestMapMines(int xMin, int zMin, int xMax, int zMax) {
+  if (!server_.connected() || !ready_) return false;
+  push("maprequest\t" + std::to_string(xMin) + "\t" + std::to_string(zMin) + "\t" + std::to_string(xMax) + "\t" +
+       std::to_string(zMax));
+  return true;
+}
+
 }  // namespace tcg::features

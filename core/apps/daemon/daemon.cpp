@@ -323,6 +323,10 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                       {"mines", list}});
         }
         server.send(msg.client, out.dump());
+      } else if (type == "map.request") {
+        bool sent =
+            exec.requestMapMines(req.value("x_min", 0), req.value("z_min", 0), req.value("x_max", 0), req.value("z_max", 0));
+        server.send(msg.client, json{{"type", "map.request"}, {"sent", sent}}.dump());
       } else if (type == "relog") {
         session.requestRelog("cli");
         server.send(msg.client, json{{"type", "ok"}}.dump());

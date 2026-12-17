@@ -73,6 +73,8 @@ void runOne() {
     ok = tcg::payload::stopMove(error);
   else if (verb == "settext" && f.size() >= 4)
     ok = tcg::payload::setItemText(arg(2), arg(3), arg(4), error);
+  else if (verb == "maprequest" && f.size() >= 6)
+    ok = tcg::payload::requestMapMines(std::atoi(arg(2)), std::atoi(arg(3)), std::atoi(arg(4)), std::atoi(arg(5)), error);
   else if (verb == "command" && f.size() >= 4)
     ok = tcg::payload::dialogCommand(arg(2), arg(3), error);
   else
