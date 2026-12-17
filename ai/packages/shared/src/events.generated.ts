@@ -109,7 +109,7 @@ export interface GatheringGathered {
 /** A Gathering began: the character heads to a Mine. */
 export interface GatheringStarted {
   attempt_id: string;
-  lap_id: string;
+  session_id: string;
   mine_id: number;
   tid: number;
   name: string;
@@ -125,30 +125,67 @@ export interface IncidentRecorded {
   dump_bytes: number;
 }
 
-/** A Route Lap finished. */
-export interface RouteLapCompleted {
-  lap_id: string;
+/** Respawn time of a gathered Mine, from the first map list entry after the Gathering. */
+export interface MapRespawnObserved {
+  tid: number;
+  name: string;
+  respawn_s: number;
+}
+
+/** The server's map list became unavailable or came back; patrol mode on or off. */
+export interface RouteFallback {
+  session_id: string;
+  patrol: boolean;
+  reason: string;
+}
+
+/** A planned Mine was dropped: not there on arrival (not_there), taken by someone (taken) or not reached in time (unreachable). */
+export interface RouteMineGone {
+  session_id: string;
+  tid: number;
+  name: string;
+  x: number;
+  z: number;
+  reason: string;
+}
+
+/** A Route Session ended. */
+export interface RouteSessionEnded {
+  session_id: string;
   gathered: number;
   failed: number;
   duration_ms: number;
+  reason: string;
 }
 
-/** A new Route Lap began. */
-export interface RouteLapStarted {
-  lap_id: string;
+/** A Route Session began (the Route started or resumed after a stop). */
+export interface RouteSessionStarted {
+  session_id: string;
+  area_vertices: number;
   waypoints: number;
-  radius_m: number;
 }
 
-/** The character reached a Route Waypoint. */
+/** The planner chose the next Mine from the server's map list (remaining_s 0 = available now). */
+export interface RouteTargetChosen {
+  session_id: string;
+  tid: number;
+  name: string;
+  x: number;
+  z: number;
+  distance_m: number;
+  remaining_s: number;
+  available: number;
+}
+
+/** The character reached a Route Waypoint (patrol fallback). */
 export interface RouteWaypointReached {
-  lap_id: string;
+  session_id: string;
   index: number;
 }
 
 /** A Route Waypoint was skipped because the character made no progress. */
 export interface RouteWaypointSkipped {
-  lap_id: string;
+  session_id: string;
   index: number;
   stuck_s: number;
 }
@@ -207,8 +244,12 @@ export interface EventMap {
   "gathering.gathered": GatheringGathered;
   "gathering.started": GatheringStarted;
   "incident.recorded": IncidentRecorded;
-  "route.lap_completed": RouteLapCompleted;
-  "route.lap_started": RouteLapStarted;
+  "map.respawn_observed": MapRespawnObserved;
+  "route.fallback": RouteFallback;
+  "route.mine_gone": RouteMineGone;
+  "route.session_ended": RouteSessionEnded;
+  "route.session_started": RouteSessionStarted;
+  "route.target_chosen": RouteTargetChosen;
   "route.waypoint_reached": RouteWaypointReached;
   "route.waypoint_skipped": RouteWaypointSkipped;
   "session.disconnected": SessionDisconnected;
@@ -239,8 +280,12 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "gathering.gathered": "gathering",
   "gathering.started": "gathering",
   "incident.recorded": "observability",
-  "route.lap_completed": "gathering",
-  "route.lap_started": "gathering",
+  "map.respawn_observed": "gathering",
+  "route.fallback": "gathering",
+  "route.mine_gone": "gathering",
+  "route.session_ended": "gathering",
+  "route.session_started": "gathering",
+  "route.target_chosen": "gathering",
   "route.waypoint_reached": "gathering",
   "route.waypoint_skipped": "gathering",
   "session.disconnected": "session",

@@ -19,6 +19,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -86,7 +87,8 @@ json ask(const tcg::config::AccountConfig& c, const json& req) {
 json stats(const tcg::config::AccountConfig& c, double hours) {
   auto cutoff = tcg::platform::isoUtc(tcg::platform::SystemClock().epochMs() - static_cast<std::int64_t>(hours * 3600'000));
   json byMaterial = json::object(), failReasons = json::object(), challenges = json::object(), disconnects = json::object();
-  int gathered = 0, failed = 0, laps = 0, incidents = 0;
+  json gone = json::object(), respawn = json::object();
+  int gathered = 0, failed = 0, sessions = 0, incidents = 0;
   std::string first, last;
   std::vector<fs::path> files;
   std::error_code ec;
@@ -122,8 +124,18 @@ json stats(const tcg::config::AccountConfig& c, double hours) {
       } else if (name == "session.disconnected") {
         auto key = e.value("reason", "?");
         disconnects[key] = disconnects.value(key, 0) + 1;
-      } else if (name == "route.lap_completed") {
-        ++laps;
+      } else if (name == "route.session_started") {
+        ++sessions;
+      } else if (name == "route.mine_gone") {
+        auto key = e.value("reason", "?");
+        gone[key] = gone.value(key, 0) + 1;
+      } else if (name == "map.respawn_observed") {
+        auto& r = respawn[e.value("name", "?")];
+        if (r.is_null()) r = {{"n", 0}, {"min_s", 1 << 30}, {"max_s", 0}};
+        int v = e.value("respawn_s", 0);
+        r["n"] = r["n"].get<int>() + 1;
+        r["min_s"] = std::min(r["min_s"].get<int>(), v);
+        r["max_s"] = std::max(r["max_s"].get<int>(), v);
       } else if (name == "incident.recorded") {
         ++incidents;
       }
@@ -137,7 +149,10 @@ json stats(const tcg::config::AccountConfig& c, double hours) {
           {"gathered_by_material", byMaterial},
           {"failed", failed},
           {"fail_reasons", failReasons},
-          {"laps", laps},
+          {"per_hour", hours > 0 ? std::round(gathered / hours * 10) / 10 : 0.0},
+          {"route_sessions", sessions},
+          {"mines_gone", gone},
+          {"respawn_by_material", respawn},
           {"challenges", challenges},
           {"disconnects", disconnects},
           {"incidents", incidents}};

@@ -159,7 +159,7 @@ A Gathering began: the character heads to a Mine. Component: `gathering`.
 | Field | Type |
 |---|---|
 | `attempt_id` | string |
-| `lap_id` | string |
+| `session_id` | string |
 | `mine_id` | uint |
 | `tid` | uint |
 | `name` | string |
@@ -177,34 +177,83 @@ An Incident bundle was written. Component: `observability`.
 | `path` | string |
 | `dump_bytes` | uint |
 
-## `route.lap_completed`
+## `map.respawn_observed`
 
-A Route Lap finished. Component: `gathering`.
+Respawn time of a gathered Mine, from the first map list entry after the Gathering. Component: `gathering`.
 
 | Field | Type |
 |---|---|
-| `lap_id` | string |
+| `tid` | uint |
+| `name` | string |
+| `respawn_s` | int |
+
+## `route.fallback`
+
+The server's map list became unavailable or came back; patrol mode on or off. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `patrol` | bool |
+| `reason` | string |
+
+## `route.mine_gone`
+
+A planned Mine was dropped: not there on arrival (not_there), taken by someone (taken) or not reached in time (unreachable). Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `tid` | uint |
+| `name` | string |
+| `x` | float |
+| `z` | float |
+| `reason` | string |
+
+## `route.session_ended`
+
+A Route Session ended. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
 | `gathered` | int |
 | `failed` | int |
 | `duration_ms` | int |
+| `reason` | string |
 
-## `route.lap_started`
+## `route.session_started`
 
-A new Route Lap began. Component: `gathering`.
+A Route Session began (the Route started or resumed after a stop). Component: `gathering`.
 
 | Field | Type |
 |---|---|
-| `lap_id` | string |
+| `session_id` | string |
+| `area_vertices` | int |
 | `waypoints` | int |
-| `radius_m` | float |
+
+## `route.target_chosen`
+
+The planner chose the next Mine from the server's map list (remaining_s 0 = available now). Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `tid` | uint |
+| `name` | string |
+| `x` | float |
+| `z` | float |
+| `distance_m` | float |
+| `remaining_s` | int |
+| `available` | int |
 
 ## `route.waypoint_reached`
 
-The character reached a Route Waypoint. Component: `gathering`.
+The character reached a Route Waypoint (patrol fallback). Component: `gathering`.
 
 | Field | Type |
 |---|---|
-| `lap_id` | string |
+| `session_id` | string |
 | `index` | int |
 
 ## `route.waypoint_skipped`
@@ -213,7 +262,7 @@ A Route Waypoint was skipped because the character made no progress. Component: 
 
 | Field | Type |
 |---|---|
-| `lap_id` | string |
+| `session_id` | string |
 | `index` | int |
 | `stuck_s` | int |
 

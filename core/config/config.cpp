@@ -100,9 +100,11 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   if (fs::weakly_canonical(c.copy) == fs::weakly_canonical(c.original)) bad("client", "copy must differ from original");
 
   auto& r = section(doc, "route", true);
-  onlyKeys(r, "route", {"radius_m", "categories", "waypoints"});
+  onlyKeys(r, "route", {"radius_m", "categories", "weights", "area", "waypoints", "map_refresh_s"});
   c.route.radiusM = opt<double>(r, "route", "radius_m", c.route.radiusM);
   if (c.route.radiusM < 3 || c.route.radiusM > 100) bad("route", "radius_m must be 3..100");
+  c.route.mapRefreshMs = opt<std::int64_t>(r, "route", "map_refresh_s", c.route.mapRefreshMs / 1000) * 1000;
+  if (c.route.mapRefreshMs < 5000 || c.route.mapRefreshMs > 600'000) bad("route", "map_refresh_s must be 5..600");
   auto* cats = r["categories"].as_array();
   if (!cats || cats->empty()) bad("route", "categories must list at least one Mine Category");
   for (auto& n : *cats) {
@@ -111,17 +113,33 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
     if (!cat) bad("route", "unknown Mine Category '" + s.value_or("?") + "'");
     c.route.categories.insert(*cat);
   }
-  auto* wps = r["waypoints"].as_array();
-  if (!wps || wps->size() < 2) bad("route", "waypoints needs at least 2 [x, z] pairs");
-  for (auto& n : *wps) {
-    auto* p = n.as_array();
-    if (!p || p->size() != 2) bad("route", "each waypoint is [x, z]");
-    auto num = [&](const toml::node& v) {
-      if (auto d = v.value<double>()) return static_cast<float>(*d);
-      bad("route", "waypoint coordinates must be numbers");
-    };
-    c.route.waypoints.push_back({num((*p)[0]), 0.0f, num((*p)[1])});
+  if (auto* w = r["weights"].as_table()) {
+    for (auto& [k, v] : *w) {
+      auto cat = game::parseCategory(k.str());
+      if (!cat) bad("route", "weights: unknown Mine Category '" + std::string(k.str()) + "'");
+      auto d = v.value<double>();
+      if (!d || *d < 0) bad("route", "weights must be numbers >= 0");
+      c.route.weights[*cat] = *d;
+    }
   }
+  auto points = [&](const char* key, std::size_t minimum, const char* what) {
+    std::vector<std::pair<double, double>> out;
+    auto* arr = r[key].as_array();
+    if (!arr) return out;
+    for (auto& n : *arr) {
+      auto* p = n.as_array();
+      if (!p || p->size() != 2) bad("route", std::string("each ") + what + " is [x, z]");
+      auto x = (*p)[0].value<double>(), z = (*p)[1].value<double>();
+      if (!x || !z) bad("route", std::string(what) + " coordinates must be numbers");
+      out.emplace_back(*x, *z);
+    }
+    if (out.size() < minimum) bad("route", std::string(key) + " needs at least " + std::to_string(minimum) + " points");
+    return out;
+  };
+  for (auto [x, z] : points("area", 3, "area vertex")) c.route.area.push_back({x, z});
+  for (auto [x, z] : points("waypoints", 2, "waypoint"))
+    c.route.waypoints.push_back({static_cast<float>(x), 0.0f, static_cast<float>(z)});
+  if (c.route.area.empty() && c.route.waypoints.empty()) bad("route", "needs an area (Route Area) or waypoints");
 
   auto& s = section(doc, "session", false);
   onlyKeys(s, "session", {"backoff_s", "login_timeout_s", "bridge_stale_s"});

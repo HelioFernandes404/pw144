@@ -14,9 +14,14 @@ executor = "payload"                # "bridge" = Lua Bridge fallback
 # payload_port = 47101              # default 47100 + account id
 
 [route]
-radius_m = 30
+# Route Area (x, z polygon). Provisional rectangle over the west of the Floresta island; the
+# real outline is drawn with the user (phase 0.3 step 4).
+area = [[2150, -2690], [2500, -2690], [2500, -3430], [2150, -3430]]
+map_refresh_s = 30
+radius_m = 30                       # fallback patrol only
 categories = ["wood", "metal", "stone", "energy", "herb"]
-# Floresta das Cancoes loop (x, z in metres).
+# weights = { metal = 1, wood = 1 }  # optional, default 1; 0 excludes a category
+# Fallback patrol when the server's map list is unavailable (x, z in metres).
 waypoints = [
   [2335, -3060], [2400, -3048], [2410, -3088], [2408, -3111],
   [2344, -3131], [2330, -3122], [2341, -2984], [2330, -2981],

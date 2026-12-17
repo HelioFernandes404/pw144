@@ -7,33 +7,53 @@ namespace tcg::features {
 using game::distance2d;
 namespace ev = tcg::events;
 
+namespace {
+double round1(double v) { return std::round(v * 10) / 10; }
+std::string nameOf(const game::MineInfo* info) { return info ? std::string(info->name) : std::string("?"); }
+}  // namespace
+
 GatheringEngine::GatheringEngine(RouteConfig config, ActionExecutor& executor, observability::EventBus& bus,
                                  const platform::Clock& clock)
-    : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock) {}
+    : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock) {
+  planner_.area = c_.area;
+  planner_.categories = c_.categories;
+  planner_.weights = c_.weights;
+}
 
 const char* GatheringEngine::phaseName(Phase p) {
   switch (p) {
     case Phase::Stopped: return "stopped";
     case Phase::Paused: return "paused";
-    case Phase::Walking: return "walking";
+    case Phase::Planning: return "planning";
+    case Phase::Traveling: return "traveling";
+    case Phase::Waiting: return "waiting";
     case Phase::Approaching: return "approaching";
     case Phase::Gathering: return "gathering";
+    case Phase::Patrolling: return "patrolling";
   }
   return "?";
 }
 
 void GatheringEngine::start() {
-  if (c_.waypoints.empty() || phase_ != Phase::Stopped) return;
+  if (phase_ != Phase::Stopped) return;
+  if (c_.area.size() < 3 && c_.waypoints.empty()) return;
+  sessionId_ = "R" + platform::stampUtc(clock_.epochMs());
+  sessionStartMs_ = clock_.monoMs();
+  sessionGathered_ = sessionFailed_ = 0;
   waypoint_ = 0;
-  phase_ = Phase::Walking;
-  beginLap();
+  plan_.reset();
+  phase_ = idlePhase();
+  bus_.emit(ev::RouteSessionStarted{sessionId_, static_cast<std::int64_t>(c_.area.size()),
+                                    static_cast<std::int64_t>(c_.waypoints.size())});
 }
 
-void GatheringEngine::stop() {
+void GatheringEngine::stop(const std::string& reason) {
   if (phase_ == Phase::Stopped) return;
   phase_ = Phase::Stopped;
   target_.reset();
+  plan_.reset();
   exec_.stop();
+  bus_.emit(ev::RouteSessionEnded{sessionId_, sessionGathered_, sessionFailed_, clock_.monoMs() - sessionStartMs_, reason});
 }
 
 void GatheringEngine::setPaused(bool paused) {
@@ -43,25 +63,19 @@ void GatheringEngine::setPaused(bool paused) {
     phase_ = Phase::Paused;
   } else if (!paused && phase_ == Phase::Paused) {
     // A Gathering interrupted by a Challenge restarts its approach; nothing is counted.
-    phase_ = target_ ? Phase::Approaching : Phase::Walking;
     if (target_) {
       target_->seenGather = false;
       target_->gatherSends = 0;
       target_->startedMs = clock_.monoMs();
+      phase_ = Phase::Approaching;
+    } else {
+      phase_ = idlePhase();
+      plan_.reset();
     }
     lastMoveMs_ = 0;
     waypointProgressMs_ = clock_.monoMs();
     bestWaypointDist_ = 1e9;
   }
-}
-
-void GatheringEngine::beginLap() {
-  lapId_ = "L" + platform::stampUtc(clock_.epochMs());
-  lapStartMs_ = clock_.monoMs();
-  lapGathered_ = lapFailed_ = 0;
-  bestWaypointDist_ = 1e9;
-  waypointProgressMs_ = clock_.monoMs();
-  bus_.emit(ev::RouteLapStarted{lapId_, static_cast<std::int64_t>(c_.waypoints.size()), c_.radiusM});
 }
 
 const std::vector<game::Mine>* GatheringEngine::minesFor(const WorldView& view) {
@@ -80,20 +94,161 @@ void GatheringEngine::tick(const WorldView& view) {
   if (!view.host || !view.action) return;
   const auto* mines = minesFor(view);
   if (!mines) return;
+
+  bool usable = view.mapList.has_value();
+  if (usable == patrolMode_) {
+    patrolMode_ = !usable;
+    bus_.emit(ev::RouteFallback{sessionId_, patrolMode_, patrolMode_ ? "map list unavailable" : "map list back"});
+    if (!target_) {
+      plan_.reset();
+      phase_ = idlePhase();
+      lastMoveMs_ = 0;
+    }
+  }
+  static const std::vector<MapCandidate> kEmpty;
+  const auto& list = usable ? *view.mapList : kEmpty;
+  if (usable) observeRespawns(list);
+
   switch (phase_) {
-    case Phase::Walking: walk(*view.host, *mines); break;
-    case Phase::Approaching: approach(*view.host, *mines, *view.action); break;
+    case Phase::Planning: plan(*view.host, list); break;
+    case Phase::Traveling: travel(*view.host, *mines, list); break;
+    case Phase::Waiting: wait(*view.host, *mines, list); break;
+    case Phase::Patrolling: patrol(*view.host, *mines); break;
+    case Phase::Approaching: approach(*view.host, *mines); break;
     case Phase::Gathering: gather(*view.host, *mines, *view.action); break;
     default: break;
   }
 }
 
-std::optional<game::Mine> GatheringEngine::pickMine(const game::HostState& host, const std::vector<game::Mine>& mines) const {
+// ---------------------------------------------------------------- normal mode
+
+void GatheringEngine::exclude(const MapKey& key, std::int64_t forMs) { excludedUntil_[key] = clock_.monoMs() + forMs; }
+
+std::set<MapKey> GatheringEngine::excluded() const {
+  std::set<MapKey> out;
+  auto now = clock_.monoMs();
+  for (auto& [k, until] : excludedUntil_)
+    if (now < until) out.insert(k);
+  return out;
+}
+
+void GatheringEngine::plan(const game::HostState& host, const std::vector<MapCandidate>& list) {
+  auto p = planNext(planner_, {host.position.x, host.position.z}, list, excluded());
+  if (!p) return;  // nothing in the Area yet: keep looking at the next list
+  bool changed = !plan_ || keyOf(plan_->mine) != keyOf(p->mine) || plan_->available != p->available;
+  plan_ = p;
+  planMs_ = clock_.monoMs();
+  arrivedMs_ = 0;
+  lastMoveMs_ = 0;
+  phase_ = p->available ? Phase::Traveling : Phase::Waiting;
+  if (changed)
+    bus_.emit(ev::RouteTargetChosen{sessionId_, p->mine.tid, nameOf(p->mine.info), double(p->mine.x), double(p->mine.z),
+                                    round1(p->distanceM), p->available ? 0 : (p->mine.remainingMs + 999) / 1000,
+                                    p->availableCount});
+}
+
+const game::Mine* GatheringEngine::matchObject(const std::vector<game::Mine>& mines, const MapCandidate& c) const {
+  const game::Mine* best = nullptr;
+  double bestD = c_.objectMatchM;
+  for (auto& m : mines) {
+    if (m.tid != c.tid) continue;
+    double d = std::hypot(double(m.position.x) - c.x, double(m.position.z) - c.z);
+    if (d <= bestD) {
+      bestD = d;
+      best = &m;
+    }
+  }
+  return best;
+}
+
+static const MapCandidate* findEntry(const std::vector<MapCandidate>& list, const MapKey& key) {
+  for (auto& e : list)
+    if (keyOf(e) == key) return &e;
+  return nullptr;
+}
+
+void GatheringEngine::travel(const game::HostState& host, const std::vector<game::Mine>& mines,
+                             const std::vector<MapCandidate>& list) {
+  if (!plan_) {
+    phase_ = Phase::Planning;
+    return;
+  }
+  const auto& m = plan_->mine;
+  auto key = keyOf(m);
+  auto now = clock_.monoMs();
+  // Someone else took it (the fresh list shows it respawning): choose again.
+  if (const auto* e = findEntry(list, key); e && e->remainingMs > 0 && now - planMs_ > 1000) {
+    bus_.emit(ev::RouteMineGone{sessionId_, m.tid, nameOf(m.info), double(m.x), double(m.z), "taken"});
+    exclude(key, c_.goneHoldMs);
+    phase_ = Phase::Planning;
+    return;
+  }
+  if (const auto* obj = matchObject(mines, m)) {
+    beginGathering(host, *obj, key);
+    return;
+  }
+  double d = std::hypot(double(host.position.x) - m.x, double(host.position.z) - m.z);
+  if (d <= c_.arrivedM) {
+    if (!arrivedMs_) arrivedMs_ = now;
+    if (now - arrivedMs_ >= c_.notThereMs) {
+      bus_.emit(ev::RouteMineGone{sessionId_, m.tid, nameOf(m.info), double(m.x), double(m.z), "not_there"});
+      exclude(key, c_.goneHoldMs);
+      phase_ = Phase::Planning;
+    }
+    return;
+  }
+  auto limitMs = static_cast<std::int64_t>(plan_->distanceM / c_.minTravelSpeedMps * 1000) + 30'000;
+  if (now - planMs_ > limitMs) {
+    bus_.emit(ev::RouteMineGone{sessionId_, m.tid, nameOf(m.info), double(m.x), double(m.z), "unreachable"});
+    exclude(key, c_.skipMineMs);
+    phase_ = Phase::Planning;
+    return;
+  }
+  sendMove({static_cast<float>(m.x), host.position.y, static_cast<float>(m.z)}, false);
+}
+
+void GatheringEngine::wait(const game::HostState& host, const std::vector<game::Mine>& mines,
+                           const std::vector<MapCandidate>& list) {
+  // Never wait while any Mine is available: re-plan every tick (cheap, list is small).
+  auto p = planNext(planner_, {host.position.x, host.position.z}, list, excluded());
+  if (!p) return;
+  if (p->available || !plan_ || keyOf(p->mine) != keyOf(plan_->mine)) {
+    plan(host, list);
+    return;
+  }
+  plan_->mine.remainingMs = p->mine.remainingMs;
+  if (const auto* obj = matchObject(mines, plan_->mine); obj && p->mine.remainingMs <= 0) {
+    beginGathering(host, *obj, keyOf(plan_->mine));
+    return;
+  }
+  double d = std::hypot(double(host.position.x) - plan_->mine.x, double(host.position.z) - plan_->mine.z);
+  if (d > c_.arrivedM) sendMove({static_cast<float>(plan_->mine.x), host.position.y, static_cast<float>(plan_->mine.z)}, false);
+}
+
+void GatheringEngine::observeRespawns(const std::vector<MapCandidate>& list) {
+  auto now = clock_.monoMs();
+  for (auto it = gatheredAt_.begin(); it != gatheredAt_.end();) {
+    const auto* e = findEntry(list, it->first);
+    if (e && e->remainingMs > 0) {
+      bus_.emit(ev::MapRespawnObserved{e->tid, nameOf(e->info), (e->remainingMs + now - it->second + 500) / 1000});
+      it = gatheredAt_.erase(it);
+    } else if (now - it->second > 15 * 60'000) {
+      it = gatheredAt_.erase(it);
+    } else {
+      ++it;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- fallback patrol
+
+std::optional<game::Mine> GatheringEngine::nearbyMine(const game::HostState& host, const std::vector<game::Mine>& mines) const {
   std::optional<game::Mine> best;
   double bestD = c_.radiusM;
   auto now = clock_.monoMs();
   for (auto& m : mines) {
-    if (!m.info || !c_.categories.count(m.info->category)) continue;
+    if (!m.info || !c_.categories.count(m.info->category) || weightOf(planner_, m.info->category) <= 0) continue;
+    if (c_.area.size() >= 3 && !insidePolygon(c_.area, {m.position.x, m.position.z})) continue;
     auto skip = skipUntil_.find(m.id);
     if (skip != skipUntil_.end() && now < skip->second) continue;
     double d = distance2d(host.position, m.position);
@@ -105,31 +260,18 @@ std::optional<game::Mine> GatheringEngine::pickMine(const game::HostState& host,
   return best;
 }
 
-void GatheringEngine::sendMove(const platform::Vec3& to, bool force) {
-  auto now = clock_.monoMs();
-  bool sameTarget = std::fabs(to.x - lastMoveTo_.x) < 0.5f && std::fabs(to.z - lastMoveTo_.z) < 0.5f;
-  if (!force && sameTarget && now - lastMoveMs_ < c_.reissueMs) return;
-  exec_.moveTo(to);
-  lastMoveMs_ = now;
-  lastMoveTo_ = to;
-}
-
-void GatheringEngine::walk(const game::HostState& host, const std::vector<game::Mine>& mines) {
-  if (auto mine = pickMine(host, mines)) {
-    target_ = Target{*mine, "G" + std::to_string(clock_.epochMs()) + "-" + std::to_string(++attemptSeq_), clock_.monoMs()};
-    phase_ = Phase::Approaching;
-    bus_.emit(ev::GatheringStarted{target_->attemptId, lapId_, mine->id, mine->tid, std::string(mine->info->name),
-                                   std::string(game::categoryName(mine->info->category)),
-                                   std::round(distance2d(host.position, mine->position) * 10) / 10});
-    lastMoveMs_ = 0;
+void GatheringEngine::patrol(const game::HostState& host, const std::vector<game::Mine>& mines) {
+  if (auto mine = nearbyMine(host, mines)) {
+    beginGathering(host, *mine, std::nullopt);
     return;
   }
+  if (c_.waypoints.empty()) return;  // nowhere to patrol: wait for the map list
   // Waypoints carry no height: walk at the character's current height, as the Client does.
   const platform::Vec3 wp{c_.waypoints[waypoint_].x, host.position.y, c_.waypoints[waypoint_].z};
   double d = distance2d(host.position, wp);
   auto now = clock_.monoMs();
   if (d <= c_.waypointReachedM) {
-    bus_.emit(ev::RouteWaypointReached{lapId_, static_cast<std::int64_t>(waypoint_)});
+    bus_.emit(ev::RouteWaypointReached{sessionId_, static_cast<std::int64_t>(waypoint_)});
   } else {
     if (d < bestWaypointDist_ - 1.0) {
       bestWaypointDist_ = d;
@@ -139,17 +281,32 @@ void GatheringEngine::walk(const game::HostState& host, const std::vector<game::
       sendMove(wp, false);
       return;
     }
-    bus_.emit(ev::RouteWaypointSkipped{lapId_, static_cast<std::int64_t>(waypoint_), (now - waypointProgressMs_) / 1000});
+    bus_.emit(ev::RouteWaypointSkipped{sessionId_, static_cast<std::int64_t>(waypoint_), (now - waypointProgressMs_) / 1000});
   }
-  ++waypoint_;
+  waypoint_ = (waypoint_ + 1) % c_.waypoints.size();
   bestWaypointDist_ = 1e9;
   waypointProgressMs_ = now;
-  if (waypoint_ >= c_.waypoints.size()) {
-    waypoint_ = 0;
-    bus_.emit(ev::RouteLapCompleted{lapId_, lapGathered_, lapFailed_, now - lapStartMs_});
-    beginLap();
-  }
   sendMove({c_.waypoints[waypoint_].x, host.position.y, c_.waypoints[waypoint_].z}, true);
+}
+
+// ---------------------------------------------------------------- Gathering
+
+void GatheringEngine::sendMove(const platform::Vec3& to, bool force) {
+  auto now = clock_.monoMs();
+  bool sameTarget = std::fabs(to.x - lastMoveTo_.x) < 0.5f && std::fabs(to.z - lastMoveTo_.z) < 0.5f;
+  if (!force && sameTarget && now - lastMoveMs_ < c_.reissueMs) return;
+  exec_.moveTo(to);
+  lastMoveMs_ = now;
+  lastMoveTo_ = to;
+}
+
+void GatheringEngine::beginGathering(const game::HostState& host, const game::Mine& mine, std::optional<MapKey> key) {
+  target_ = Target{mine, key, "G" + std::to_string(clock_.epochMs()) + "-" + std::to_string(++attemptSeq_), clock_.monoMs()};
+  phase_ = Phase::Approaching;
+  bus_.emit(ev::GatheringStarted{target_->attemptId, sessionId_, mine.id, mine.tid, nameOf(mine.info),
+                                 std::string(game::categoryName(mine.info->category)),
+                                 round1(distance2d(host.position, mine.position))});
+  lastMoveMs_ = 0;
 }
 
 static const game::Mine* findById(const std::vector<game::Mine>& mines, std::uint32_t id) {
@@ -158,7 +315,7 @@ static const game::Mine* findById(const std::vector<game::Mine>& mines, std::uin
   return nullptr;
 }
 
-void GatheringEngine::approach(const game::HostState& host, const std::vector<game::Mine>& mines, const game::ActionState&) {
+void GatheringEngine::approach(const game::HostState& host, const std::vector<game::Mine>& mines) {
   if (!target_) return;
   auto& t = *target_;
   if (!findById(mines, t.mine.id)) {
@@ -171,7 +328,6 @@ void GatheringEngine::approach(const game::HostState& host, const std::vector<ga
     exec_.gather(t.mine.id);
     t.gatherSentMs = now;
     t.gatherSends = 1;
-    t.startedMs = t.startedMs ? t.startedMs : now;
     phase_ = Phase::Gathering;
     return;
   }
@@ -216,16 +372,16 @@ void GatheringEngine::gather(const game::HostState& host, const std::vector<game
 void GatheringEngine::succeed() {
   if (!target_) return;
   auto& t = *target_;
-  ++lapGathered_;
+  ++sessionGathered_;
   ++totalGathered_;
   failures_.erase(t.mine.id);
-  bus_.emit(ev::GatheringGathered{t.attemptId, t.mine.id, t.mine.tid, std::string(t.mine.info->name),
+  if (t.key) {
+    gatheredAt_[*t.key] = clock_.monoMs();
+    exclude(*t.key, c_.goneHoldMs);  // until the next list shows its respawn deadline
+  }
+  bus_.emit(ev::GatheringGathered{t.attemptId, t.mine.id, t.mine.tid, nameOf(t.mine.info),
                                   std::string(game::categoryName(t.mine.info->category)), clock_.monoMs() - t.startedMs});
-  target_.reset();
-  phase_ = Phase::Walking;
-  lastMoveMs_ = 0;
-  waypointProgressMs_ = clock_.monoMs();
-  bestWaypointDist_ = 1e9;
+  afterAttempt();
 }
 
 void GatheringEngine::fail(const std::string& reason, bool countAgainstMine) {
@@ -236,27 +392,47 @@ void GatheringEngine::fail(const std::string& reason, bool countAgainstMine) {
     failures = ++failures_[t.mine.id];
     if (failures >= c_.failuresToSkipMine) {
       skipUntil_[t.mine.id] = clock_.monoMs() + c_.skipMineMs;
+      if (t.key) exclude(*t.key, c_.skipMineMs);
       failures_.erase(t.mine.id);
     }
-    ++lapFailed_;
+    ++sessionFailed_;
     ++totalFailed_;
   }
-  bus_.emit(ev::GatheringFailed{t.attemptId, t.mine.id, t.mine.tid, std::string(t.mine.info->name), reason, failures});
+  if (t.key && !countAgainstMine) exclude(*t.key, c_.goneHoldMs);
+  bus_.emit(ev::GatheringFailed{t.attemptId, t.mine.id, t.mine.tid, nameOf(t.mine.info), reason, failures});
+  afterAttempt();
+}
+
+void GatheringEngine::afterAttempt() {
   target_.reset();
-  phase_ = Phase::Walking;
+  plan_.reset();
+  phase_ = idlePhase();
   lastMoveMs_ = 0;
   waypointProgressMs_ = clock_.monoMs();
   bestWaypointDist_ = 1e9;
 }
 
 nlohmann::json GatheringEngine::status() const {
-  nlohmann::json j = {
-      {"phase", phaseName(phase_)}, {"lap_id", lapId_},           {"waypoint", waypoint_},  {"lap_gathered", lapGathered_},
-      {"lap_failed", lapFailed_},   {"gathered", totalGathered_}, {"failed", totalFailed_}, {"skipped_mines", skipUntil_.size()}};
+  nlohmann::json j = {{"phase", phaseName(phase_)},
+                      {"session_id", sessionId_},
+                      {"patrol", patrolMode_},
+                      {"session_gathered", sessionGathered_},
+                      {"session_failed", sessionFailed_},
+                      {"gathered", totalGathered_},
+                      {"failed", totalFailed_},
+                      {"excluded", excluded().size()},
+                      {"waypoint", waypoint_}};
+  if (plan_)
+    j["plan"] = {{"tid", plan_->mine.tid},
+                 {"name", nameOf(plan_->mine.info)},
+                 {"x", plan_->mine.x},
+                 {"z", plan_->mine.z},
+                 {"available", plan_->available},
+                 {"remaining_s", plan_->available ? 0 : plan_->mine.remainingMs / 1000}};
   if (target_)
     j["target"] = {{"mine_id", target_->mine.id},
                    {"tid", target_->mine.tid},
-                   {"name", target_->mine.info->name},
+                   {"name", nameOf(target_->mine.info)},
                    {"seen_gather", target_->seenGather}};
   return j;
 }

@@ -15,6 +15,8 @@
 #include "platform/unix_socket.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <csignal>
 #include <filesystem>
 #include <iostream>
@@ -256,6 +258,19 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   std::unique_ptr<platform::ProcMemory> memory;
   std::optional<features::ExecutorState> execState;
   features::WorldView view;
+  // Map Mine list: rect of the Route Area (or waypoints) plus a margin, refreshed by the executor.
+  std::array<int, 4> mapRect{0, 0, 0, 0};
+  {
+    double x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
+    auto grow = [&](double x, double z) {
+      x0 = std::min(x0, x), z0 = std::min(z0, z), x1 = std::max(x1, x), z1 = std::max(z1, z);
+    };
+    for (auto& p : acc.route.area) grow(p.x, p.z);
+    for (auto& w : acc.route.waypoints)
+      grow(w.x - acc.route.radiusM, w.z - acc.route.radiusM), grow(w.x + acc.route.radiusM, w.z + acc.route.radiusM);
+    mapRect = {int(std::floor(x0)) - 50, int(std::floor(z0)) - 50, int(std::ceil(x1)) + 50, int(std::ceil(z1)) + 50};
+  }
+  std::int64_t lastMapRequestMs = -1'000'000, lastMapSentOkMs = -1'000'000;
   std::int64_t nextSnapshotMs = 0, nextPruneMs = clock.monoMs() + 3600'000, memoryWarnMs = 0;
   bool routeWanted = o.startRoute && !o.observe;
   bool memoryOk = false;
@@ -276,6 +291,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     if (view.host) j["position"] = {view.host->position.x, view.host->position.y, view.host->position.z};
     if (view.action) j["action"] = static_cast<int>(view.action->kind);
     if (view.mines) j["mines_visible"] = view.mines->size();
+    j["map_mines"] = view.mapList ? static_cast<long>(view.mapList->size()) : -1;
     return j;
   };
 
@@ -385,6 +401,28 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         view.action = reader.action(*view.host);
         view.mines = reader.mines(*view.host);
         memoryOk = true;
+        auto now = clock.monoMs();
+        if (execState && now - lastMapRequestMs >= acc.route.mapRefreshMs) {
+          lastMapRequestMs = now;
+          if (exec.requestMapMines(mapRect[0], mapRect[1], mapRect[2], mapRect[3])) lastMapSentOkMs = now;
+        }
+        if (auto mm = game::readMapMines(*memory, view.host->world); mm && mm->valid && mm->worldId == mm->currentWorld) {
+          // Fresh = we keep asking for it, or the world map was open recently (Lua Bridge).
+          auto nowClient = static_cast<std::int32_t>(now);
+          bool fresh = now - lastMapSentOkMs <= 2 * acc.route.mapRefreshMs + 30'000 ||
+                       static_cast<std::int32_t>(nowClient - mm->lastFrameMs) <= 120'000;
+          if (fresh) {
+            std::vector<features::MapCandidate> list;
+            list.reserve(mm->mines.size());
+            for (auto& e : mm->mines) {
+              const auto* info = game::findMine(e.tid);
+              if (!info) continue;
+              std::int64_t rem = e.deadlineMs == 0 ? 0 : static_cast<std::int32_t>(e.deadlineMs - nowClient);
+              list.push_back({e.x, e.z, e.tid, info, rem});
+            }
+            view.mapList = std::move(list);
+          }
+        }
       }
     } else if (memory && clock.monoMs() > memoryWarnMs) {
       std::cerr << "memory of pid " << memory->pid() << " not readable (errno " << memory->error()
