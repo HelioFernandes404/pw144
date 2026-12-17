@@ -154,7 +154,11 @@ def extrair_json(texto):
                 return objeto
         except json.JSONDecodeError:
             continue
-    raise json.JSONDecodeError("nenhum objeto JSON encontrado", texto, 0)
+    # Fallback: o modelo às vezes responde só o código (ex.: "MA32N"), sem JSON.
+    codigo = re.fullmatch(r"[\s\"'`]*([A-Za-z0-9]{3,10})[\s\"'`.]*", texto)
+    if codigo:
+        return {"texto": codigo.group(1)}
+    raise json.JSONDecodeError(f"nenhum objeto JSON encontrado (resposta {texto[:80]!r})", texto, 0)
 
 
 def normalizar_texto(texto):
@@ -449,6 +453,7 @@ async def resolver_imagem(png, logs, rect_override=None, modelo="opus", tentativ
             return texto, teclado, indices, rect
         except Exception as erro:
             ultimo_erro = erro
+            log_arquivo(logs, f"Leitura falhou: {type(erro).__name__}: {str(erro)[:160]}")
     raise RuntimeError(f"não foi possível ler o desafio: {ultimo_erro}")
 
 

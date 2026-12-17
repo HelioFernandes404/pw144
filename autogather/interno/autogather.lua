@@ -202,15 +202,53 @@ local function valid(p)
         and type(p.z) == "number" and (p.x ~= 0 or p.y ~= 0 or p.z ~= 0)
 end
 
+-- Lista viva de nós (memória do cliente, publicada por autogather/externo/nos.py).
+-- "<epoch>" e depois "<chave> <tid> <Ore|Herb|Wood> <x> <y> <z> <nome>" por linha.
+-- As chaves mudam quando o servidor recria recursos; a tabela `nodes` é só fallback.
+local liveNodes, liveAt, liveRead, liveMode = {}, 0, -1, nil
+local function loadLive(now)
+    if liveRead == now then return liveNodes, liveAt end
+    liveRead = now
+    local list, stamp = {}, 0
+    local f = io.open("logs/trilha.nos", "r")
+    if f then
+        local t = tonumber(f:read("*l") or "")
+        if t and now - t >= 0 and now - t <= 4 then
+            stamp = t
+            for line in f:lines() do
+                local key, tid, kind, x, y, z, name = line:match(
+                    "^(%d+) (%d+) (%a+) (%-?[%d%.]+) (%-?[%d%.]+) (%-?[%d%.]+) (.+)$")
+                key, x, y, z = tonumber(key), tonumber(x), tonumber(y), tonumber(z)
+                if key and x and y and z and (kind == "Ore" or kind == "Herb" or kind == "Wood")
+                    and x >= 2002 and x <= 3026 and z >= -3504 and z <= -2480 and #list < 256 then
+                    list[#list+1] = {key, kind, name, x, z, y, tonumber(tid)}
+                end
+            end
+        end
+        f:close()
+    end
+    liveNodes, liveAt = list, stamp
+    local mode = stamp > 0 and "viva" or "catalogo"
+    if mode ~= liveMode then
+        liveMode = mode
+        log(mode == "viva" and "Lista de nos: viva (memoria)" or "Lista de nos: catalogo fixo (nos.py parado?)")
+    end
+    return liveNodes, liveAt
+end
+
 local function nearest()
     local me = PlayerAPI.GetPos()
     if not valid(me) then return nil, "Posicao indisponivel" end
-    local chosen, best, distance = false, nil, radius
-    for _, node in ipairs(nodes) do
+    local list, stamp = loadLive(os.time())
+    local dynamic = stamp > 0
+    if not dynamic then list = nodes end
+    local tol = dynamic and 9 or 225   -- viva: posição exata; catálogo: área ~15 m
+    local chosen = remote and (remote.Ore or remote.Herb or remote.Wood) or false
+    local best, distance = nil, radius
+    for _, node in ipairs(list) do
         if remote and remote[node[2]] then
-            chosen = true
             local pos = PlayerAPI.GetObjectPos(node[1] - 4294967296)
-            if (failed[node[1]] or 0) < 2 and valid(pos) and (pos.x-node[4])^2 + (pos.z-node[5])^2 < 225 then
+            if (failed[node[1]] or 0) < 2 and valid(pos) and (pos.x-node[4])^2 + (pos.z-node[5])^2 < tol then
                 local d = math.sqrt((me.x-pos.x)^2 + (me.y-pos.y)^2 + (me.z-pos.z)^2)
                 if d <= distance then best, distance = node, d end
             end
@@ -313,9 +351,8 @@ end
 local function done(now)
     local node = active
     count = count + 1
-    log("Coletado: "..node[3].." (total "..count..")")
     active, st, resume = nil, {}, now + 1
-    status("Coletado: "..node[3])
+    status("Coletado: "..node[3].." (total "..count..")")
 end
 
 local nextCheck = 0
@@ -350,7 +387,7 @@ local function tick()
             if now - st.since > 25 then
                 return fail(now, string.format("nao chegou (%.1f m)", math.sqrt(d2)))
             end
-            if not busy and now >= st.nextMove then
+            if now >= st.nextMove then  -- busy pode ficar preso em true
                 st.nextMove = now + 3
                 PlayerAPI.MoveTo(pos.x, pos.z, pos.y)
             end
@@ -359,10 +396,7 @@ local function tick()
         -- Fase gather: só confirma coleta com ação observada + nó removido perto.
         if busy then st.seen = true end
         if gone then
-            if busy then
-                if now - st.since >= 30 then return fail(now, "acao presa") end
-                return
-            end
+            -- HaveAction() pode seguir true após a coleta (ação ociosa); não esperar.
             if not st.seen then return fail(now, "sumiu sem acao de coleta") end
             if (st.dist or 99) > 6 then return fail(now, "sumiu longe (stream?)") end
             return done(now)
@@ -387,7 +421,7 @@ local function tick()
     started, active = now, target
     st = {phase = "approach", since = now, seen = false, nextMove = 0}
     status("Aproximando: "..text)
-    PlayerAPI.MoveTo(target[4], target[5], PlayerAPI.GetPos().y)
+    PlayerAPI.MoveTo(target[4], target[5], target[6] or PlayerAPI.GetPos().y)
 end
 local reported = 0
 local function command(now)
@@ -409,6 +443,8 @@ local function command(now)
         plan[#plan+1]={x,z}
     end
     if #plan==0 then return end
+    -- Nunca reinicia (nem limpa o estado do desafio) com o CaptchaMina aberto.
+    if DlgApi.IsDialogShow("Win_TC144CaptchaMina") == true then return end
     -- Novo Iniciar: recomeça a leitura do log e limpa o estado do desafio.
     blocked, tail, captchaSeen, captchaClosedAt, captchaPunished = false, "", false, 0, false
     local logf = io.open("logs/EC.log", "rb")
@@ -424,11 +460,21 @@ local function publish(now,me)
     if not f then return end
     f:write(string.format("%d\t%.2f\t%.2f\t%s\t%d\t%d\t%d\t%s\n",
         now,me.x,me.z,session,remote and 1 or 0,step,count,last~="" and last or "Parado"))
+    local list, stamp = loadLive(now)
     for _,node in ipairs(nodes) do
         local p = PlayerAPI.GetObjectPos(node[1]-4294967296)
         local live = valid(p) and (p.x-node[4])^2+(p.z-node[5])^2<225
-        f:write(string.format("%s\t%s\t%.2f\t%.2f\t%d\n",node[2],node[3],
-            live and p.x or node[4],live and p.z or node[5],live and 1 or 0))
+        local lx, lz = live and p.x or node[4], live and p.z or node[5]
+        if not live and stamp > 0 then
+            -- Catálogo morto: marca vivo se houver nó do mesmo tipo na mesma área.
+            for _, d in ipairs(list) do
+                if d[2] == node[2] and (d[4]-node[4])^2 + (d[5]-node[5])^2 < 225 then
+                    live, lx, lz = true, d[4], d[5]
+                    break
+                end
+            end
+        end
+        f:write(string.format("%s\t%s\t%.2f\t%.2f\t%d\n",node[2],node[3],lx,lz,live and 1 or 0))
     end
     f:close()
 end
