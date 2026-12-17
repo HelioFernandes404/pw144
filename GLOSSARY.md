@@ -57,12 +57,12 @@ The polygon of (x, z) points that bounds a Route; only Mines inside it are gathe
 _Avoid_: zone, region, área, polígono
 
 **Route Waypoint**:
-One (x, z) point of a Route the character patrols through when no Mine is worth going to.
+One (x, z) point of a Route the character patrols through only when the server's Mine list is unavailable (fallback).
 _Avoid_: waypoint alone, ponto, passo, step
 
-**Route Lap**:
-One full pass over a Route, from its first to its last Route Waypoint; may contain any number of Gatherings.
-_Avoid_: lap alone, rodada, ciclo, loop
+**Route Session**:
+One continuous period a Route runs, from start until it is stopped or the session drops; statistics are kept per Route Session and per time window.
+_Avoid_: lap, rodada, ciclo, loop, run
 
 **Client**:
 The game process (`ELEMENTCLIENT.EXE`) of one account, running from its own copy of the game files.
