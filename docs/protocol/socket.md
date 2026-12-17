@@ -1,0 +1,35 @@
+# Daemon socket protocol v1 (app, CLI, AI ⇄ Daemon)
+
+One Unix domain socket per Account: `<run_dir>/account-N.sock` (mode 0600). JSON, one object
+per line, every object has `type`. The Daemon is the single owner of state (ADR 0004).
+
+## Handshake
+
+```json
+→ {"type":"hello","protocol":1,"role":"cli|challenge-solver|app","name":"tcg-captcha"}
+← {"type":"hello","protocol":1,"account":1}           // or + "error", then closed
+```
+
+Only one `challenge-solver` is active; a new one replaces the previous.
+
+## Requests
+
+| → type | ← reply |
+|---|---|
+| `status` | `{"type":"status","status":{session, gathering, challenge, position, ...}}` |
+| `relog` | `{"type":"ok"}` — close and log in again now |
+| `route.start` / `route.stop` | `{"type":"ok"}` |
+| `event` `{event, fields}` | appended to the Account's event log; rejected unless declared in `core/observability/events.toml` |
+
+## Challenge solving
+
+```json
+← {"type":"challenge.solve","challenge_id":"C20261217-121212","attempt":1,"number":3,
+   "image_rect":[672,421,256,64],"dialog_rect":[640,363,320,340]}
+→ {"type":"challenge.answer","challenge_id":"…","attempt":1,"code":"MA32N","model":"opus","latency_ms":2900}
+→ {"type":"challenge.error","challenge_id":"…","attempt":1,"model":"opus","error":"…"}
+```
+
+Rects are Client pixels (the X11 window). Stale answers (other id/attempt) are ignored. The
+Daemon types the code with `SetItemText` and confirms with `OnCommand("confirmar")` after the
+dialog has been open ≥ 1.5 s; if the dialog stays open 3 s later it asks again (max 4).

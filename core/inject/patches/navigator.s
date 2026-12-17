@@ -1,4 +1,4 @@
-# Cliente 2457. Entrada após conversão de X e Z para xmm0 e xmm1.
+# Build 2457. Entry after X and Z were converted into xmm0 and xmm1 (re/notes/navigator-moveto.md).
 .intel_syntax noprefix
 .text
 .global _start
@@ -10,7 +10,7 @@ _start:
     jne fim
     cmp DWORD PTR [ebp-24], 3
     jne simples
-    # MoveTo(x,z,y): mesmo vetor XYZ do AutoMoveCommand, sem NPC ou missão.
+    # MoveTo(x,z,y): same XYZ vector as AutoMoveCommand, without NPC or quest.
     movss [ebp-68], xmm0
     movss [ebp-60], xmm1
     mov eax, [ebp-36]
@@ -22,7 +22,7 @@ _start:
     call 0x81aa10
     jmp fim
 simples:
-    # Preserva mensagem e coordenadas do MoveTo de dois argumentos.
+    # Keeps the message and coordinates of the two-argument MoveTo.
     mov eax, [ecx+0xa10]
     unpcklps xmm0, xmm1
     cvttps2dq xmm0, xmm0
