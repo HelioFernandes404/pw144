@@ -24,3 +24,6 @@ logs/
 *.png.tmp
 .env
 .claude/settings.local.json
+
+# Local link to the original install (never tracked: a checkout would replace the real folder)
+/The Classic PW 1.4.4
