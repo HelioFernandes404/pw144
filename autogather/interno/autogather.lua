@@ -377,7 +377,8 @@ local function tick()
             local d2 = (me.x-pos.x)^2 + (me.z-pos.z)^2
             if d2 <= APPROACH^2 then
                 -- Só dispara Pickup perto do nó (Pickup a 12 m não coletava).
-                local ok, pode = pcall(PlayerAPI.MatterCanPickup, id)
+                -- A API exige (id, tid); catálogo fixo não tem tid (0 → checagem pulada).
+                local ok, pode = pcall(PlayerAPI.MatterCanPickup, id, active[7] or 0)
                 if ok and pode == false then return fail(now, "MatterCanPickup = false") end
                 PlayerAPI.Pickup(id, 1)
                 st.phase, st.since, st.seen = "gather", now, false
