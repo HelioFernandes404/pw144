@@ -2,6 +2,14 @@
 
 All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 
+## [0.3.1] - 2026-12-17
+
+### Fixed
+- Death no longer calls "revive in town" through the Payload: `0x5cab40` is a thiscall on the
+  network object, not the cdecl the Payload assumed, so the first real death would have crashed
+  the Client. On death the Route stops, an Incident is recorded and a notice is sent; reviving
+  is mapped again in 0.4.
+
 ## [0.3.0] - 2026-12-17
 
 ### Added
@@ -12,8 +20,8 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 - Route Session replaces Route Lap; events `route.session_*`, `route.target_chosen`,
   `route.mine_gone` (taken / not_there / unreachable), `route.fallback`,
   `map.respawn_observed`; `tcg stats`: per hour, sessions, respawn times per Material.
-- Character watch: HP/MP (validated live), death (Incident, revive in town via the Payload,
-  then relog), inventory free slots (low: notice; full: Route paused + Incident).
+- Character watch: HP/MP (validated live), death (Incident; the revive call was withdrawn in
+  0.3.1), inventory free slots (low: notice; full: Route paused + Incident).
 - `[client] no_tree_collision`: `prepare-client` swaps `trees.pck`/`grasses.pck` in the copy
   (most trees lose their collision; validated in game). Client launched with `console:1`.
 - `tcg map-mines`, `tcg map-request`, `tcg move-to` (debug, Route stopped).
