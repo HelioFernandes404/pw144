@@ -36,8 +36,10 @@ de tela para destravar/automatizar algo.
   vtables, disassembly).
 - **Não usar, nem como fallback**: *screen scraping / computer vision / OCR* e
   *input injection / synthetic input automation* (mouse/teclado sintéticos via `xdotool`).
-- CaptchaMina: usar **estritamente** `SetItemText`/`OnCommand` (funções do client);
-  **sem fallback** para clique/mouse. Se falhar, aprofundar o mapeamento em memória.
+  **Única exceção**: no CaptchaMina é permitido capturar a tela (`grim`) só para a IA
+  (Agent SDK) ler a imagem do desafio.
+- CaptchaMina: a **resposta** vai **estritamente** por `SetItemText`/`OnCommand` (funções do
+  client); **sem fallback** para clique/mouse. Se falhar, aprofundar o mapeamento em memória.
   Ver `autogather/docs/challenge-captchamina.md`.
 
 ## Como iniciar o cliente de teste
