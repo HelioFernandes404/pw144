@@ -14,7 +14,7 @@ Guia para agentes que forem inspecionar ou estender o cliente `ELEMENTCLIENT.EXE
   - Sinal no log: linha `TC144 captchamina:` em `logs/EC.log`.
   - Janela do desafio: `Win_TC144CaptchaMina`.
   - Punição é server-side (`TC144 captchamina: punished ...`); não há contorno pelo cliente.
-- Não gravar senhas nem tokens em arquivos/logs. Credenciais ficam no keyring:
+- Credenciais ficam no keyring:
   `secret-tool lookup app theclassicpw campo usuario|senha`.
 - Não rode duas instâncias sobre a mesma pasta de logs; cada conta precisa da sua cópia/pasta.
 - Ao usar `sudo`/`ptrace_scope`, peça autorização ao usuário; não presuma senha.
@@ -73,7 +73,7 @@ Comando equivalente:
 wine ELEMENTCLIENT.EXE startbypatcher user:LOGIN pwd:SENHA area:"The Classic PW" role:"NICK"
 ```
 
-- `user:`/`pwd:` vêm do keyring (não gravar senha); `area:` é o **grupo** de servidores
+- `user:`/`pwd:` vêm do keyring; `area:` é o **grupo** de servidores
   (não o nome do servidor), `role:` é o nick exato do personagem.
 - O cliente preenche login/personagem, mas a lista de servidores continua na tela: é preciso
   um clique em **Escolher** (`--escolher X,Y`). Janela lateral 911×1023 usa `379,710`; janela

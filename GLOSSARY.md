@@ -1,0 +1,65 @@
+# The Classic Games: PW 1.4.4 client automation
+
+External (white-box) automation of The Classic server's Perfect World 1.4.4 client: material gathering, anti-bot challenge solving and keeping the session in the game.
+
+## Language
+
+**Core**:
+The part of the system that reads and acts on the Client process; everything that is not AI.
+_Avoid_: backend, engine, motor
+
+**Bridge**:
+Interim channel through which the Core requests actions that a Lua script inside the Client executes.
+_Avoid_: ponte, internal, interno
+
+**Daemon**:
+The per-account Core process that owns all state and decides what the Client does.
+_Avoid_: agent, gerente, supervisor, vigia
+
+**Payload**:
+Native code injected into the Client that executes the Daemon's commands using the Client's own functions.
+_Avoid_: hook, DLL, injected code
+
+**Account**:
+One game login with one character, run by its own Daemon and Client copy.
+_Avoid_: conta, profile, user
+
+**Route**:
+The ordered set of waypoints an Account walks to find resources; each Account owns exactly one.
+_Avoid_: trilha, rota, path, trail
+
+**Mine**:
+A gatherable object placed in the world (an iron ore rock, a nectar plant); the game's own term.
+_Avoid_: node, nó, matter, resource, recurso
+
+**Mine Category**:
+The game's classification of a Mine: wood, metal, stone, energy, herb, special or chest.
+_Avoid_: ore, kind, type, flags
+
+**Material**:
+An item obtained from gathering a Mine; one gathering may yield one or more Materials.
+_Avoid_: drop, loot, resource, recurso
+
+**Gathering**:
+One complete attempt to collect a Mine, from approaching it to confirming it is gone; ends as gathered or failed.
+_Avoid_: pickup, collect, coleta
+
+**Challenge**:
+An anti-bot test the server opens in the Client that must be answered in time; CaptchaMina is the only kind today.
+_Avoid_: captcha, desafio, CaptchaMina (as the general term)
+
+**Incident**:
+An abnormal situation the Daemon detects and records with its surrounding events, state and a memory dump.
+_Avoid_: crash, error, problema
+
+**Route Waypoint**:
+One (x, z) point of a Route the character walks through.
+_Avoid_: waypoint alone, ponto, passo, step
+
+**Route Lap**:
+One full pass over a Route, from its first to its last Route Waypoint; may contain any number of Gatherings.
+_Avoid_: lap alone, rodada, ciclo, loop
+
+**Client**:
+The game process (`ELEMENTCLIENT.EXE`) of one account, running from its own copy of the game files.
+_Avoid_: game, jogo, exe
