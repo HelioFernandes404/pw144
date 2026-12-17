@@ -1,0 +1,144 @@
+#include "config/config.h"
+
+#include "game/catalog.h"
+
+#include <toml.hpp>
+
+#include <cstdlib>
+#include <set>
+#include <stdexcept>
+
+namespace tcg::config {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+[[noreturn]] void bad(const std::string& where, const std::string& what) { throw std::runtime_error(where + ": " + what); }
+
+void onlyKeys(const toml::table& t, const std::string& where, std::set<std::string> allowed) {
+  for (auto& [k, v] : t)
+    if (!allowed.count(std::string(k.str()))) bad(where, "unknown key '" + std::string(k.str()) + "'");
+}
+
+const toml::table& section(const toml::table& doc, const std::string& name, bool required) {
+  static const toml::table empty;
+  auto* t = doc[name].as_table();
+  if (!t) {
+    if (required) bad(name, "missing section");
+    return empty;
+  }
+  return *t;
+}
+
+template <class T>
+T need(const toml::table& t, const std::string& where, const std::string& key) {
+  auto v = t[key].value<T>();
+  if (!v) bad(where, "missing or wrong type for '" + key + "'");
+  return *v;
+}
+
+template <class T>
+T opt(const toml::table& t, const std::string& where, const std::string& key, T def) {
+  if (!t.contains(key)) return def;
+  auto v = t[key].value<T>();
+  if (!v) bad(where, "wrong type for '" + key + "'");
+  return *v;
+}
+
+fs::path resolve(const std::string& p, const fs::path& root) {
+  if (p.rfind("~/", 0) == 0) {
+    const char* home = std::getenv("HOME");
+    return fs::path(home ? home : "") / p.substr(2);
+  }
+  fs::path path(p);
+  return path.is_absolute() ? path : root / path;
+}
+
+}  // namespace
+
+AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
+  toml::table doc;
+  try {
+    doc = toml::parse_file(file.string());
+  } catch (const toml::parse_error& e) {
+    bad(file.string(), std::string(e.description()));
+  }
+  onlyKeys(doc, file.string(), {"account", "client", "route", "session", "challenge", "observability"});
+  AccountConfig c;
+
+  auto& a = section(doc, "account", true);
+  onlyKeys(a, "account", {"id", "role", "area", "keyring_app"});
+  c.id = static_cast<int>(need<std::int64_t>(a, "account", "id"));
+  if (c.id < 1 || c.id > 99) bad("account", "id must be 1..99");
+  c.role = need<std::string>(a, "account", "role");
+  c.area = opt<std::string>(a, "account", "area", c.area);
+  c.keyringApp = opt<std::string>(a, "account", "keyring_app", c.keyringApp);
+
+  auto& cl = section(doc, "client", true);
+  onlyKeys(cl, "client", {"original", "copy", "wineprefix", "window_class", "choose_click"});
+  c.original = resolve(need<std::string>(cl, "client", "original"), root);
+  c.copy = resolve(opt<std::string>(cl, "client", "copy", "build/clients/account-" + std::to_string(c.id)), root);
+  c.wineprefix = resolve(opt<std::string>(cl, "client", "wineprefix", "~/.local/share/wineprefixes/theclassicpw"), root);
+  c.windowClass = opt<std::string>(cl, "client", "window_class", c.windowClass);
+  if (auto* click = cl["choose_click"].as_array()) {
+    if (click->size() != 2 || !(*click)[0].is_integer() || !(*click)[1].is_integer()) bad("client", "choose_click must be [x, y]");
+    c.chooseX = static_cast<int>(*(*click)[0].value<std::int64_t>());
+    c.chooseY = static_cast<int>(*(*click)[1].value<std::int64_t>());
+  }
+  if (fs::weakly_canonical(c.copy) == fs::weakly_canonical(c.original)) bad("client", "copy must differ from original");
+
+  auto& r = section(doc, "route", true);
+  onlyKeys(r, "route", {"radius_m", "categories", "waypoints"});
+  c.route.radiusM = opt<double>(r, "route", "radius_m", c.route.radiusM);
+  if (c.route.radiusM < 3 || c.route.radiusM > 100) bad("route", "radius_m must be 3..100");
+  auto* cats = r["categories"].as_array();
+  if (!cats || cats->empty()) bad("route", "categories must list at least one Mine Category");
+  for (auto& n : *cats) {
+    auto s = n.value<std::string>();
+    auto cat = s ? game::parseCategory(*s) : std::nullopt;
+    if (!cat) bad("route", "unknown Mine Category '" + s.value_or("?") + "'");
+    c.route.categories.insert(*cat);
+  }
+  auto* wps = r["waypoints"].as_array();
+  if (!wps || wps->size() < 2) bad("route", "waypoints needs at least 2 [x, z] pairs");
+  for (auto& n : *wps) {
+    auto* p = n.as_array();
+    if (!p || p->size() != 2) bad("route", "each waypoint is [x, z]");
+    auto num = [&](const toml::node& v) {
+      if (auto d = v.value<double>()) return static_cast<float>(*d);
+      bad("route", "waypoint coordinates must be numbers");
+    };
+    c.route.waypoints.push_back({num((*p)[0]), 0.0f, num((*p)[1])});
+  }
+
+  auto& s = section(doc, "session", false);
+  onlyKeys(s, "session", {"backoff_s", "login_timeout_s", "bridge_stale_s"});
+  if (auto* b = s["backoff_s"].as_array()) {
+    c.session.backoffS.clear();
+    for (auto& n : *b) {
+      auto v = n.value<std::int64_t>();
+      if (!v || *v < 5) bad("session", "backoff_s entries must be integers >= 5");
+      c.session.backoffS.push_back(static_cast<int>(*v));
+    }
+    if (c.session.backoffS.empty()) bad("session", "backoff_s must not be empty");
+  }
+  c.session.loginTimeoutMs = opt<std::int64_t>(s, "session", "login_timeout_s", c.session.loginTimeoutMs / 1000) * 1000;
+  c.session.bridgeStaleMs = opt<std::int64_t>(s, "session", "bridge_stale_s", c.session.bridgeStaleMs / 1000) * 1000;
+
+  auto& ch = section(doc, "challenge", false);
+  onlyKeys(ch, "challenge", {"max_attempts", "solve_timeout_s"});
+  c.challenge.maxAttempts = static_cast<int>(opt<std::int64_t>(ch, "challenge", "max_attempts", c.challenge.maxAttempts));
+  c.challenge.solveTimeoutMs = opt<std::int64_t>(ch, "challenge", "solve_timeout_s", c.challenge.solveTimeoutMs / 1000) * 1000;
+
+  auto& o = section(doc, "observability", false);
+  onlyKeys(o, "observability", {"run_dir", "incident_cap_gb", "retention_days", "no_gathering_incident_s"});
+  c.runDir = resolve(opt<std::string>(o, "observability", "run_dir", "runs/account-" + std::to_string(c.id)), root);
+  c.incidentCapBytes = static_cast<std::uint64_t>(opt<std::int64_t>(o, "observability", "incident_cap_gb", 100)) << 30;
+  c.retentionDays = static_cast<int>(opt<std::int64_t>(o, "observability", "retention_days", 30));
+  c.noGatheringIncidentMs = opt<std::int64_t>(o, "observability", "no_gathering_incident_s", 300) * 1000;
+  c.socketPath = c.runDir / ("account-" + std::to_string(c.id) + ".sock");
+  return c;
+}
+
+}  // namespace tcg::config

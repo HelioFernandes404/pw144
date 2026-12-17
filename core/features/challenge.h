@@ -1,0 +1,83 @@
+#pragma once
+// Challenge coordinator (CaptchaMina, the only Challenge kind). Detects the dialog, asks the
+// solver (TypeScript, Agent SDK) to read the code, types it with SetItemText and confirms
+// with OnCommand("confirmar") — Client functions only, never synthetic input
+// (re/notes/challenge-captchamina.md).
+#include "features/executor.h"
+#include "observability/event_bus.h"
+#include "platform/clock.h"
+
+#include <array>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace tcg::features {
+
+class SolverLink {
+ public:
+  virtual ~SolverLink() = default;
+  virtual bool available() const = 0;
+  // Fire-and-forget; the answer arrives later through ChallengeCoordinator::onAnswer/onError.
+  virtual void requestSolve(const nlohmann::json& request) = 0;
+};
+
+struct ChallengeConfig {
+  std::int64_t minOpenMs = 1500;      // confirm handler refuses earlier
+  std::int64_t firstRequestMs = 700;  // let the image render
+  std::int64_t confirmDelayMs = 400;  // SetItemText, next tick OnCommand
+  std::int64_t verifyMs = 3000;       // dialog should close after confirm
+  std::int64_t solveTimeoutMs = 60000;
+  int maxAttempts = 4;
+};
+
+class ChallengeCoordinator {
+ public:
+  ChallengeCoordinator(ChallengeConfig config, ActionExecutor& executor, SolverLink& solver, observability::EventBus& bus,
+                       const platform::Clock& clock, bool answer = true);
+
+  void onLogLines(const std::vector<std::string>& ecLines);
+  void tick(bool dialogVisible);
+  void onAnswer(const std::string& challengeId, int attempt, const std::string& code, const std::string& model, std::int64_t latencyMs);
+  void onError(const std::string& challengeId, int attempt, const std::string& model, const std::string& error);
+
+  bool active() const { return active_; }
+  nlohmann::json status() const;
+
+  // Parses "TC144 captchamina: challenge N, ... control ok WxH at (X,Y)".
+  struct Opened {
+    int number = 0;
+    std::array<int, 4> imageRect{};  // x, y, w, h in Client pixels
+  };
+  static std::optional<Opened> parseOpened(const std::string& line);
+
+ private:
+  void request();
+  void close(const std::string& outcome);
+
+  ChallengeConfig c_;
+  ActionExecutor& exec_;
+  SolverLink& solver_;
+  observability::EventBus& bus_;
+  const platform::Clock& clock_;
+  bool answer_;
+
+  bool active_ = false;
+  std::string id_;
+  int number_ = 0;
+  std::array<int, 4> imageRect_{};
+  bool haveRect_ = false;
+  std::int64_t openedMs_ = 0;
+  int attempt_ = 0;
+  bool waitingSolver_ = false;
+  std::int64_t requestedMs_ = 0;
+  std::string code_;
+  std::int64_t typedMs_ = 0;
+  bool confirmed_ = false;
+  std::int64_t confirmedMs_ = 0;
+  bool gaveUp_ = false;
+  bool answered_ = false;
+  int solved_ = 0, failed_ = 0;
+};
+
+}  // namespace tcg::features

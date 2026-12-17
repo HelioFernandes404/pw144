@@ -1,0 +1,228 @@
+// tcg: command line for humans and AI agents. Every command prints JSON on stdout.
+//   tcg status [--account N]                 live state from the Daemon socket
+//   tcg stats [--account N] [--hours H]      aggregates from the event log (no Daemon needed)
+//   tcg relog | route-start | route-stop [--account N]
+//   tcg prepare-client [--account N]         build/refresh the Account's Client copy
+//   tcg read-state --pid P                   one memory read (host, action, Mines)
+//   tcg dump --pid P --out FILE              full memory dump (zstd)
+//   tcg dump-info FILE                       regions of a dump
+//   tcg pck list FILE | pck extract FILE PATH OUT | pck replace FILE OUT PATH=LOCAL...
+//   common: --root DIR (repository root, default cwd), --config FILE
+#include "config/config.h"
+#include "game/client_prep.h"
+#include "game/pck.h"
+#include "game/reader.h"
+#include "platform/dump.h"
+#include "platform/files.h"
+#include "platform/unix_socket.h"
+
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cstring>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+using nlohmann::json;
+
+namespace {
+
+struct Args {
+  std::vector<std::string> positional;
+  std::map<std::string, std::string> flags;
+  std::string flag(const std::string& k, const std::string& def = "") const {
+    auto it = flags.find(k);
+    return it == flags.end() ? def : it->second;
+  }
+};
+
+Args parse(int argc, char** argv) {
+  Args a;
+  for (int i = 1; i < argc; ++i) {
+    std::string s = argv[i];
+    if (s.rfind("--", 0) == 0) {
+      std::string k = s.substr(2);
+      if (i + 1 < argc && std::string(argv[i + 1]).rfind("--", 0) != 0) a.flags[k] = argv[++i];
+      else a.flags[k] = "1";
+    } else {
+      a.positional.push_back(s);
+    }
+  }
+  return a;
+}
+
+tcg::config::AccountConfig account(const Args& a) {
+  fs::path root = a.flag("root", fs::current_path().string());
+  fs::path file = a.flag("config");
+  if (file.empty()) file = root / "config" / "accounts" / (a.flag("account", "1") + ".toml");
+  return tcg::config::loadAccount(file, root);
+}
+
+int print(const json& j) {
+  std::cout << j.dump(2) << std::endl;
+  return j.contains("error") ? 1 : 0;
+}
+
+json ask(const tcg::config::AccountConfig& c, const json& req) {
+  try {
+    tcg::platform::UnixClient cli(c.socketPath);
+    cli.send(json{{"type", "hello"}, {"protocol", 1}, {"role", "cli"}}.dump());
+    cli.readLine(3000);
+    cli.send(req.dump());
+    auto line = cli.readLine(5000);
+    if (line.empty()) return {{"error", "no reply from Daemon"}};
+    return json::parse(line);
+  } catch (const std::exception& e) {
+    return {{"error", std::string("Daemon not reachable: ") + e.what()}};
+  }
+}
+
+json stats(const tcg::config::AccountConfig& c, double hours) {
+  auto cutoff = tcg::platform::isoUtc(tcg::platform::SystemClock().epochMs() - static_cast<std::int64_t>(hours * 3600'000));
+  json byMaterial = json::object(), failReasons = json::object(), challenges = json::object(), disconnects = json::object();
+  int gathered = 0, failed = 0, laps = 0, incidents = 0;
+  std::string first, last;
+  std::vector<fs::path> files;
+  std::error_code ec;
+  for (auto& f : fs::directory_iterator(c.runDir, ec))
+    if (f.path().filename().string().rfind("events-", 0) == 0) files.push_back(f.path());
+  std::sort(files.begin(), files.end());
+  for (auto& f : files) {
+    std::ifstream in(f);
+    std::string line;
+    while (std::getline(in, line)) {
+      json e;
+      try {
+        e = json::parse(line);
+      } catch (...) {
+        continue;
+      }
+      auto ts = e.value("ts", "");
+      if (ts < cutoff) continue;
+      if (first.empty()) first = ts;
+      last = ts;
+      auto name = e.value("event", "");
+      if (name == "gathering.gathered") {
+        ++gathered;
+        auto key = e.value("name", "?");
+        byMaterial[key] = byMaterial.value(key, 0) + 1;
+      } else if (name == "gathering.failed") {
+        auto key = e.value("reason", "?");
+        failReasons[key] = failReasons.value(key, 0) + 1;
+        if (e.value("failures", 0) > 0) ++failed;
+      } else if (name == "challenge.closed") {
+        auto key = e.value("outcome", "?");
+        challenges[key] = challenges.value(key, 0) + 1;
+      } else if (name == "session.disconnected") {
+        auto key = e.value("reason", "?");
+        disconnects[key] = disconnects.value(key, 0) + 1;
+      } else if (name == "route.lap_completed") {
+        ++laps;
+      } else if (name == "incident.recorded") {
+        ++incidents;
+      }
+    }
+  }
+  return {{"account", c.id}, {"hours", hours}, {"from", first}, {"to", last}, {"gathered", gathered},
+          {"gathered_by_material", byMaterial}, {"failed", failed}, {"fail_reasons", failReasons},
+          {"laps", laps}, {"challenges", challenges}, {"disconnects", disconnects}, {"incidents", incidents}};
+}
+
+json readState(int pid) {
+  tcg::platform::ProcMemory mem(pid);
+  if (!mem.ok()) return {{"error", "cannot open memory (errno " + std::to_string(mem.error()) + ")"}};
+  tcg::game::GameReader r(mem);
+  auto host = r.host();
+  if (!host) return {{"error", "host not found (not in world, or layout changed)"}};
+  json j = {{"position", {host->position.x, host->position.y, host->position.z}}};
+  if (auto a = r.action(*host)) j["action"] = {{"kind", static_cast<int>(a->kind)}, {"gather_tid", a->gatherTid}};
+  if (auto m = r.mines(*host)) {
+    json arr = json::array();
+    for (auto& x : *m)
+      arr.push_back({{"id", x.id}, {"tid", x.tid}, {"name", x.info->name},
+                     {"category", tcg::game::categoryName(x.info->category)},
+                     {"distance_m", tcg::game::distance2d(host->position, x.position)}});
+    j["mines"] = arr;
+  }
+  return j;
+}
+
+std::vector<std::byte> load(const fs::path& p) {
+  auto s = tcg::platform::readFile(p);
+  if (!s) throw std::runtime_error("cannot read " + p.string());
+  std::vector<std::byte> b(s->size());
+  std::memcpy(b.data(), s->data(), s->size());
+  return b;
+}
+
+int pckCommand(const Args& a) {
+  auto& p = a.positional;
+  if (p.size() >= 3 && p[1] == "list") {
+    tcg::game::Pck pck(p[2]);
+    json arr = json::array();
+    for (auto& e : pck.entries()) arr.push_back({{"path", e.path}, {"size", e.size}, {"csize", e.csize}});
+    return print(arr);
+  }
+  if (p.size() == 5 && p[1] == "extract") {
+    tcg::game::Pck pck(p[2]);
+    auto* e = pck.find(tcg::game::toLower(p[3]));
+    if (!e) return print({{"error", "not found: " + p[3]}});
+    auto data = pck.read(*e);
+    std::ofstream(p[4], std::ios::binary).write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+    return print({{"extracted", p[3]}, {"bytes", data.size()}});
+  }
+  if (p.size() >= 5 && p[1] == "replace") {
+    tcg::game::Pck pck(p[2]);
+    std::map<std::string, std::vector<std::byte>> files;
+    for (std::size_t i = 4; i < p.size(); ++i) {
+      auto eq = p[i].find('=');
+      if (eq == std::string::npos) return print({{"error", "expected ARCHIVE_PATH=LOCAL_FILE"}});
+      files[p[i].substr(0, eq)] = load(p[i].substr(eq + 1));
+    }
+    pck.replace(p[3], files);
+    return print({{"written", p[3]}, {"files", files.size()}});
+  }
+  return print({{"error", "usage: tcg pck list FILE | extract FILE PATH OUT | replace FILE OUT PATH=LOCAL..."}});
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  auto a = parse(argc, argv);
+  if (a.positional.empty()) {
+    std::cerr << "usage: tcg status|stats|relog|route-start|route-stop|prepare-client|read-state|dump|dump-info|pck ...\n";
+    return 2;
+  }
+  const auto& cmd = a.positional[0];
+  try {
+    if (cmd == "status") return print(ask(account(a), {{"type", "status"}}));
+    if (cmd == "relog") return print(ask(account(a), {{"type", "relog"}}));
+    if (cmd == "route-start") return print(ask(account(a), {{"type", "route.start"}}));
+    if (cmd == "route-stop") return print(ask(account(a), {{"type", "route.stop"}}));
+    if (cmd == "stats") return print(stats(account(a), std::stod(a.flag("hours", "24"))));
+    if (cmd == "prepare-client") {
+      auto c = account(a);
+      fs::path root = a.flag("root", fs::current_path().string());
+      auto r = tcg::game::prepareClient({c.original, c.copy, root / "bridge" / "autogather.lua", root / "bridge" / "interfaces" / "autogather.xml"});
+      return print({{"copy", c.copy.string()}, {"copied", r.copied}, {"steps", r.steps}});
+    }
+    if (cmd == "read-state") return print(readState(std::stoi(a.flag("pid", "0"))));
+    if (cmd == "dump") {
+      auto st = tcg::platform::writeProcessDump(std::stoi(a.flag("pid", "0")), a.flag("out", "memory.tcgdump.zst"));
+      return print({{"regions", st.regions}, {"raw_bytes", st.rawBytes}, {"file_bytes", st.fileBytes}, {"unreadable", st.unreadableRegions}});
+    }
+    if (cmd == "dump-info" && a.positional.size() == 2) {
+      auto img = tcg::platform::loadDump(a.positional[1]);
+      return print({{"regions", img.regionCount()}, {"bytes", img.totalBytes()}});
+    }
+    if (cmd == "pck") return pckCommand(a);
+  } catch (const std::exception& e) {
+    return print({{"error", e.what()}});
+  }
+  std::cerr << "unknown command: " << cmd << "\n";
+  return 2;
+}

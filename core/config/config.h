@@ -1,0 +1,41 @@
+#pragma once
+// Account profile (config/accounts/<N>.toml), validated strictly at startup: unknown keys,
+// wrong types and impossible values are errors (ADR: Q13).
+#include "features/challenge.h"
+#include "features/gathering.h"
+#include "features/session.h"
+
+#include <filesystem>
+#include <string>
+
+namespace tcg::config {
+
+struct AccountConfig {
+  int id = 1;
+  std::string role;
+  std::string area = "The Classic PW";
+  std::string keyringApp = "theclassicpw";
+
+  std::filesystem::path original;  // untouched install, read only
+  std::filesystem::path copy;      // this Account's Client copy
+  std::filesystem::path wineprefix;
+  std::string windowClass = "elementclient";
+  int chooseX = 379, chooseY = 716;
+
+  features::RouteConfig route;
+  features::SessionConfig session;
+  features::ChallengeConfig challenge;
+
+  std::filesystem::path runDir;  // events, snapshots, incidents
+  std::filesystem::path socketPath;
+  std::uint64_t incidentCapBytes = 100ull << 30;
+  int retentionDays = 30;
+  std::int64_t noGatheringIncidentMs = 5 * 60'000;
+
+  std::filesystem::path logsDir() const { return copy / "logs"; }
+};
+
+// `root` resolves relative paths (repository root).
+AccountConfig loadAccount(const std::filesystem::path& file, const std::filesystem::path& root);
+
+}  // namespace tcg::config

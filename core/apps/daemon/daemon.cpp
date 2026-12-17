@@ -1,0 +1,372 @@
+#include "apps/daemon/daemon.h"
+
+#include "features/bridge.h"
+#include "features/challenge.h"
+#include "features/gathering.h"
+#include "features/session.h"
+#include "game/reader.h"
+#include "observability/event_log.h"
+#include "platform/desktop.h"
+#include "platform/files.h"
+#include "platform/memory.h"
+#include "platform/process.h"
+#include "platform/unix_socket.h"
+
+#include <algorithm>
+#include <csignal>
+#include <filesystem>
+#include <iostream>
+#include <memory>
+#include <thread>
+
+namespace tcg::daemon {
+
+namespace fs = std::filesystem;
+namespace ev = tcg::events;
+using nlohmann::json;
+
+namespace {
+
+constexpr int kSocketProtocol = 1;
+
+// ------------------------------------------------------------------ Client control
+class WineClient final : public features::ClientControl {
+ public:
+  explicit WineClient(const config::AccountConfig& c) : c_(c) {}
+
+  int launch() override {
+    auto user = platform::keyringLookup(c_.keyringApp, "usuario");
+    auto pass = platform::keyringLookup(c_.keyringApp, "senha");
+    if (!user || !pass) throw std::runtime_error("credentials missing in keyring (app " + c_.keyringApp + ")");
+    fs::create_directories(c_.runDir);
+    // EC.log is rewritten by every Client start; Wine double-forks, the Daemon (subreaper)
+    // stays the Client's ancestor so /proc/<pid>/mem is readable under ptrace_scope=1.
+    platform::SpawnOptions o;
+    o.argv = {"wine", "ELEMENTCLIENT.EXE", "startbypatcher", "user:" + *user, "pwd:" + *pass, "area:" + c_.area, "role:" + c_.role};
+    o.env = {{"WINEPREFIX", c_.wineprefix.string()}, {"WINEDEBUG", "-all"}};
+    o.cwd = c_.copy.string();
+    o.logPath = (c_.runDir / "client.out").string();
+    launcher_ = platform::spawn(o);
+    return launcher_;
+  }
+
+  std::optional<int> clientPid() override {
+    std::error_code ec;
+    for (auto& e : fs::directory_iterator("/proc", ec)) {
+      auto name = e.path().filename().string();
+      if (name.empty() || !std::all_of(name.begin(), name.end(), ::isdigit)) continue;
+      int pid = std::stoi(name);
+      if (platform::readComm(pid) != "ELEMENTCLIENT.E" || !platform::alive(pid)) continue;
+      std::error_code ec2;
+      auto cwd = fs::read_symlink(e.path() / "cwd", ec2);
+      if (!ec2 && fs::equivalent(cwd, c_.copy, ec2)) return pid;
+    }
+    return std::nullopt;
+  }
+
+  void closeClient() override {
+    for (int round = 0; round < 25; ++round) {
+      auto pid = clientPid();
+      if (!pid) break;
+      platform::terminate(*pid, round >= 20);
+      std::this_thread::sleep_for(std::chrono::seconds(1));
+      platform::reapChildren();
+    }
+    if (launcher_ > 0) {
+      ::kill(-launcher_, SIGTERM);  // launcher's session (wine start.exe)
+      launcher_ = 0;
+    }
+    platform::reapChildren();
+  }
+
+  void clickChoose() override { platform::clickWindow(c_.windowClass, c_.chooseX, c_.chooseY); }
+
+ private:
+  const config::AccountConfig& c_;
+  int launcher_ = 0;
+};
+
+// Observe mode: never touches the Client.
+class PassiveClient final : public features::ClientControl {
+ public:
+  explicit PassiveClient(WineClient& finder) : finder_(finder) {}
+  int launch() override { return 0; }
+  std::optional<int> clientPid() override { return finder_.clientPid(); }
+  void closeClient() override {}
+  void clickChoose() override {}
+
+ private:
+  WineClient& finder_;
+};
+
+class NullExecutor final : public features::ActionExecutor {
+ public:
+  explicit NullExecutor(features::BridgeExecutor& reader) : reader_(reader) {}
+  std::optional<features::ExecutorState> poll() override { return reader_.poll(); }
+  void moveTo(const platform::Vec3&) override {}
+  void gather(std::uint32_t) override {}
+  void stop() override {}
+  void setItemText(const std::string&, const std::string&, const std::string&) override {}
+  void dialogCommand(const std::string&, const std::string&) override {}
+
+ private:
+  features::BridgeExecutor& reader_;
+};
+
+// ------------------------------------------------------------------ bus with incident hooks
+class DaemonBus final : public observability::EventBus {
+ public:
+  using Hook = std::function<void(std::string_view, const json&)>;
+  DaemonBus(observability::EventLog& log) : log_(log) {}
+  void publish(std::string_view name, std::string_view component, json fields) override {
+    json copy = fields;
+    log_.publish(name, component, std::move(fields));
+    if (hook_) hook_(name, copy);
+  }
+  void setHook(Hook h) { hook_ = std::move(h); }
+
+ private:
+  observability::EventLog& log_;
+  Hook hook_;
+};
+
+// ------------------------------------------------------------------ solver link over the socket
+class SocketSolver final : public features::SolverLink {
+ public:
+  explicit SocketSolver(platform::UnixServer& server) : server_(server) {}
+  bool available() const override { return client_ >= 0; }
+  void requestSolve(const json& req) override {
+    if (client_ >= 0) server_.send(client_, req.dump());
+  }
+  void attach(int client, std::string name) {
+    client_ = client;
+    name_ = std::move(name);
+  }
+  bool detach(int client) {
+    if (client != client_) return false;
+    client_ = -1;
+    return true;
+  }
+  int client() const { return client_; }
+  const std::string& name() const { return name_; }
+
+ private:
+  platform::UnixServer& server_;
+  int client_ = -1;
+  std::string name_;
+};
+
+std::vector<std::string> splitLines(const std::string& chunk, std::string& carry) {
+  std::vector<std::string> out;
+  carry += chunk;
+  std::size_t pos;
+  while ((pos = carry.find('\n')) != std::string::npos) {
+    std::string line = carry.substr(0, pos);
+    if (!line.empty() && line.back() == '\r') line.pop_back();
+    out.push_back(std::move(line));
+    carry.erase(0, pos + 1);
+  }
+  if (carry.size() > 65536) carry.clear();
+  return out;
+}
+
+}  // namespace
+
+int run(const Options& o, const std::atomic<bool>& stop) {
+  const auto& acc = o.account;
+  platform::SystemClock clock;
+  if (!o.observe && !platform::enableSubreaper()) std::cerr << "warning: PR_SET_CHILD_SUBREAPER failed\n";
+
+  observability::EventLog log({acc.runDir, acc.id, acc.retentionDays, 120'000, acc.incidentCapBytes, 10 * 60'000, true}, clock);
+  DaemonBus bus(log);
+  platform::UnixServer server(acc.socketPath);
+  SocketSolver solver(server);
+
+  features::BridgeExecutor bridge(acc.logsDir(), clock);
+  NullExecutor nullExec(bridge);
+  features::ActionExecutor& exec = o.observe ? static_cast<features::ActionExecutor&>(nullExec) : bridge;
+
+  WineClient wine(acc);
+  PassiveClient passive(wine);
+  features::ClientControl& control = o.observe ? static_cast<features::ClientControl&>(passive) : wine;
+
+  features::SessionSupervisor session(acc.session, control, bus, clock, o.observe);
+  features::GatheringEngine gathering(acc.route, exec, bus, clock);
+  features::ChallengeCoordinator challenge(acc.challenge, exec, solver, bus, clock, !o.observe);
+
+  // Incident triggers (ADR 0007).
+  int failStreak = 0;
+  std::int64_t lastGatherMs = clock.monoMs();
+  std::optional<int> pidForDump;
+  bus.setHook([&](std::string_view name, const json& f) {
+    auto dumpPid = pidForDump.value_or(0);
+    if (name == ev::SessionDisconnected::kName) {
+      log.recordIncident("disconnect", f.value("reason", ""), 0);  // Client already gone or going
+      platform::notify("tcg: disconnected", f.value("reason", ""));
+    } else if (name == ev::SessionRestored::kName) {
+      platform::notify("tcg: back in world", "after " + std::to_string(f.value("attempts", 0)) + " attempt(s)");
+    } else if (name == ev::GatheringGathered::kName) {
+      failStreak = 0;
+      lastGatherMs = clock.monoMs();
+    } else if (name == ev::GatheringFailed::kName && f.value("failures", 0) > 0) {
+      if (++failStreak >= 5) {
+        log.recordIncident("repeated_failures", f.value("reason", ""), dumpPid);
+        failStreak = 0;
+      }
+    } else if (name == ev::ChallengeClosed::kName && f.value("outcome", "") != "solved") {
+      log.recordIncident("challenge_failed", f.value("outcome", ""), dumpPid);
+      platform::notify("tcg: Challenge not solved", f.value("outcome", ""));
+    } else if (name == ev::ChallengePunished::kName) {
+      log.recordIncident("challenge_punished", f.value("detail", ""), dumpPid);
+      platform::notify("tcg: punished", f.value("detail", ""));
+    }
+  });
+
+  bus.emit(ev::DaemonStarted{o.version, static_cast<std::int64_t>(::getpid()), o.hours});
+  const auto endMs = o.hours > 0 ? clock.monoMs() + static_cast<std::int64_t>(o.hours * 3600'000) : INT64_MAX;
+
+  platform::FileTail ecTail(acc.logsDir() / "EC.log", false);
+  std::string ecCarry;
+  std::unique_ptr<platform::ProcMemory> memory;
+  std::optional<features::ExecutorState> execState;
+  features::WorldView view;
+  std::int64_t nextSnapshotMs = 0, nextPruneMs = clock.monoMs() + 3600'000, memoryWarnMs = 0;
+  bool routeWanted = o.startRoute && !o.observe;
+  bool memoryOk = false;
+
+  auto statusJson = [&] {
+    json j = {{"account", acc.id},
+              {"version", o.version},
+              {"mode", o.observe ? "observe" : "active"},
+              {"session", session.status()},
+              {"gathering", gathering.status()},
+              {"challenge", challenge.status()},
+              {"memory_ok", memoryOk},
+              {"executor_alive", execState.has_value()},
+              {"solver", solver.available() ? solver.name() : ""}};
+    if (view.host) j["position"] = {view.host->position.x, view.host->position.y, view.host->position.z};
+    if (view.action) j["action"] = static_cast<int>(view.action->kind);
+    if (view.mines) j["mines_visible"] = view.mines->size();
+    return j;
+  };
+
+  while (!stop && clock.monoMs() < endMs) {
+    platform::reapChildren();
+    // -------- socket
+    for (auto& msg : server.poll(250)) {
+      json req;
+      try {
+        req = json::parse(msg.line);
+      } catch (...) {
+        server.send(msg.client, json{{"type", "error"}, {"error", "invalid json"}}.dump());
+        continue;
+      }
+      auto type = req.value("type", "");
+      if (type == "hello") {
+        json reply = {{"type", "hello"}, {"protocol", kSocketProtocol}, {"account", acc.id}};
+        if (req.value("protocol", 0) != kSocketProtocol) {
+          reply["error"] = "protocol mismatch";
+          server.send(msg.client, reply.dump());
+          server.close(msg.client);
+          continue;
+        }
+        if (req.value("role", "") == "challenge-solver") {
+          solver.attach(msg.client, req.value("name", "solver"));
+          bus.emit(ev::SolverConnected{kSocketProtocol, solver.name()});
+        }
+        server.send(msg.client, reply.dump());
+      } else if (type == "status") {
+        server.send(msg.client, json{{"type", "status"}, {"status", statusJson()}}.dump());
+      } else if (type == "relog") {
+        session.requestRelog("cli");
+        server.send(msg.client, json{{"type", "ok"}}.dump());
+      } else if (type == "route.start" || type == "route.stop") {
+        routeWanted = type == "route.start" && !o.observe;
+        if (!routeWanted) gathering.stop();
+        server.send(msg.client, json{{"type", "ok"}}.dump());
+      } else if (type == "challenge.answer" && msg.client == solver.client()) {
+        challenge.onAnswer(req.value("challenge_id", ""), req.value("attempt", 0), req.value("code", ""), req.value("model", ""),
+                           req.value("latency_ms", std::int64_t{0}));
+      } else if (type == "challenge.error" && msg.client == solver.client()) {
+        challenge.onError(req.value("challenge_id", ""), req.value("attempt", 0), req.value("model", ""), req.value("error", ""));
+      } else if (type == "event") {
+        // Solver/app events go to the single log, but only if declared in events.toml.
+        auto name = req.value("event", "");
+        if (!observability::isKnownEvent(name)) {
+          server.send(msg.client, json{{"type", "error"}, {"error", "unknown event " + name}}.dump());
+          continue;
+        }
+        bus.publish(name, req.value("component", "ai"), req.value("fields", json::object()));
+      } else {
+        server.send(msg.client, json{{"type", "error"}, {"error", "unknown type " + type}}.dump());
+      }
+    }
+    for (int c : server.takeClosed())
+      if (solver.detach(c)) bus.emit(ev::SolverDisconnected{solver.name()});
+
+    // -------- Client signals
+    auto ecLines = splitLines(ecTail.readNew(), ecCarry);
+    execState = exec.poll();
+    session.tick(ecLines, execState.has_value());
+    challenge.onLogLines(ecLines);
+
+    // -------- memory
+    auto pid = session.pid();
+    pidForDump = pid;
+    if (pid && (!memory || memory->pid() != *pid)) memory = std::make_unique<platform::ProcMemory>(*pid);
+    if (!pid) memory.reset();
+    view = {};
+    memoryOk = false;
+    if (memory && memory->ok()) {
+      game::GameReader reader(*memory);
+      view.host = reader.host();
+      if (view.host) {
+        view.action = reader.action(*view.host);
+        view.mines = reader.mines(*view.host);
+        memoryOk = true;
+      }
+    } else if (memory && clock.monoMs() > memoryWarnMs) {
+      std::cerr << "memory of pid " << memory->pid() << " not readable (errno " << memory->error()
+                << "); is the Client a descendant of tcgd or ptrace_scope=0?\n";
+      memoryWarnMs = clock.monoMs() + 600'000;
+      memory.reset();
+    }
+
+    // -------- features
+    bool visible = execState && execState->challengeVisible;
+    challenge.tick(visible);
+    bool ready = session.ready() && execState.has_value();
+    if (routeWanted && ready && gathering.phase() == features::GatheringEngine::Phase::Stopped) gathering.start();
+    gathering.setPaused(!ready || challenge.active());
+    gathering.tick(view);
+    if (!ready || challenge.active() || gathering.phase() == features::GatheringEngine::Phase::Stopped) lastGatherMs = clock.monoMs();
+    else if (clock.monoMs() - lastGatherMs > acc.noGatheringIncidentMs) {
+      log.recordIncident("no_gathering", "no Gathering for " + std::to_string(acc.noGatheringIncidentMs / 1000) + " s",
+                         memoryOk ? pid.value_or(0) : 0);
+      lastGatherMs = clock.monoMs();
+    }
+
+    // -------- snapshots
+    if (clock.monoMs() >= nextSnapshotMs) {
+      auto s = statusJson();
+      if (view.mines) {
+        json mines = json::array();
+        for (auto& m : *view.mines)
+          mines.push_back({{"id", m.id}, {"tid", m.tid}, {"name", m.info->name},
+                           {"pos", {m.position.x, m.position.y, m.position.z}}});
+        s["mines"] = mines;
+      }
+      log.snapshot(s);
+      nextSnapshotMs = clock.monoMs() + 10'000;
+    }
+    if (clock.monoMs() >= nextPruneMs) {
+      log.pruneOldLogs();
+      nextPruneMs = clock.monoMs() + 3600'000;
+    }
+  }
+  gathering.stop();
+  bus.emit(ev::DaemonStopped{stop ? "signal" : "time_limit"});
+  return 0;
+}
+
+}  // namespace tcg::daemon

@@ -1,0 +1,228 @@
+# Single source of truth for reverse-engineered symbols of the PW 1.4.4 Client.
+# core/game/offsets.h is GENERATED from this file (tcg-codegen offsets); never edit it by hand.
+# Only entries with status = "confirmed" reach the generated header.
+#   status: hypothesis | confirmed | deprecated
+# Addresses are virtual addresses in the module (image base 0x400000); offsets are bytes.
+
+[meta]
+client      = "ELEMENTCLIENT.EXE"
+build       = 2457
+sha256      = "d1a0a6b46dd2310a0ff42114ef79b4712aee27843acf4056fc663182ab3d791e"
+image_base  = 0x400000
+text_va_to_file = 0x400c00          # file offset = VA - text_va_to_file (inside .text)
+
+# ---------------------------------------------------------------- globals
+[globals.game]
+address  = 0x010a7bcc
+type     = "CECGame*"
+status   = "confirmed"
+found_by = "live memory walk; stable across sessions"
+note     = "re/notes/object-graph.md"
+
+[globals.player_wrapper_root]
+address  = 0x0108b70c
+type     = "struct*; +0x24 = CECPlayerWrapper*"
+status   = "hypothesis"
+found_by = "live observation, unused by code"
+
+# ---------------------------------------------------------------- structs
+[structs.game]
+status = "confirmed"
+note   = "re/notes/object-graph.md"
+[structs.game.fields]
+engine         = { offset = 0x04, type = "ptr", status = "confirmed" }
+player_manager = { offset = 0x1c, type = "ptr", status = "confirmed" }
+
+[structs.engine]
+status = "confirmed"
+[structs.engine.fields]
+camera = { offset = 0xac, type = "ptr", status = "confirmed" }
+
+[structs.player_manager]
+status = "confirmed"
+[structs.player_manager.fields]
+world = { offset = 0x14, type = "ptr", status = "confirmed" }
+host  = { offset = 0x28, type = "ptr", status = "confirmed" }
+
+[structs.host]
+vtable = 0xdeaec0
+status = "confirmed"
+note   = "re/notes/object-graph.md"
+[structs.host.fields]
+position       = { offset = 0x3c,   type = "vec3f", status = "confirmed" }
+action_manager = { offset = 0x13f8, type = "ptr",   status = "confirmed" }
+gather_flags   = { offset = 0x764,  type = "u32",   status = "hypothesis", note = "bit 7 checked by Pickup" }
+
+[structs.world]
+status = "confirmed"
+[structs.world.fields]
+npc_manager    = { offset = 0x20, type = "ptr", status = "confirmed" }
+matter_manager = { offset = 0x24, type = "ptr", status = "confirmed" }
+
+[structs.object_manager]
+vtable = 0xe22170                     # matter manager instance
+status = "confirmed"
+note   = "re/notes/matter-table.md"
+[structs.object_manager.fields]
+buckets      = { offset = 0x1c, type = "ptr", status = "confirmed" }
+bucket_count = { offset = 0x28, type = "u32", status = "confirmed" }
+
+[structs.hash_node]
+status = "confirmed"
+[structs.hash_node.fields]
+next   = { offset = 0x00, type = "ptr", status = "confirmed" }
+object = { offset = 0x04, type = "ptr", status = "confirmed" }
+key    = { offset = 0x08, type = "u32", status = "confirmed" }
+
+[structs.world_object]
+status = "confirmed"
+[structs.world_object.fields]
+position = { offset = 0x3c, type = "vec3f", status = "confirmed" }
+kind     = { offset = 0xb4, type = "u32",   status = "confirmed" }
+
+[structs.matter]
+status = "confirmed"
+note   = "re/notes/matter-table.md"
+[structs.matter.fields]
+id        = { offset = 0x110, type = "u32", status = "confirmed" }
+tid       = { offset = 0x114, type = "u32", status = "confirmed" }
+mine_flag = { offset = 0x150, type = "u8",  status = "confirmed", note = "== 2 for gatherable Mines" }
+distance  = { offset = 0x158, type = "f32", status = "hypothesis" }
+
+[structs.npc]
+status = "confirmed"
+[structs.npc.fields]
+id  = { offset = 0x118, type = "u32", status = "confirmed" }
+tid = { offset = 0x11c, type = "u32", status = "confirmed" }
+
+[structs.camera]
+vtable = 0xe89b04
+status = "confirmed"
+[structs.camera.fields]
+eye       = { offset = 0x14, type = "vec3f",  status = "confirmed" }
+view      = { offset = 0x68, type = "mat4f",  status = "confirmed" }
+proj      = { offset = 0xa8, type = "mat4f",  status = "confirmed" }
+view_proj = { offset = 0xe8, type = "mat4f",  status = "confirmed" }
+
+[structs.action_manager]
+vtable = 0xdeb1b0
+status = "confirmed"
+note   = "re/notes/action-manager.md"
+[structs.action_manager.fields]
+groups       = { offset = 0x08, type = "u32", status = "confirmed", note = "vector ptr of group g at +0x08+16*g" }
+group_counts = { offset = 0x14, type = "u32", status = "confirmed", note = "count of group g at +0x14+16*g" }
+group_stride = { offset = 0x10, type = "u32", status = "confirmed", note = "stride between groups" }
+active_group = { offset = 0x38, type = "u32", status = "confirmed", note = "0..2" }
+
+[structs.action]
+status = "confirmed"
+[structs.action.fields]
+id            = { offset = 0x04, type = "u32", status = "confirmed" }
+gather_active = { offset = 0x28, type = "u8",  status = "confirmed" }
+gather_tid    = { offset = 0x2c, type = "u32", status = "confirmed" }
+
+[structs.challenge_dialog]
+vtable = 0xe7213c
+status = "confirmed"
+note   = "re/notes/challenge-captchamina.md"
+
+# ---------------------------------------------------------------- constants
+[constants.object_kind]
+status = "confirmed"
+npc    = 6
+matter = 8
+
+[constants.action_id]
+status = "confirmed"
+idle   = 0x0
+move   = 0x2
+gather = 0xb
+
+# ---------------------------------------------------------------- functions
+[functions.auto_move_xyz]
+address   = 0x81aa10
+signature = "void __thiscall AutoMove(Vec3* dest /*ecx*/, int flags /*stack, 0*/)"
+status    = "confirmed"
+found_by  = "Ghidra xref from AutoMoveCommand; used by navigator patch, live-tested"
+note      = "re/notes/navigator-moveto.md"
+
+[functions.send_move_message]
+address   = 0x8253d0
+signature = "void __thiscall SendMessage(void* target /*ecx = [[ebx+28]+104]+8*/, Msg* msg)"
+status    = "confirmed"
+note      = "re/notes/navigator-moveto.md"
+
+[functions.lua_playerapi_moveto_body]
+address  = 0x84e3ba
+size     = 0x7b
+status   = "confirmed"
+note     = "re/notes/navigator-moveto.md"
+
+[functions.dlgapi_set_item_text]
+address  = 0xb3b420
+status   = "confirmed"
+found_by = "Ghidra; calls control vtable[0x44] (SetText)"
+note     = "re/notes/challenge-captchamina.md"
+
+[functions.challenge_command_table]
+address  = 0x45b860
+status   = "confirmed"
+note     = "re/notes/challenge-captchamina.md"
+
+[functions.challenge_on_confirm]
+address = 0xa98960
+status  = "confirmed"
+
+[functions.challenge_on_key]
+address = 0xa990a0
+status  = "confirmed"
+
+[functions.challenge_on_erase]
+address = 0xa991d0
+status  = "confirmed"
+
+[functions.challenge_on_swap]
+address = 0xa99340
+status  = "confirmed"
+
+# ---------------------------------------------------------------- patches applied to Client copies
+[patches.pickup_arity]
+status = "confirmed"
+note   = "re/notes/pickup-arity.md"
+before = "8b7de8 8b4e04 6a00 57 897de8 e8d3abcbff"
+after  = "8b7de8 8b4e04 8b45d8 48 50 57 e8d3abcbff"
+
+[patches.navigator]
+status  = "confirmed"
+address = 0x84e3ba
+size    = 0x7b
+expect  = "8b4808"
+source  = "core/inject/patches/navigator.s"
+note    = "re/notes/navigator-moveto.md"
+
+[functions.dlgapi_on_command]
+address  = 0xb38e30
+status   = "confirmed"
+found_by = "Ghidra; calls aui_manager.vtbl[0x14](cmd, dialog)"
+note     = "re/notes/challenge-captchamina.md"
+
+[functions.dlgapi_get_item_text]
+address = 0xb3b6f0
+status  = "confirmed"
+note    = "re/notes/challenge-captchamina.md"
+
+[functions.dlgapi_register]
+address = 0xb488d0
+status  = "confirmed"
+note    = "re/notes/challenge-captchamina.md"
+
+[functions.get_aui_manager]
+address  = 0x491bb0
+status   = "confirmed"
+found_by = "Ghidra; returns game(0x10a7bcc)->+0x1c->+0x10->+0x8"
+note     = "re/notes/challenge-captchamina.md"
+
+[functions.dialog_get_item]
+address = 0xb16690
+status  = "confirmed"
+note    = "re/notes/challenge-captchamina.md"

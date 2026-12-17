@@ -1,0 +1,34 @@
+#pragma once
+// What the Daemon asks the Client to do. v0.1: the Lua Bridge (files); v0.2: the Payload (TCP).
+#include "platform/memory.h"
+
+#include <cstdint>
+#include <optional>
+#include <string>
+
+namespace tcg::features {
+
+struct ExecutorState {
+  std::int64_t epochS = 0;       // when the executor last reported
+  bool challengeVisible = false;  // Challenge dialog open in the Client
+  std::uint64_t lastDone = 0;     // last command sequence executed
+  std::string lastError;
+};
+
+class ActionExecutor {
+ public:
+  virtual ~ActionExecutor() = default;
+  // Latest report from inside the Client; nullopt when the executor is not alive.
+  virtual std::optional<ExecutorState> poll() = 0;
+  virtual void moveTo(const platform::Vec3& destination) = 0;
+  virtual void gather(std::uint32_t mineId) = 0;
+  virtual void stop() = 0;
+  virtual void setItemText(const std::string& dialog, const std::string& item, const std::string& text) = 0;
+  virtual void dialogCommand(const std::string& dialog, const std::string& command) = 0;
+};
+
+inline constexpr const char* kChallengeDialog = "Win_TC144CaptchaMina";
+inline constexpr const char* kChallengeEdit = "DEFAULT_Edt_Resposta";
+inline constexpr const char* kChallengeConfirm = "confirmar";
+
+}  // namespace tcg::features

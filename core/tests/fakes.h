@@ -1,0 +1,53 @@
+#pragma once
+#include "features/challenge.h"
+#include "features/executor.h"
+#include "features/session.h"
+
+#include <string>
+#include <vector>
+
+namespace tcg::test {
+
+struct FakeExecutor final : features::ActionExecutor {
+  std::vector<std::string> log;
+  std::optional<features::ExecutorState> state = features::ExecutorState{};
+  std::optional<features::ExecutorState> poll() override { return state; }
+  void moveTo(const platform::Vec3& d) override { log.push_back("moveto " + std::to_string(int(d.x)) + " " + std::to_string(int(d.z))); }
+  void gather(std::uint32_t id) override { log.push_back("gather " + std::to_string(id)); }
+  void stop() override { log.push_back("stop"); }
+  void setItemText(const std::string& d, const std::string& i, const std::string& t) override { log.push_back("settext " + d + " " + i + " " + t); }
+  void dialogCommand(const std::string& d, const std::string& c) override { log.push_back("command " + d + " " + c); }
+  std::string last() const { return log.empty() ? "" : log.back(); }
+  int count(const std::string& prefix) const {
+    int n = 0;
+    for (auto& l : log) n += l.rfind(prefix, 0) == 0;
+    return n;
+  }
+};
+
+struct FakeSolver final : features::SolverLink {
+  bool up = true;
+  std::vector<nlohmann::json> requests;
+  bool available() const override { return up; }
+  void requestSolve(const nlohmann::json& r) override { requests.push_back(r); }
+};
+
+struct FakeClient final : features::ClientControl {
+  int launches = 0, closes = 0, clicks = 0;
+  std::optional<int> pid;
+  int nextPid = 100;
+  bool startsProcess = true;
+  int launch() override {
+    ++launches;
+    if (startsProcess) pid = nextPid++;
+    return 1;
+  }
+  std::optional<int> clientPid() override { return pid; }
+  void closeClient() override {
+    ++closes;
+    pid.reset();
+  }
+  void clickChoose() override { ++clicks; }
+};
+
+}  // namespace tcg::test

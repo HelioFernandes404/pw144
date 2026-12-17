@@ -1,0 +1,150 @@
+# Single definition of every event (ADR 0007). C++ structs, TypeScript types and
+# docs/observability/events.md are GENERATED from this file by tcg-codegen.
+# Field types: string | int | uint | float | bool | json
+# Every emitted line also carries: ts (UTC ISO-8601 ms), account, component, event.
+schema_version = 1
+
+# ------------------------------------------------------------------ daemon
+[events."daemon.started"]
+component = "daemon"
+description = "The Daemon started for an Account."
+fields = [["version", "string"], ["pid", "int"], ["hours", "float"]]
+
+[events."daemon.stopped"]
+component = "daemon"
+description = "The Daemon is exiting."
+fields = [["reason", "string"]]
+
+# ------------------------------------------------------------------ session
+[events."client.launched"]
+component = "session"
+description = "The Daemon started a Client process."
+fields = [["attempt", "int"], ["client_dir", "string"]]
+
+[events."client.exited"]
+component = "session"
+description = "The Client process disappeared."
+fields = [["pid", "int"]]
+
+[events."session.in_world"]
+component = "session"
+description = "The Client reached the game world after a login."
+fields = [["pid", "int"], ["attempt", "int"], ["login_ms", "int"]]
+
+[events."session.disconnected"]
+component = "session"
+description = "The session was lost; a relogin follows."
+fields = [["reason", "string"], ["detail", "string"]]
+
+[events."session.relogin_failed"]
+component = "session"
+description = "A relogin attempt did not reach the world in time."
+fields = [["attempt", "int"], ["retry_in_s", "int"]]
+
+[events."session.restored"]
+component = "session"
+description = "Back in the world after a disconnect."
+fields = [["attempts", "int"], ["downtime_s", "int"]]
+
+[events."bridge.stale"]
+component = "session"
+description = "The Lua Bridge stopped updating its state file."
+fields = [["age_s", "int"]]
+
+# ------------------------------------------------------------------ route
+[events."route.lap_started"]
+component = "gathering"
+description = "A new Route Lap began."
+fields = [["lap_id", "string"], ["waypoints", "int"], ["radius_m", "float"]]
+
+[events."route.waypoint_reached"]
+component = "gathering"
+description = "The character reached a Route Waypoint."
+fields = [["lap_id", "string"], ["index", "int"]]
+
+[events."route.waypoint_skipped"]
+component = "gathering"
+description = "A Route Waypoint was skipped because the character made no progress."
+fields = [["lap_id", "string"], ["index", "int"], ["stuck_s", "int"]]
+
+[events."route.lap_completed"]
+component = "gathering"
+description = "A Route Lap finished."
+fields = [["lap_id", "string"], ["gathered", "int"], ["failed", "int"], ["duration_ms", "int"]]
+
+# ------------------------------------------------------------------ gathering
+[events."gathering.started"]
+component = "gathering"
+description = "A Gathering began: the character heads to a Mine."
+fields = [["attempt_id", "string"], ["lap_id", "string"], ["mine_id", "uint"], ["tid", "uint"],
+          ["name", "string"], ["category", "string"], ["distance_m", "float"]]
+
+[events."gathering.gathered"]
+component = "gathering"
+description = "A Gathering succeeded: gather action seen and the Mine vanished next to the character."
+fields = [["attempt_id", "string"], ["mine_id", "uint"], ["tid", "uint"], ["name", "string"],
+          ["category", "string"], ["duration_ms", "int"]]
+
+[events."gathering.failed"]
+component = "gathering"
+description = "A Gathering failed."
+fields = [["attempt_id", "string"], ["mine_id", "uint"], ["tid", "uint"], ["name", "string"],
+          ["reason", "string"], ["failures", "int"]]
+
+# ------------------------------------------------------------------ challenge
+[events."challenge.opened"]
+component = "challenge"
+description = "The server opened a Challenge in the Client."
+fields = [["challenge_id", "string"], ["number", "int"], ["kind", "string"]]
+
+[events."challenge.solve_requested"]
+component = "challenge"
+description = "The Daemon asked the solver to read the Challenge."
+fields = [["challenge_id", "string"], ["attempt", "int"]]
+
+[events."challenge.answer_read"]
+component = "challenge"
+description = "The solver read a code from the Challenge image."
+fields = [["challenge_id", "string"], ["attempt", "int"], ["code", "string"], ["model", "string"],
+          ["latency_ms", "int"]]
+
+[events."challenge.read_failed"]
+component = "challenge"
+description = "The solver could not read the Challenge (refusal, bad output, error)."
+fields = [["challenge_id", "string"], ["attempt", "int"], ["model", "string"], ["error", "string"]]
+
+[events."challenge.answered"]
+component = "challenge"
+description = "The Daemon typed and confirmed a code through Client functions."
+fields = [["challenge_id", "string"], ["attempt", "int"], ["code", "string"]]
+
+[events."challenge.closed"]
+component = "challenge"
+description = "The Challenge dialog closed."
+fields = [["challenge_id", "string"], ["outcome", "string"], ["attempts", "int"], ["duration_ms", "int"]]
+
+[events."challenge.punished"]
+component = "challenge"
+description = "The server punished the Account for a Challenge."
+fields = [["detail", "string"]]
+
+[events."solver.connected"]
+component = "challenge"
+description = "A Challenge solver connected to the Daemon."
+fields = [["protocol", "int"], ["name", "string"]]
+
+[events."solver.disconnected"]
+component = "challenge"
+description = "The Challenge solver went away."
+fields = [["name", "string"]]
+
+# ------------------------------------------------------------------ incidents
+[events."incident.recorded"]
+component = "observability"
+description = "An Incident bundle was written."
+fields = [["incident_id", "string"], ["kind", "string"], ["path", "string"], ["dump_bytes", "uint"]]
+
+[events."executor.command_failed"]
+component = "executor"
+description = "The executor rejected or failed a command."
+fields = [["command", "string"], ["error", "string"]]

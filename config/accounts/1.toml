@@ -1,0 +1,36 @@
+# Account 1 profile. Paths are relative to the repository root unless absolute or ~/.
+[account]
+id = 1
+role = "Heliox"
+area = "The Classic PW"         # server group, not the server name
+keyring_app = "theclassicpw"    # secret-tool lookup app <keyring_app> campo usuario|senha
+
+[client]
+original = "The Classic PW 1.4.4"   # never modified
+copy = "build/clients/account-1"
+wineprefix = "~/.local/share/wineprefixes/theclassicpw"
+choose_click = [379, 716]           # "Escolher" on the server list (911x1023 window)
+
+[route]
+radius_m = 30
+categories = ["wood", "metal", "stone", "energy", "herb"]
+# Floresta das Cancoes loop (x, z in metres).
+waypoints = [
+  [2335, -3060], [2400, -3048], [2410, -3088], [2408, -3111],
+  [2344, -3131], [2330, -3122], [2341, -2984], [2330, -2981],
+]
+
+[session]
+backoff_s = [60, 120, 300, 600]
+login_timeout_s = 240
+bridge_stale_s = 120
+
+[challenge]
+max_attempts = 4
+solve_timeout_s = 60
+
+[observability]
+run_dir = "runs/account-1"
+incident_cap_gb = 100
+retention_days = 30
+no_gathering_incident_s = 300

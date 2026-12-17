@@ -1,7 +1,12 @@
-# Cliente/launcher originais e cópias de teste (grandes, não versionar)
+# Original Client/launcher and per-Account copies (large, never versioned)
 /The Classic PW 1.4.4/
 /launcher/
 /The Classic Games Launcher.exe
+/build/
+/runs/
+/backup/
+/re/dumps/*.zst
+# legacy paths (removed in 0.1.0, still present in older checkouts)
 /autogather/build/
 /autogather/backup/
 /autogather/runs/
@@ -9,7 +14,11 @@
 /autogather/externo/.venv/
 __pycache__/
 *.pyc
-# Logs, capturas e segredos
+# AI workspace
+node_modules/
+ai/**/dist/
+ai/**/coverage/
+# logs, captures, secrets
 *.log
 logs/
 *.png.tmp
