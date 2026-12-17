@@ -139,6 +139,8 @@ void GatheringEngine::plan(const game::HostState& host, const std::vector<MapCan
   plan_ = p;
   planMs_ = clock_.monoMs();
   arrivedMs_ = 0;
+  bestPlanDist_ = 1e9;
+  planProgressMs_ = planMs_;
   lastMoveMs_ = 0;
   phase_ = p->available ? Phase::Traveling : Phase::Waiting;
   if (changed)
@@ -183,11 +185,11 @@ void GatheringEngine::travel(const game::HostState& host, const std::vector<game
     phase_ = Phase::Planning;
     return;
   }
-  if (const auto* obj = matchObject(mines, m)) {
+  double d = std::hypot(double(host.position.x) - m.x, double(host.position.z) - m.z);
+  if (const auto* obj = matchObject(mines, m); obj && distance2d(host.position, obj->position) <= c_.approachStartM) {
     beginGathering(host, *obj, key);
     return;
   }
-  double d = std::hypot(double(host.position.x) - m.x, double(host.position.z) - m.z);
   if (d <= c_.arrivedM) {
     if (!arrivedMs_) arrivedMs_ = now;
     if (now - arrivedMs_ >= c_.notThereMs) {
@@ -197,10 +199,17 @@ void GatheringEngine::travel(const game::HostState& host, const std::vector<game
     }
     return;
   }
+  if (d < bestPlanDist_ - 1.0) {
+    bestPlanDist_ = d;
+    planProgressMs_ = now;
+  }
   auto limitMs = static_cast<std::int64_t>(plan_->distanceM / c_.minTravelSpeedMps * 1000) + 30'000;
-  if (now - planMs_ > limitMs) {
+  if (now - planMs_ > limitMs || now - planProgressMs_ > c_.noProgressMs) {
     bus_.emit(ev::RouteMineGone{sessionId_, m.tid, nameOf(m.info), double(m.x), double(m.z), "unreachable"});
-    exclude(key, c_.skipMineMs);
+    // The auto-move found no path: the neighbours are almost always behind the same obstacle.
+    for (const auto& e : list)
+      if (std::hypot(double(e.x - m.x), double(e.z - m.z)) <= c_.unreachableClusterM) exclude(keyOf(e), c_.unreachableHoldMs);
+    exclude(key, c_.unreachableHoldMs);
     phase_ = Phase::Planning;
     return;
   }

@@ -32,11 +32,15 @@ struct RouteConfig {
   double waypointReachedM = 3;
   double gatherRangeM = 2.5;
   double vanishRangeM = 6;
-  double objectMatchM = 8;  // map entry ↔ object of the same tid
-  double arrivedM = 5;      // at the map position: the object must be visible by now
+  double objectMatchM = 8;     // map entry ↔ object of the same tid
+  double approachStartM = 25;  // objects are visible ~100 m away; approach only from here
+  double arrivedM = 5;         // at the map position: the object must be visible by now
   std::int64_t notThereMs = 3000;
   std::int64_t goneHoldMs = 90'000;
-  double minTravelSpeedMps = 1.5;  // slower than this (plus 30 s) = unreachable
+  double minTravelSpeedMps = 1.5;      // slower than this (plus 30 s) = unreachable
+  std::int64_t noProgressMs = 12'000;  // not 1 m closer for this long = unreachable
+  double unreachableClusterM = 40;     // drop every Mine this close to an unreachable one
+  std::int64_t unreachableHoldMs = 30 * 60'000;
   std::int64_t reissueMs = 3000;
   std::int64_t approachTimeoutMs = 25000;
   std::int64_t gatherStartTimeoutMs = 5000;
@@ -120,6 +124,8 @@ class GatheringEngine {
   std::optional<Plan> plan_;
   std::int64_t planMs_ = 0;
   std::int64_t arrivedMs_ = 0;
+  double bestPlanDist_ = 1e9;
+  std::int64_t planProgressMs_ = 0;
 
   std::size_t waypoint_ = 0;
   std::int64_t lastMoveMs_ = 0;

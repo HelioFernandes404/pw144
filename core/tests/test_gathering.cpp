@@ -174,8 +174,11 @@ TEST_CASE("area mode: plans from the map list, matches the object, gathers, obse
   CHECK(chosen[0].fields["tid"] == 3079);
   r.tick();
   CHECK(r.exec.last() == "moveto 50 0");
+  r.at(-60, 0);
+  r.mine(9, 3079, 51, 1);  // the object is visible from far away: keep traveling
+  r.tick();
+  CHECK(r.engine->phase() == Phase::Traveling);
   r.at(40, 0);
-  r.mine(9, 3079, 51, 1);  // the object shows up near the map position
   r.tick();
   CHECK(r.engine->phase() == Phase::Approaching);
   r.at(50, 1);
@@ -253,4 +256,22 @@ TEST_CASE("area mode: Mines outside the Route Area are ignored") {
   r.tick();
   CHECK(r.bus.named("route.target_chosen").empty());
   CHECK(r.engine->phase() == Phase::Planning);
+}
+
+TEST_CASE("area mode: no progress -> unreachable, the whole cluster is dropped") {
+  Rig r;
+  r.areaMode();
+  r.entry(0, -70, 3079);
+  r.entry(10, -75, 3074);   // same cluster, behind the same obstacle
+  r.entry(-100, 50, 3076);  // elsewhere
+  r.engine->start();
+  r.tick();
+  for (int i = 0; i < 60; ++i) r.tick();  // 15 s without moving
+  auto gone = r.bus.named("route.mine_gone");
+  REQUIRE(gone.size() == 1);
+  CHECK(gone[0].fields["reason"] == "unreachable");
+  r.tick();
+  auto chosen = r.bus.named("route.target_chosen");
+  REQUIRE(chosen.size() == 2);
+  CHECK(chosen[1].fields["tid"] == 3076);
 }
