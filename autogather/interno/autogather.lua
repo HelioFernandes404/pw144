@@ -379,7 +379,8 @@ local function tick()
                 -- Só dispara Pickup perto do nó (Pickup a 12 m não coletava).
                 -- A API exige (id, tid); catálogo fixo não tem tid (0 → checagem pulada).
                 local ok, pode = pcall(PlayerAPI.MatterCanPickup, id, active[7] or 0)
-                if ok and pode == false then return fail(now, "MatterCanPickup = false") end
+                -- Só diagnóstico: MatterCanPickup(id, tid) deu false para nós válidos.
+                if ok and pode == false and not st.warned then st.warned = true; log("MatterCanPickup=false (ignorado): "..active[3]) end
                 PlayerAPI.Pickup(id, 1)
                 st.phase, st.since, st.seen = "gather", now, false
                 log(string.format("Pickup %s a %.1f m", active[3], math.sqrt(d2)))
