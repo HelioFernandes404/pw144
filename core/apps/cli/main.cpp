@@ -9,7 +9,9 @@
 //   tcg pck list FILE | pck extract FILE PATH OUT | pck replace FILE OUT PATH=LOCAL...
 //   common: --root DIR (repository root, default cwd), --config FILE
 #include "config/config.h"
+#include "features/hunting_grounds.h"
 #include "game/client_prep.h"
+#include "game/mobs.h"
 #include "game/pck.h"
 #include "game/reader.h"
 #include "platform/dump.h"
@@ -237,6 +239,34 @@ int main(int argc, char** argv) {
                                     {"z_min", std::stoi(a.flag("z-min", "-3500"))},
                                     {"x_max", std::stoi(a.flag("x-max", "3100"))},
                                     {"z_max", std::stoi(a.flag("z-max", "-1400"))}}));
+    if (cmd == "hunting-grounds") {
+      auto c = account(a);
+      auto data = tcg::game::loadMobData(c.original);
+      tcg::features::GroundFilter f;
+      f.xMin = std::stod(a.flag("x-min", "2000"));
+      f.xMax = std::stod(a.flag("x-max", "3100"));
+      f.zMin = std::stod(a.flag("z-min", "-3500"));
+      f.zMax = std::stod(a.flag("z-max", "-2650"));
+      json arr = json::array();
+      for (const auto& g : tcg::features::buildHuntingGrounds(data, f)) {
+        json pts = json::array();
+        for (auto& [x, z] : g.points) pts.push_back({x, z});
+        arr.push_back({{"id", g.id},
+                       {"tid", g.tid},
+                       {"name", g.name},
+                       {"level", g.level},
+                       {"hp", g.hp},
+                       {"exp", g.exp},
+                       {"aggressive", g.aggressive},
+                       {"elite", g.elite},
+                       {"single", g.single},
+                       {"x", g.x},
+                       {"z", g.z},
+                       {"radius", g.radius},
+                       {"points", pts}});
+      }
+      return print({{"monsters", data.monsters.size()}, {"spawns", data.spawns.size()}, {"grounds", arr}});
+    }
     if (cmd == "move-to")
       return print(
           ask(account(a), {{"type", "move.to"}, {"x", std::stof(a.flag("x", "0"))}, {"z", std::stof(a.flag("z", "0"))}}));

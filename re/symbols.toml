@@ -318,3 +318,20 @@ get_dialog       = 0x34   # AUIManager::GetDialog(const char* name) -> dialog*
 on_command       = 0x14   # AUIManager::OnCommand(const char* cmd, dialog*)
 dialog_is_show   = 0x3c   # AUIDialog::IsShow() -> bool
 control_set_text = 0x44   # AUIObject::SetText(const wchar_t* text)
+
+# ---------------------------------------------------------------- data files (phase 0.4)
+# File formats, not memory: used by core/game/mobs.{h,cpp}; re/notes/mob-data.md.
+[files.monster_essence]
+file        = "data/elements.data"
+md5         = "8caf00d0662d0ca9e94815c3457c3a96"
+count_at    = 0x8af15e
+stride      = 0x680
+fields      = "id +0x0, name wchar[32] +0x8, element text +0x68, level +0x220, life +0x22c, exp +0x24c, spirit +0x250, damage +0x26c/+0x270, aggressive +0x2b8"
+status      = "confirmed"
+found_by    = "file decode, 5444 records; island mobs match in-game names/levels"
+
+[files.coord_data]
+file     = "configs.pck: configs\\coord_data.txt"
+format   = "GBK text rows: tid map x y z (world metres)"
+status   = "confirmed"
+found_by = "file decode; loaded by CECGame::LoadObjectCoord 0x4b82f0"
