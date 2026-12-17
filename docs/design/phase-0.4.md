@@ -4,7 +4,8 @@ Decisions from the design session (2026-12-17). Terms: GLOSSARY.md.
 
 1. **Name**: Auto Leveling (code `leveling`), distinct from the game's own Auto Cultivo.
 2. **Scope (MVP)**: Mercenary class, level 1 → 20: start island up to level 14, then the
-   Cidade das Tormentas island (levels 14–20, same client data). Out of scope: the
+   Cidade das Tormentas island (levels 14–20, same client data). Later phases: from level 23
+   the Cidade do Dragão region (~x 1300..1800, z 800..1200), the generic path. Out of scope: the
    generic 20+ path, other classes, buying potions, repairing, learning skills at NPCs.
    Out of potions → notify and stop.
 3. **Where to hunt**: derived from client data, no hand-made table. Mob templates
