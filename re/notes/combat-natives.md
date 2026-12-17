@@ -390,3 +390,4 @@ A dying mob's position reads NaN.
 - The way we use now: the Payload builds 0x16 itself (`payload/src/packets.h`, tested) and sends it through `send_game_data 0x8c1040`.
   - Each value must be ≥ 0, the sum ≥ 1 and the sum ≤ a fresh read of `host+0x4dc`.
   - `0x8c1040` copies the buffer into a `GNET::Octets` (memcpy `0xd04110`), so a stack buffer is fine.
+- Direct call live: `points 0 0 0 24` → AGI 17 → 41, points 24 → 0, Client fine.
