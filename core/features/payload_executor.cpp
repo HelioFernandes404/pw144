@@ -90,9 +90,9 @@ bool PayloadExecutor::requestMapMines(int xMin, int zMin, int xMax, int zMax) {
 }
 
 bool PayloadExecutor::reviveInTown() {
-  if (!server_.connected() || !ready_) return false;
-  push("revive");
-  return true;
+  // Disabled: 0x5cab40 is a thiscall (ecx = network object), not the cdecl the Payload assumed;
+  // calling it would crash the Client. Phase 0.4 step 8 maps the real revive path.
+  return false;
 }
 
 }  // namespace tcg::features

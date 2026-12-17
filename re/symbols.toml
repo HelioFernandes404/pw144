@@ -212,9 +212,9 @@ note      = "live: map Mine list request; re/notes/map-materials.md"
 
 [functions.send_revive_in_town]
 address   = 0x005cab40
-signature = "void __cdecl(int 0)"
+signature = "thiscall (ecx = network object, see re/notes/host-vitals-inventory.md correction)"
 status    = "hypothesis"
-note      = "C2S command 4; re/notes/host-vitals-inventory.md; not yet called live"
+note      = "C2S command 4; NOT cdecl; not called"
 
 [functions.auto_move_xyz]
 address   = 0x81aa10
