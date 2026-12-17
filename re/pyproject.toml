@@ -1,0 +1,14 @@
+[project]
+name = "tcg-re"
+version = "0.1.0"
+description = "Reverse-engineering tooling for The Classic Games (Ghidra headless, disassembly)"
+requires-python = ">=3.12"
+dependencies = [
+  "pyghidra==3.2.0",
+  "jpype1==1.5.2",
+  "capstone>=5.0",
+  "lief>=0.16",
+]
+
+[tool.uv]
+package = false
