@@ -20,9 +20,9 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
   with `DXVK_CONFIG` (no vsync wait, 60 fps cap).
 - Payload mode presses the server list's "confirm" natively instead of the synthetic click.
 
-### Pending
-- Live smoke with a logged-in session (Pickup/MoveTo/OnCommand through the Payload) before
-  switching the default executor to `payload` and removing the Lua Bridge.
+### Validated live
+- Logged-in session with `executor = "payload"`: native login confirm, Pickup, auto move,
+  Challenge answer (SetItemText + OnCommand). The Lua Bridge stays as fallback executor.
 
 ## [0.1.0] - 2026-12-17
 

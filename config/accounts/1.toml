@@ -10,7 +10,7 @@ original = "The Classic PW 1.4.4"   # never modified
 copy = "build/clients/account-1"
 wineprefix = "~/.local/share/wineprefixes/theclassicpw"
 choose_click = [379, 716]           # "Escolher" on the server list (911x1023 window)
-executor = "payload"                 # "payload" (0.2) after its live smoke test
+executor = "payload"                # "bridge" = Lua Bridge fallback
 # payload_port = 47101              # default 47100 + account id
 
 [route]
