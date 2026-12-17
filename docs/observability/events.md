@@ -166,6 +166,40 @@ A Gathering began: the character heads to a Mine. Component: `gathering`.
 | `category` | string |
 | `distance_m` | float |
 
+## `host.damaged`
+
+The character lost HP (aggregated over a few seconds). Component: `host`.
+
+| Field | Type |
+|---|---|
+| `hp` | int |
+| `max_hp` | int |
+| `lost` | int |
+
+## `host.died`
+
+The character died; the Route stops until revived. Component: `host`.
+
+| Field | Type |
+|---|---|
+| `max_hp` | int |
+
+## `host.revive_requested`
+
+Asked the server to revive the character in town. Component: `host`.
+
+| Field | Type |
+|---|---|
+| `attempt` | int |
+
+## `host.revived`
+
+The character is alive again. Component: `host`.
+
+| Field | Type |
+|---|---|
+| `dead_s` | int |
+
 ## `incident.recorded`
 
 An Incident bundle was written. Component: `observability`.
@@ -176,6 +210,32 @@ An Incident bundle was written. Component: `observability`.
 | `kind` | string |
 | `path` | string |
 | `dump_bytes` | uint |
+
+## `inventory.freed`
+
+Free inventory slots again after being full; the Route resumes. Component: `host`.
+
+| Field | Type |
+|---|---|
+| `free` | int |
+| `capacity` | int |
+
+## `inventory.full`
+
+No free inventory slot: the Route stops. Component: `host`.
+
+| Field | Type |
+|---|---|
+| `capacity` | int |
+
+## `inventory.low`
+
+Few free inventory slots left. Component: `host`.
+
+| Field | Type |
+|---|---|
+| `free` | int |
+| `capacity` | int |
 
 ## `map.respawn_observed`
 

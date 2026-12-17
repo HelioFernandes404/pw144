@@ -3,6 +3,7 @@
 #include "features/bridge.h"
 #include "features/challenge.h"
 #include "features/gathering.h"
+#include "features/host_monitor.h"
 #include "features/payload_executor.h"
 #include "features/session.h"
 #include "game/map_mines.h"
@@ -220,6 +221,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
 
   features::SessionSupervisor session(acc.session, control, bus, clock, o.observe);
   features::GatheringEngine gathering(acc.route, exec, bus, clock);
+  features::HostMonitor hostMonitor({}, exec, bus, clock);
   features::ChallengeCoordinator challenge(acc.challenge, exec, solver, bus, clock, !o.observe);
 
   // Incident triggers (ADR 0007).
@@ -228,7 +230,15 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   std::optional<int> pidForDump;
   bus.setHook([&](std::string_view name, const json& f) {
     auto dumpPid = pidForDump.value_or(0);
-    if (name == ev::SessionDisconnected::kName) {
+    if (name == ev::HostDied::kName) {
+      log.recordIncident("death", "the character died", dumpPid);
+      platform::notify("tcg: character died", "reviving in town");
+    } else if (name == ev::InventoryFull::kName) {
+      log.recordIncident("inventory_full", "no free inventory slot", dumpPid);
+      platform::notify("tcg: inventory full", "Route stopped until slots are freed");
+    } else if (name == ev::InventoryLow::kName) {
+      platform::notify("tcg: inventory almost full", std::to_string(f.value("free", 0)) + " free slot(s)");
+    } else if (name == ev::SessionDisconnected::kName) {
       log.recordIncident("disconnect", f.value("reason", ""), 0);  // Client already gone or going
       platform::notify("tcg: disconnected", f.value("reason", ""));
     } else if (name == ev::SessionRestored::kName) {
@@ -258,6 +268,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   std::unique_ptr<platform::ProcMemory> memory;
   std::optional<features::ExecutorState> execState;
   features::WorldView view;
+  std::optional<game::Vitals> vitals;
+  std::optional<game::InventorySpace> inventory;
   // Map Mine list: rect of the Route Area (or waypoints) plus a margin, refreshed by the executor.
   std::array<int, 4> mapRect{0, 0, 0, 0};
   {
@@ -283,6 +295,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
               {"mode", o.observe ? "observe" : "active"},
               {"session", session.status()},
               {"gathering", gathering.status()},
+              {"host", hostMonitor.status()},
               {"challenge", challenge.status()},
               {"memory_ok", memoryOk},
               {"executor", payload ? "payload" : "bridge"},
@@ -291,6 +304,10 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     if (view.host) j["position"] = {view.host->position.x, view.host->position.y, view.host->position.z};
     if (view.action) j["action"] = static_cast<int>(view.action->kind);
     if (view.mines) j["mines_visible"] = view.mines->size();
+    if (vitals)
+      j["vitals"] = {
+          {"hp", vitals->hp}, {"max_hp", vitals->maxHp}, {"mp", vitals->mp}, {"max_mp", vitals->maxMp}, {"dead", vitals->dead}};
+    if (inventory) j["inventory"] = {{"capacity", inventory->capacity}, {"free", inventory->free}};
     j["map_mines"] = view.mapList ? static_cast<long>(view.mapList->size()) : -1;
     return j;
   };
@@ -393,6 +410,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     if (pid && (!memory || memory->pid() != *pid)) memory = std::make_unique<platform::ProcMemory>(*pid);
     if (!pid) memory.reset();
     view = {};
+    vitals.reset();
+    inventory.reset();
     memoryOk = false;
     if (memory && memory->ok()) {
       game::GameReader reader(*memory);
@@ -400,6 +419,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       if (view.host) {
         view.action = reader.action(*view.host);
         view.mines = reader.mines(*view.host);
+        vitals = reader.vitals(*view.host);
+        inventory = reader.inventory(*view.host);
         memoryOk = true;
         auto now = clock.monoMs();
         if (execState && now - lastMapRequestMs >= acc.route.mapRefreshMs) {
@@ -436,9 +457,12 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     challenge.tick(visible);
     bool ready = session.ready() && execState.has_value();
     if (routeWanted && ready && gathering.phase() == features::GatheringEngine::Phase::Stopped) gathering.start();
-    gathering.setPaused(!ready || challenge.active());
+    if (ready) hostMonitor.tick(vitals, inventory);
+    if (hostMonitor.takeRelogRequest()) session.requestRelog("still dead after revive attempts");
+    gathering.setPaused(!ready || challenge.active() || hostMonitor.blocksRoute());
     gathering.tick(view);
-    if (!ready || challenge.active() || gathering.phase() == features::GatheringEngine::Phase::Stopped)
+    if (!ready || challenge.active() || hostMonitor.blocksRoute() ||
+        gathering.phase() == features::GatheringEngine::Phase::Stopped)
       lastGatherMs = clock.monoMs();
     else if (clock.monoMs() - lastGatherMs > acc.noGatheringIncidentMs) {
       log.recordIncident("no_gathering", "no Gathering for " + std::to_string(acc.noGatheringIncidentMs / 1000) + " s",

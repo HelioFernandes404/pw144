@@ -117,12 +117,51 @@ export interface GatheringStarted {
   distance_m: number;
 }
 
+/** The character lost HP (aggregated over a few seconds). */
+export interface HostDamaged {
+  hp: number;
+  max_hp: number;
+  lost: number;
+}
+
+/** The character died; the Route stops until revived. */
+export interface HostDied {
+  max_hp: number;
+}
+
+/** Asked the server to revive the character in town. */
+export interface HostReviveRequested {
+  attempt: number;
+}
+
+/** The character is alive again. */
+export interface HostRevived {
+  dead_s: number;
+}
+
 /** An Incident bundle was written. */
 export interface IncidentRecorded {
   incident_id: string;
   kind: string;
   path: string;
   dump_bytes: number;
+}
+
+/** Free inventory slots again after being full; the Route resumes. */
+export interface InventoryFreed {
+  free: number;
+  capacity: number;
+}
+
+/** No free inventory slot: the Route stops. */
+export interface InventoryFull {
+  capacity: number;
+}
+
+/** Few free inventory slots left. */
+export interface InventoryLow {
+  free: number;
+  capacity: number;
 }
 
 /** Respawn time of a gathered Mine, from the first map list entry after the Gathering. */
@@ -243,7 +282,14 @@ export interface EventMap {
   "gathering.failed": GatheringFailed;
   "gathering.gathered": GatheringGathered;
   "gathering.started": GatheringStarted;
+  "host.damaged": HostDamaged;
+  "host.died": HostDied;
+  "host.revive_requested": HostReviveRequested;
+  "host.revived": HostRevived;
   "incident.recorded": IncidentRecorded;
+  "inventory.freed": InventoryFreed;
+  "inventory.full": InventoryFull;
+  "inventory.low": InventoryLow;
   "map.respawn_observed": MapRespawnObserved;
   "route.fallback": RouteFallback;
   "route.mine_gone": RouteMineGone;
@@ -279,7 +325,14 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "gathering.failed": "gathering",
   "gathering.gathered": "gathering",
   "gathering.started": "gathering",
+  "host.damaged": "host",
+  "host.died": "host",
+  "host.revive_requested": "host",
+  "host.revived": "host",
   "incident.recorded": "observability",
+  "inventory.freed": "host",
+  "inventory.full": "host",
+  "inventory.low": "host",
   "map.respawn_observed": "gathering",
   "route.fallback": "gathering",
   "route.mine_gone": "gathering",

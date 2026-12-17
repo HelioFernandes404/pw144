@@ -114,6 +114,42 @@ description = "A Gathering failed."
 fields = [["attempt_id", "string"], ["mine_id", "uint"], ["tid", "uint"], ["name", "string"],
           ["reason", "string"], ["failures", "int"]]
 
+# ------------------------------------------------------------------ host
+[events."host.damaged"]
+component = "host"
+description = "The character lost HP (aggregated over a few seconds)."
+fields = [["hp", "int"], ["max_hp", "int"], ["lost", "int"]]
+
+[events."host.died"]
+component = "host"
+description = "The character died; the Route stops until revived."
+fields = [["max_hp", "int"]]
+
+[events."host.revive_requested"]
+component = "host"
+description = "Asked the server to revive the character in town."
+fields = [["attempt", "int"]]
+
+[events."host.revived"]
+component = "host"
+description = "The character is alive again."
+fields = [["dead_s", "int"]]
+
+[events."inventory.low"]
+component = "host"
+description = "Few free inventory slots left."
+fields = [["free", "int"], ["capacity", "int"]]
+
+[events."inventory.full"]
+component = "host"
+description = "No free inventory slot: the Route stops."
+fields = [["capacity", "int"]]
+
+[events."inventory.freed"]
+component = "host"
+description = "Free inventory slots again after being full; the Route resumes."
+fields = [["free", "int"], ["capacity", "int"]]
+
 # ------------------------------------------------------------------ challenge
 [events."challenge.opened"]
 component = "challenge"

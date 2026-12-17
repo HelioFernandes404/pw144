@@ -62,6 +62,8 @@ bool verified = false;
 constexpr std::uint32_t kSendPacket = 0x0093c220;      // ecx = opcode, edx = data, push len; caller pops
 constexpr std::uint32_t kServerFeatures = 0x010ea57c;  // bit 0x40: map Mines feature
 constexpr std::uint32_t kMapMinesOpcode = 0x460;
+constexpr std::uint32_t kReviveInTown = 0x005cab40;  // void __cdecl(int 0), re/notes/host-vitals-inventory.md
+constexpr std::uint32_t kHostState = 0x764, kDeadBit = 0x80;
 
 }  // namespace
 
@@ -75,7 +77,8 @@ bool verifyBuild(std::string& why) {
                         {off::functions::dialog_get_item, "dialog_get_item"},
                         {off::functions::host_pickup, "host_pickup"},
                         {off::functions::auto_move_xyz, "auto_move_xyz"},
-                        {kSendPacket, "send_packet"}};
+                        {kSendPacket, "send_packet"},
+                        {kReviveInTown, "revive_in_town"}};
   for (auto& f : fns) {
     if (!readable(f.address, 16)) {
       why = std::string("not mapped: ") + f.name;
@@ -183,6 +186,25 @@ bool requestMapMines(int xMin, int zMin, int xMax, int zMax, std::string& error)
       "movl %%esi, %%esp\n\t"
       : "=a"(clobA), "=c"(clobC), "=d"(clobD)
       : "0"(fn), "1"(kMapMinesOpcode), "2"(buf)
+      : "esi", "memory", "cc");
+  (void)clobA;
+  (void)clobC;
+  (void)clobD;
+  return true;
+}
+
+bool reviveInTown(std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (!(u32(reinterpret_cast<std::uint32_t>(h) + kHostState) & kDeadBit)) return (error = "not dead"), false;
+  std::uint32_t fn = kReviveInTown, clobA, clobC, clobD;
+  __asm__ volatile(
+      "movl %%esp, %%esi\n\t"
+      "pushl $0\n\t"
+      "call *%%eax\n\t"
+      "movl %%esi, %%esp\n\t"
+      : "=a"(clobA), "=c"(clobC), "=d"(clobD)
+      : "0"(fn)
       : "esi", "memory", "cc");
   (void)clobA;
   (void)clobC;

@@ -89,4 +89,10 @@ bool PayloadExecutor::requestMapMines(int xMin, int zMin, int xMax, int zMax) {
   return true;
 }
 
+bool PayloadExecutor::reviveInTown() {
+  if (!server_.connected() || !ready_) return false;
+  push("revive");
+  return true;
+}
+
 }  // namespace tcg::features

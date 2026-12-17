@@ -1,5 +1,7 @@
 #include "game/reader.h"
 
+#include <span>
+
 #include "game/offsets.h"  // generated
 
 #include <cmath>
@@ -95,6 +97,37 @@ double distance2d(const Vec3& a, const Vec3& b) {
 double distance3d(const Vec3& a, const Vec3& b) {
   double dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
   return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+namespace hv {  // hypothesis offsets until the live check promotes them to re/symbols.toml
+constexpr std::uint32_t cur_hp = 0x4cc, cur_mp = 0x4d0, max_hp = 0x518, max_mp = 0x51c;
+constexpr std::uint32_t state = 0x764, dead_bit = 0x80;
+constexpr std::uint32_t pack = 0xf98, pack_vtable = 0xdf0444, pack_items = 0x0c, pack_size = 0x10;
+}  // namespace hv
+
+std::optional<Vitals> GameReader::vitals(const HostState& host) const {
+  auto hp = m_.get<std::int32_t>(host.host + hv::cur_hp);
+  auto maxHp = m_.get<std::int32_t>(host.host + hv::max_hp);
+  auto mp = m_.get<std::int32_t>(host.host + hv::cur_mp);
+  auto maxMp = m_.get<std::int32_t>(host.host + hv::max_mp);
+  auto state = m_.u32(host.host + hv::state);
+  if (!hp || !maxHp || !mp || !maxMp || !state) return std::nullopt;
+  if (*maxHp <= 0 || *hp < 0 || *hp > *maxHp) return std::nullopt;  // layout changed
+  return Vitals{*hp, *maxHp, *mp, *maxMp, (*state & hv::dead_bit) != 0};
+}
+
+std::optional<InventorySpace> GameReader::inventory(const HostState& host) const {
+  auto pack = m_.u32(host.host + hv::pack);
+  if (!pack || !*pack || m_.u32(*pack) != hv::pack_vtable) return std::nullopt;
+  auto items = m_.u32(*pack + hv::pack_items);
+  auto size = m_.get<std::int32_t>(*pack + hv::pack_size);
+  if (!items || !size || *size <= 0 || *size > 256) return std::nullopt;
+  std::vector<std::uint32_t> slots(static_cast<std::size_t>(*size));
+  if (!m_.read(*items, std::as_writable_bytes(std::span(slots)))) return std::nullopt;
+  InventorySpace inv{*size, 0};
+  for (auto s : slots)
+    if (s == 0) ++inv.free;
+  return inv;
 }
 
 }  // namespace tcg::game

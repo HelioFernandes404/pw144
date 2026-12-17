@@ -27,6 +27,8 @@ class ActionExecutor {
   virtual void dialogCommand(const std::string& dialog, const std::string& command) = 0;
   // Asks the server for the map Mine list of a world rect (C2S 1120). False when unsupported.
   virtual bool requestMapMines(int /*xMin*/, int /*zMin*/, int /*xMax*/, int /*zMax*/) { return false; }
+  // Asks the server to revive the dead character in town. False when unsupported.
+  virtual bool reviveInTown() { return false; }
 };
 
 inline constexpr const char* kChallengeDialog = "Win_TC144CaptchaMina";

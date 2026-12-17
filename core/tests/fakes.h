@@ -8,7 +8,7 @@
 
 namespace tcg::test {
 
-struct FakeExecutor final : features::ActionExecutor {
+struct FakeExecutor : features::ActionExecutor {
   std::vector<std::string> log;
   std::optional<features::ExecutorState> state = features::ExecutorState{};
   std::optional<features::ExecutorState> poll() override { return state; }

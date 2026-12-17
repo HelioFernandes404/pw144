@@ -64,7 +64,7 @@ target_include_directories(tcg_observability PUBLIC ${GEN} ${CMAKE_CURRENT_SOURC
 target_link_libraries(tcg_observability PUBLIC tcg_platform nlohmann_json)
 
 add_library(tcg_features STATIC
-  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/route_planner.cpp features/session.cpp features/challenge.cpp config/config.cpp)
+  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/route_planner.cpp features/host_monitor.cpp features/session.cpp features/challenge.cpp config/config.cpp)
 target_link_libraries(tcg_features PUBLIC tcg_game tcg_observability tomlplusplus)
 
 # ------------------------------------------------------------------ apps

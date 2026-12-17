@@ -33,6 +33,16 @@ struct Mine {
   const MineInfo* info = nullptr;  // never null for values returned by mines()
 };
 
+struct Vitals {
+  int hp = 0, maxHp = 0, mp = 0, maxMp = 0;
+  bool dead = false;
+};
+
+struct InventorySpace {
+  int capacity = 0;
+  int free = 0;
+};
+
 class GameReader {
  public:
   explicit GameReader(const platform::Memory& memory) : m_(memory) {}
@@ -41,6 +51,9 @@ class GameReader {
   std::optional<ActionState> action(const HostState& host) const;
   // nullopt when the table is unreadable or changed mid-walk.
   std::optional<std::vector<Mine>> mines(const HostState& host) const;
+  // re/notes/host-vitals-inventory.md
+  std::optional<Vitals> vitals(const HostState& host) const;
+  std::optional<InventorySpace> inventory(const HostState& host) const;
 
  private:
   const platform::Memory& m_;
