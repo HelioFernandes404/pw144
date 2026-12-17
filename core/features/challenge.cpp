@@ -25,6 +25,12 @@ void ChallengeCoordinator::onLogLines(const std::vector<std::string>& lines) {
     if (auto o = parseOpened(l)) {
       number_ = o->number;
       imageRect_ = o->imageRect;
+      if (imageRect_[0] == kChallengeImageOffsetX && imageRect_[1] == kChallengeImageOffsetY) {
+        imageRect_[0] = c_.imageAt[0];  // logged before the dialog was placed
+        imageRect_[1] = c_.imageAt[1];
+      } else {
+        c_.imageAt = {imageRect_[0], imageRect_[1]};
+      }
       haveRect_ = true;
     } else if (l.find("TC144 captchamina: punished") != std::string::npos) {
       bus_.emit(ev::ChallengePunished{l.substr(0, 200)});

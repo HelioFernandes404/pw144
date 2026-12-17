@@ -70,3 +70,20 @@ TEST_CASE("stale answers are ignored") {
   r.c.onAnswer("other", 1, "ABCDE", "opus", 1);
   CHECK(r.exec.log.empty());
 }
+
+TEST_CASE("challenge image logged before the dialog is placed uses the last placed position") {
+  tcg::platform::FakeClock clock;
+  test::FakeExecutor exec;
+  test::FakeSolver solver;
+  tcg::observability::RecordingBus bus;
+  tcg::features::ChallengeConfig cfg;
+  cfg.imageAt = {300, 400};
+  tcg::features::ChallengeCoordinator c(cfg, exec, solver, bus, clock, true);
+  c.onLogLines({"TC144 captchamina: challenge 3, image 256x64, control ok 256x64 at (32,58) shown 1"});
+  CHECK(c.imageRect()[0] == 300);
+  CHECK(c.imageRect()[1] == 400);
+  c.onLogLines({"TC144 captchamina: challenge 4, image 256x64, control ok 256x64 at (331,399) shown 1"});
+  c.onLogLines({"TC144 captchamina: challenge 5, image 256x64, control ok 256x64 at (32,58) shown 1"});
+  CHECK(c.imageRect()[0] == 331);
+  CHECK(c.imageRect()[1] == 399);
+}

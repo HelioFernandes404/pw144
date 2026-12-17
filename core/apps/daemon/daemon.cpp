@@ -45,7 +45,11 @@ class WineClient final : public features::ClientControl {
     platform::SpawnOptions o;
     o.argv = {"wine",         "ELEMENTCLIENT.EXE", "startbypatcher", "user:" + *user,
               "pwd:" + *pass, "area:" + c_.area,   "role:" + c_.role};
-    o.env = {{"WINEPREFIX", c_.wineprefix.string()}, {"WINEDEBUG", "-all"}};
+    // No vsync wait: on a hidden workspace the compositor stops frame callbacks and a blocking
+    // present would stall the Client's game loop (the character then walks at ~0.5 m/s).
+    o.env = {{"WINEPREFIX", c_.wineprefix.string()},
+             {"WINEDEBUG", "-all"},
+             {"DXVK_CONFIG", "d3d9.presentInterval = 0; d3d9.maxFrameRate = 60; dxgi.syncInterval = 0; dxgi.maxFrameRate = 60"}};
     if (c_.executor == config::AccountConfig::Executor::Payload) {
       o.env.emplace_back("WINEDLLOVERRIDES", "version=n,b");
       o.env.emplace_back("TCG_PAYLOAD_PORT", std::to_string(c_.payloadPort));
@@ -85,9 +89,18 @@ class WineClient final : public features::ClientControl {
     platform::reapChildren();
   }
 
-  void clickChoose() override { platform::clickWindow(c_.windowClass, c_.chooseX, c_.chooseY); }
+  // Payload: the server list's own "confirm" command (works on a hidden workspace). Bridge:
+  // the Lua Bridge is not loaded before login, so the pre-existing synthetic click remains.
+  void clickChoose() override {
+    if (native_)
+      native_->dialogCommand("Win_LoginServerList", "confirm");
+    else
+      platform::clickWindow(c_.windowClass, c_.chooseX, c_.chooseY);
+  }
+  void useNative(features::ActionExecutor* exec) { native_ = exec; }
 
  private:
+  features::ActionExecutor* native_ = nullptr;
   const config::AccountConfig& c_;
   int launcher_ = 0;
 };
@@ -198,6 +211,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                                              : static_cast<features::ActionExecutor&>(bridge);
 
   WineClient wine(acc);
+  if (payload) wine.useNative(payload.get());
   PassiveClient passive(wine);
   features::ClientControl& control = o.observe ? static_cast<features::ClientControl&>(passive) : wine;
 

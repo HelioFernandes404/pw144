@@ -138,9 +138,14 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   c.session.bridgeStaleMs = opt<std::int64_t>(s, "session", "bridge_stale_s", c.session.bridgeStaleMs / 1000) * 1000;
 
   auto& ch = section(doc, "challenge", false);
-  onlyKeys(ch, "challenge", {"max_attempts", "solve_timeout_s"});
+  onlyKeys(ch, "challenge", {"max_attempts", "solve_timeout_s", "image_at"});
   c.challenge.maxAttempts = static_cast<int>(opt<std::int64_t>(ch, "challenge", "max_attempts", c.challenge.maxAttempts));
   c.challenge.solveTimeoutMs = opt<std::int64_t>(ch, "challenge", "solve_timeout_s", c.challenge.solveTimeoutMs / 1000) * 1000;
+  if (auto* at = ch["image_at"].as_array()) {
+    if (at->size() != 2 || !at->at(0).is_integer() || !at->at(1).is_integer()) bad("challenge", "image_at must be [x, y]");
+    c.challenge.imageAt = {static_cast<int>(at->at(0).value_or(std::int64_t{0})),
+                           static_cast<int>(at->at(1).value_or(std::int64_t{0}))};
+  }
 
   auto& o = section(doc, "observability", false);
   onlyKeys(o, "observability", {"run_dir", "incident_cap_gb", "retention_days", "no_gathering_incident_s"});

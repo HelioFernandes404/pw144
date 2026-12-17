@@ -29,7 +29,13 @@ struct ChallengeConfig {
   std::int64_t verifyMs = 3000;       // dialog should close after confirm
   std::int64_t solveTimeoutMs = 60000;
   int maxAttempts = 4;
+  // Where the image sits once the dialog is placed (Client pixels). The Client sometimes logs
+  // the image position before placing the dialog, i.e. at its layout offset (32,58); then the
+  // last placed position seen is used, or this one until a placed position is logged.
+  std::array<int, 2> imageAt{331, 399};
 };
+
+inline constexpr int kChallengeImageOffsetX = 32, kChallengeImageOffsetY = 58;
 
 class ChallengeCoordinator {
  public:
@@ -51,6 +57,7 @@ class ChallengeCoordinator {
     std::array<int, 4> imageRect{};  // x, y, w, h in Client pixels
   };
   static std::optional<Opened> parseOpened(const std::string& line);
+  const std::array<int, 4>& imageRect() const { return imageRect_; }
 
  private:
   void request();

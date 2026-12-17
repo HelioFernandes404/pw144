@@ -13,6 +13,13 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
   `tcg prepare-client` installs the Payload and leaves the Lua Bridge out in payload mode.
 - `scripts/build-payload`; Ghidra helper scripts in `re/ghidra/`; `re/notes/native-calls.md`.
 
+### Fixed (live smoke, 2026-12-17)
+- Challenge image logged before its dialog is placed (`at (32,58)`): use the last placed
+  position or `[challenge] image_at` (the first read had cropped the character name).
+- Character crawled (~0.5 m/s) with the Client on a hidden workspace: the Daemon launches it
+  with `DXVK_CONFIG` (no vsync wait, 60 fps cap).
+- Payload mode presses the server list's "confirm" natively instead of the synthetic click.
+
 ### Pending
 - Live smoke with a logged-in session (Pickup/MoveTo/OnCommand through the Payload) before
   switching the default executor to `payload` and removing the Lua Bridge.
