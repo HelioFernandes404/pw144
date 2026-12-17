@@ -267,6 +267,10 @@ int main(int argc, char** argv) {
       }
       return print({{"monsters", data.monsters.size()}, {"spawns", data.spawns.size()}, {"grounds", arr}});
     }
+    if (cmd == "peek")
+      return print(ask(account(a), {{"type", "mem.read"},
+                                    {"addr", std::stoul(a.flag("addr", "0"), nullptr, 0)},
+                                    {"len", std::stoul(a.flag("len", "64"), nullptr, 0)}}));
     if (cmd == "move-to")
       return print(
           ask(account(a), {{"type", "move.to"}, {"x", std::stof(a.flag("x", "0"))}, {"z", std::stof(a.flag("z", "0"))}}));

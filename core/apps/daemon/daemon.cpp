@@ -304,6 +304,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     if (view.host) j["position"] = {view.host->position.x, view.host->position.y, view.host->position.z};
     if (view.action) j["action"] = static_cast<int>(view.action->kind);
     if (view.mines) j["mines_visible"] = view.mines->size();
+    if (view.host) j["pointers"] = {{"host", view.host->host}, {"world", view.host->world}};
     if (vitals)
       j["vitals"] = {
           {"hp", vitals->hp}, {"max_hp", vitals->maxHp}, {"mp", vitals->mp}, {"max_mp", vitals->maxMp}, {"dead", vitals->dead}};
@@ -364,6 +365,25 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         bool ok = !routeWanted && view.host.has_value();
         if (ok) exec.moveTo({req.value("x", 0.0F), req.value("y", view.host->position.y), req.value("z", 0.0F)});
         server.send(msg.client, json{{"type", "move.to"}, {"sent", ok}}.dump());
+      } else if (type == "mem.read") {  // debug: raw read for live RE (tcg peek)
+        auto addr = req.value("addr", std::uint32_t{0});
+        auto len = std::min<std::size_t>(req.value("len", std::size_t{64}), 4096);
+        std::vector<std::byte> buf(len);
+        json r{{"type", "mem.read"}, {"addr", addr}};
+        if (memory && memory->read(addr, buf)) {
+          static constexpr char kHex[] = "0123456789abcdef";
+          std::string hex;
+          for (auto b : buf) {
+            auto v = std::to_integer<unsigned>(b);
+            hex += kHex[v >> 4];
+            hex += kHex[v & 15];
+          }
+          r["hex"] = hex;
+          if (view.host) r["host"] = view.host->host;
+        } else {
+          r["error"] = "unreadable";
+        }
+        server.send(msg.client, r.dump());
       } else if (type == "relog") {
         session.requestRelog("cli");
         server.send(msg.client, json{{"type", "ok"}}.dump());
