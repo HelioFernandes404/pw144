@@ -1,0 +1,15 @@
+<RCC><qresource prefix="/">
+<file>Main.qml</file>
+<file>floresta.png</file>
+<file>icons/herb_agerato.png</file>
+<file>icons/herb_nectar.png</file>
+<file>icons/herb_euforbio.png</file>
+<file>icons/herb_emenagoga.png</file>
+<file>icons/herb_default.png</file>
+<file>icons/ore_cascalho.png</file>
+<file>icons/ore_ferro.png</file>
+<file>icons/ore_carvao.png</file>
+<file>icons/ore_default.png</file>
+<file>icons/wood_raiz.png</file>
+<file>icons/wood_default.png</file>
+</qresource></RCC>

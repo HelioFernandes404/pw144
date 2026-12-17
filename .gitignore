@@ -1,0 +1,17 @@
+# Cliente/launcher originais e cópias de teste (grandes, não versionar)
+/The Classic PW 1.4.4/
+/launcher/
+/The Classic Games Launcher.exe
+/autogather/build/
+/autogather/backup/
+/autogather/runs/
+/autogather/externo/build/
+/autogather/externo/.venv/
+__pycache__/
+*.pyc
+# Logs, capturas e segredos
+*.log
+logs/
+*.png.tmp
+.env
+.claude/settings.local.json
