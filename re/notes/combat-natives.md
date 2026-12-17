@@ -265,7 +265,7 @@ Returns `(id, tid)` or `(0, 0)`.
 - `0x5c85f0(btn)`: while `dlg+0x250 < host+0x4dc` it adds one point. By `btn->+0x18` name:
   `Btn_AddStr` → `dlg+0x25c`, `Btn_AddAgi` → `+0x260`, `Btn_AddVit` → `+0x254`, any other
   (the INT button) → `+0x258`. `+0x250` is the total.
-- `confirm` (`0x5c8460`, fastcall `ecx=dlg`) sends **C2S 0x16, 18 bytes**:
+- `confirm` (`0x5c8460`, **thiscall `(dlg, const char* cmd)`, RET 4**; the decompiler says fastcall, wrong: calling it without the arg crashed the Client) sends **C2S 0x16, 18 bytes**:
   `{u16 0x16, i32 vit, i32 energy(int), i32 str, i32 agi}`, then clears the pending counts.
 - Direct use (no UI): build the 18-byte packet and call `send_game_data`. The client caps the
   sum at `host+0x4dc`; whether the server re-checks it is [hyp].
@@ -379,3 +379,14 @@ The natives return `bool` in `al`: the upper bytes of `eax` are garbage, so read
 
 NPC manager walk: buckets `npc_man+0x20`, count `+0x2c` (769 live); node layout = `structs.hash_node`.
 A dying mob's position reads NaN.
+
+### Attribute points, live (2026-12-17)
+
+- C2S 0x16 works: one `{0,0,0,1}` reached the server (AGI 16 → 17, points 25 → 24, still there after a relog).
+- It was sent by calling `0x5c8460` as fastcall. That function is **thiscall `(dlg, const char* cmd)`, RET 4**, so the Client crashed on the return, after the send.
+- **Do not use the CDlgCharacter pending fields.** On a dialog that was never opened, `+0x250..+0x260` held floats (vit 3199105753, agi 1053747912).
+  - Calling the real thiscall confirm sent those values in one malformed 0x16. The server rejected it: nothing changed.
+  - `0x5c85f0` (add) is capped by `+0x250 < host+0x4dc`, and a garbage total skips the add.
+- The way we use now: the Payload builds 0x16 itself (`payload/src/packets.h`, tested) and sends it through `send_game_data 0x8c1040`.
+  - Each value must be ≥ 0, the sum ≥ 1 and the sum ≤ a fresh read of `host+0x4dc`.
+  - `0x8c1040` copies the buffer into a `GNET::Octets` (memcpy `0xd04110`), so a stack buffer is fine.

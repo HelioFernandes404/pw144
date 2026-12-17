@@ -1,4 +1,5 @@
 #include "game.h"
+#include "packets.h"
 
 #include <windows.h>
 
@@ -70,7 +71,11 @@ constexpr std::uint32_t kNormalAttack =
 constexpr std::uint32_t kApplySkill =
     offsets::functions::host_apply_skill;  // bool(int skill, int combo, int target, int force), RET 0x10
 constexpr std::uint32_t kUseItem = offsets::functions::host_use_item;  // bool(int pack, int slot, int show_msg), RET 0xc
-using Fn1 = bool(__attribute__((thiscall)) *)(void* host, int);        // natives return bool in al
+// C2S through GNET::GamedataSend (copies the buffer into Octets, so a stack buffer is fine).
+constexpr std::uint32_t kSendGameData = 0x008c1040;  // bool __thiscall(ecx=[game+0x20], const void* buf, int len), RET 8
+constexpr std::uint32_t kGameNet = 0x20;
+using SendGameData = bool(__attribute__((thiscall)) *)(void* net, const void* buf, int len);
+using Fn1 = bool(__attribute__((thiscall)) *)(void* host, int);  // natives return bool in al
 using Fn3 = bool(__attribute__((thiscall)) *)(void* host, int, int, int);
 using Fn4 = bool(__attribute__((thiscall)) *)(void* host, int, int, int, int);
 
@@ -90,7 +95,8 @@ bool verifyBuild(std::string& why) {
                         {kSelectTarget, "host_select_target"},
                         {kNormalAttack, "host_normal_attack"},
                         {kApplySkill, "host_apply_skill"},
-                        {kUseItem, "host_use_item_in_pack"}};
+                        {kUseItem, "host_use_item_in_pack"},
+                        {kSendGameData, "send_game_data"}};
   for (auto& f : fns) {
     if (!readable(f.address, 16)) {
       why = std::string("not mapped: ") + f.name;
@@ -167,6 +173,19 @@ bool useItem(int slot, std::string& error) {
   void* h = host();
   if (!verified || !h) return (error = "not in world"), false;
   if (!reinterpret_cast<Fn3>(kUseItem)(h, 0, slot, 1)) return (error = "use refused"), false;
+  return true;
+}
+
+bool setStatusPoints(int vit, int intel, int str, int agi, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  auto unspent = static_cast<int>(u32(reinterpret_cast<std::uintptr_t>(h) + off::host::unspent_points));
+  std::array<unsigned char, 18> pkt{};
+  if (!buildStatusPoints(vit, intel, str, agi, unspent, pkt)) return (error = "refused: bad values or over budget"), false;
+  std::uint32_t game = u32(off::globals::game);
+  std::uint32_t net = game ? u32(game + kGameNet) : 0;
+  if (!net) return (error = "no net session"), false;
+  reinterpret_cast<SendGameData>(kSendGameData)(reinterpret_cast<void*>(net), pkt.data(), static_cast<int>(pkt.size()));
   return true;
 }
 
