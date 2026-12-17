@@ -3,7 +3,8 @@
 Decisions from the design session (2026-12-17). Terms: GLOSSARY.md.
 
 1. **Name**: Auto Leveling (code `leveling`), distinct from the game's own Auto Cultivo.
-2. **Scope (MVP)**: Mercenary class, level 1 → 20 on its start island. Out of scope: the
+2. **Scope (MVP)**: Mercenary class, level 1 → 20: start island up to level 14, then the
+   Cidade das Tormentas island (levels 14–20, same client data). Out of scope: the
    generic 20+ path, other classes, buying potions, repairing, learning skills at NPCs.
    Out of potions → notify and stop.
 3. **Where to hunt**: derived from client data, no hand-made table. Mob templates
@@ -26,14 +27,16 @@ Decisions from the design session (2026-12-17). Terms: GLOSSARY.md.
 8. **Other players / safety**: never attack a mob already fighting another player; avoid paths
    near aggressive mobs above level +3; 3+ attackers → weakest first and earlier potions;
    another player hunting the same ground for > 2 min → move to an equivalent ground.
-9. **Mode**: one per Account: `[account] mode = "gather" | "level"`, `tcg mode level|gather`
+9. **Travel between islands**: the teleport stone in the inventory (use item, daily); fallback
+   the teleport NPC dialog.
+10. **Mode**: one per Account: `[account] mode = "gather" | "level"`, `tcg mode level|gather`
    switches at runtime (ends the current session). Challenge, relog, death and inventory
    handling apply to both.
-10. **Death**: confirm revive in the death dialog (native, back to nearest town), use the
+11. **Death**: confirm revive in the death dialog (native, back to nearest town), use the
     "recuperação de zen" recovery (RE to identify), meditate to full, walk back; band −1 for
     30 min; 3 deaths in 1 h → stop and notify. Each death records an Incident with dump.
-11. **Delivery**: branch `phase-0.4`; order: data (elements.data + coord_data → Hunting
+12. **Delivery**: branch `phase-0.4`; order: data (elements.data + coord_data → Hunting
     Grounds, shown on the map) → live RE (mob HP/level/target/attacker, skills + native cast,
-    use item, drop owner, attribute points, revive, zen recovery) → minimal combat (normal
+    use item (potions, teleport stone), teleport NPC, drop owner, attribute points, revive, zen recovery) → minimal combat (normal
     attack + 1 skill + potions) → full rotation → target choice + other players → potion loot →
     Full DEX points → death recovery; short live test per step; tag `v0.4.0`.
