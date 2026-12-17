@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Installs the blocking pre-commit hook (scripts/check --fast).
+set -euo pipefail
+hooks=$(git rev-parse --git-path hooks)
+mkdir -p "$hooks"
+cat > "$hooks/pre-commit" <<'HOOK'
+#!/usr/bin/env bash
+check="$(git rev-parse --show-toplevel)/scripts/check"
+[ -x "$check" ] || exit 0   # older branches without the gate
+exec "$check" --fast
+HOOK
+chmod +x "$hooks/pre-commit"
+echo "pre-commit hook installed at $hooks/pre-commit"

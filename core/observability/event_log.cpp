@@ -33,15 +33,13 @@ void EventLog::writeLine(const std::string& prefix, const nlohmann::json& j) {
 }
 
 void EventLog::publish(std::string_view name, std::string_view component, nlohmann::json fields) {
-  nlohmann::json line = {{"ts", platform::isoUtc(clock_.epochMs())},
-                         {"account", o_.account},
-                         {"component", component},
-                         {"event", name}};
+  nlohmann::json line = {
+      {"ts", platform::isoUtc(clock_.epochMs())}, {"account", o_.account}, {"component", component}, {"event", name}};
   for (auto& [k, v] : fields.items()) line[k] = v;
   std::lock_guard lock(mu_);
   writeLine("events", line);
   auto text = line.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
-  if (o_.echoToStdout) std::cout << text << std::endl;
+  if (o_.echoToStdout) std::cout << text << "\n" << std::flush;
   auto now = clock_.monoMs();
   eventRing_.emplace_back(now, std::move(text));
   while (!eventRing_.empty() && now - eventRing_.front().first > o_.ringMs) eventRing_.pop_front();
@@ -85,8 +83,12 @@ std::string EventLog::recordIncident(const std::string& kind, const std::string&
     std::ofstream s(dir / "snapshots.jsonl");
     for (auto& l : snaps) s << l << '\n';
     std::ofstream m(dir / "meta.json");
-    m << nlohmann::json{{"id", id}, {"kind", kind}, {"detail", detail}, {"account", o_.account},
-                        {"ts", platform::isoUtc(clock_.epochMs())}, {"dump_pid", dumpPid}}
+    m << nlohmann::json{{"id", id},
+                        {"kind", kind},
+                        {"detail", detail},
+                        {"account", o_.account},
+                        {"ts", platform::isoUtc(clock_.epochMs())},
+                        {"dump_pid", dumpPid}}
              .dump(2)
       << '\n';
   }
@@ -104,8 +106,10 @@ std::string EventLog::recordIncident(const std::string& kind, const std::string&
     emit(tcg::events::IncidentRecorded{id, kind, dir.string(), bytes});
     enforceIncidentCap();
   };
-  if (dumpPid > 0) dumpThreads_.emplace_back(finish);
-  else finish();
+  if (dumpPid > 0)
+    dumpThreads_.emplace_back(finish);
+  else
+    finish();
   return id;
 }
 

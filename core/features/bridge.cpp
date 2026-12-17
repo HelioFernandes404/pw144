@@ -9,7 +9,9 @@
 namespace tcg::features {
 
 BridgeExecutor::BridgeExecutor(std::filesystem::path logsDir, const platform::Clock& clock, int staleAfterS)
-    : logs_(std::move(logsDir)), clock_(clock), staleAfterS_(staleAfterS),
+    : logs_(std::move(logsDir)),
+      clock_(clock),
+      staleAfterS_(staleAfterS),
       // Sequences grow across Daemon restarts: start from the wall clock in ms.
       seq_(static_cast<std::uint64_t>(clock.epochMs())) {}
 
@@ -39,8 +41,10 @@ std::optional<double> BridgeExecutor::stateAge() const { return platform::ageSec
 std::optional<ExecutorState> BridgeExecutor::poll() {
   auto text = platform::readFile(logs_ / "bridge.state");
   auto st = text ? parseState(*text) : std::nullopt;
-  if (st) lastGood_ = st;
-  else st = lastGood_;
+  if (st)
+    lastGood_ = st;
+  else
+    st = lastGood_;
   if (!st || clock_.epochMs() / 1000 - st->epochS > staleAfterS_) return std::nullopt;
   if (st->lastDone > acked_) {
     acked_ = st->lastDone;

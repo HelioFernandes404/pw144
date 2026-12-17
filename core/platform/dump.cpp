@@ -1,15 +1,15 @@
 #include "platform/dump.h"
 
+#include <fcntl.h>
+#include <unistd.h>
+#include <zstd.h>
 #include <array>
 #include <cstring>
-#include <fcntl.h>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
-#include <unistd.h>
 #include <vector>
-#include <zstd.h>
 
 namespace tcg::platform {
 

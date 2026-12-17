@@ -1,7 +1,7 @@
 #include "platform/memory.h"
 
-#include <catch_amalgamated.hpp>
 #include <unistd.h>
+#include <catch_amalgamated.hpp>
 
 using tcg::platform::ImageMemory;
 
@@ -23,6 +23,8 @@ TEST_CASE("ProcMemory reads its own process") {
   tcg::platform::ProcMemory m(::getpid());
   REQUIRE(m.ok());
   auto addr = reinterpret_cast<std::uintptr_t>(&marker);
-  if (addr <= 0xffffffffu) CHECK(m.u32(static_cast<std::uint32_t>(addr)) == marker);
-  else SUCCEED("64-bit address space: 32-bit reader cannot address this variable");
+  if (addr <= 0xffffffffu)
+    CHECK(m.u32(static_cast<std::uint32_t>(addr)) == marker);
+  else
+    SUCCEED("64-bit address space: 32-bit reader cannot address this variable");
 }

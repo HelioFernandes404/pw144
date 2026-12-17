@@ -1,8 +1,8 @@
 #include "config/config.h"
 
+#include <unistd.h>
 #include <catch_amalgamated.hpp>
 #include <fstream>
-#include <unistd.h>
 
 using namespace tcg;
 
@@ -40,10 +40,12 @@ TEST_CASE("defaults are derived from the Account id") {
 }
 
 TEST_CASE("strict validation") {
-  CHECK_THROWS_WITH(config::loadAccount(write(std::string(kBase) + "typo = 1\n"), "/r"), Catch::Matchers::ContainsSubstring("unknown key"));
+  CHECK_THROWS_WITH(config::loadAccount(write(std::string(kBase) + "typo = 1\n"), "/r"),
+                    Catch::Matchers::ContainsSubstring("unknown key"));
   std::string badCat = kBase;
   badCat.replace(badCat.find("\"herb\""), 6, "\"gold\"");
   CHECK_THROWS_WITH(config::loadAccount(write(badCat), "/r"), Catch::Matchers::ContainsSubstring("Mine Category"));
-  std::string sameCopy = std::string(kBase).replace(std::string(kBase).find("original = \"orig\""), 17, "original = \"x\"\ncopy = \"x\"");
+  std::string sameCopy =
+      std::string(kBase).replace(std::string(kBase).find("original = \"orig\""), 17, "original = \"x\"\ncopy = \"x\"");
   CHECK_THROWS(config::loadAccount(write(sameCopy), "/r"));
 }

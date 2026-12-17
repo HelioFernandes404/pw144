@@ -17,9 +17,9 @@ struct MineSpec {
 
 class WorldFixture {
  public:
-  static constexpr std::uint32_t kGame = 0x2000000, kPm = 0x2001000, kHost = 0x2002000, kWorld = 0x2004000,
-                                 kAm = 0x2005000, kMan = 0x2006000, kBuckets = 0x2007000, kActions = 0x2008000,
-                                 kNodes = 0x2100000, kObjects = 0x2200000;
+  static constexpr std::uint32_t kGame = 0x2000000, kPm = 0x2001000, kHost = 0x2002000, kWorld = 0x2004000, kAm = 0x2005000,
+                                 kMan = 0x2006000, kBuckets = 0x2007000, kActions = 0x2008000, kNodes = 0x2100000,
+                                 kObjects = 0x2200000;
 
   platform::ImageMemory mem;
 

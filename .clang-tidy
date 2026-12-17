@@ -1,0 +1,24 @@
+# Bug-finding checks only; style is clang-format's job.
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-branch-clone,
+  -bugprone-exception-escape,
+  performance-*,
+  -performance-enum-size,
+  -performance-inefficient-vector-operation,
+  -performance-no-int-to-ptr,
+  -bugprone-signed-bitwise,
+  clang-analyzer-*,
+  -clang-analyzer-optin.*,
+  misc-redundant-expression,
+  misc-unused-using-decls,
+  modernize-use-override,
+  modernize-use-nullptr,
+  readability-container-size-empty
+WarningsAsErrors: '*'
+HeaderFilterRegex: 'core/.*'
+SystemHeaders: false

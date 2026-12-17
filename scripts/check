@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Every gate in one place (pre-commit hook and CI-equivalent). Fails on the first error.
+#   scripts/check          full: format, build (-Werror), tidy, unit tests, TS, Lua
+#   scripts/check --fast   skip clang-tidy
+set -euo pipefail
+cd "$(dirname "$0")/.."
+FAST=${1:-}
+step() { printf '\n== %s\n' "$*"; }
+
+step "clang-format"
+mapfile -t CXX < <(git ls-files 'core/*.cpp' 'core/*.h' 'payload/*.cpp' 'payload/*.h')
+clang-format --dry-run --Werror "${CXX[@]}"
+
+step "build (C++, -Werror)"
+[ -f build/build.ninja ] || cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug >/dev/null
+ninja -C build
+
+if [ "$FAST" != "--fast" ]; then
+  step "clang-tidy"
+  run-clang-tidy -p build -quiet '^(?!.*(tests|third_party|generated)).*/(core|payload)/' >/tmp/tcg-tidy.$$ 2>&1 || {
+    grep -E "error:|warning:" /tmp/tcg-tidy.$$ | sort -u; rm -f /tmp/tcg-tidy.$$; exit 1; }
+  rm -f /tmp/tcg-tidy.$$
+fi
+
+step "C++ unit tests"
+ctest --test-dir build --output-on-failure
+
+step "Lua (luacheck)"
+LUACHECK=$(command -v luacheck || echo "$HOME/.luarocks/bin/luacheck")
+"$LUACHECK" bridge/
+luac5.1 -p bridge/autogather.lua
+
+step "TypeScript (tsc, eslint, prettier, vitest)"
+cd ai
+[ -d node_modules ] || pnpm install --frozen-lockfile
+for p in packages/*/; do npx tsc --noEmit -p "$p"; done
+npx eslint .
+npx prettier --check . >/dev/null
+npx vitest run
+echo; echo "all checks passed"

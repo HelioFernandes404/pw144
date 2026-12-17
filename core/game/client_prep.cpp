@@ -6,10 +6,10 @@
 #include "platform/files.h"
 #include "platform/process.h"
 
+#include <openssl/evp.h>
 #include <algorithm>
 #include <cstring>
 #include <fstream>
-#include <openssl/evp.h>
 #include <stdexcept>
 
 namespace tcg::game {
@@ -112,12 +112,14 @@ std::vector<std::byte> patchExecutable(const std::vector<std::byte>& original) {
   auto before = fromHex(off::patches::pickup_arity_before);
   auto after = fromHex(off::patches::pickup_arity_after);
   std::size_t at = 0;
-  if (before.size() != after.size() || countOf(image, before, &at) != 1) throw std::runtime_error("Pickup call site not found exactly once");
+  if (before.size() != after.size() || countOf(image, before, &at) != 1)
+    throw std::runtime_error("Pickup call site not found exactly once");
   std::copy(after.begin(), after.end(), image.begin() + static_cast<std::ptrdiff_t>(at));
 
   std::size_t fileOff = off::patches::navigator_address - off::kTextVaToFile;
   auto expect = fromHex(off::patches::navigator_expect);
-  if (tcg::embedded::kNavigatorPatch.size() != off::patches::navigator_size) throw std::runtime_error("navigator blob size mismatch");
+  if (tcg::embedded::kNavigatorPatch.size() != off::patches::navigator_size)
+    throw std::runtime_error("navigator blob size mismatch");
   if (fileOff + off::patches::navigator_size > image.size() ||
       !std::equal(expect.begin(), expect.end(), image.begin() + static_cast<std::ptrdiff_t>(fileOff)))
     throw std::runtime_error("MoveTo body does not match build 2457");
@@ -131,7 +133,8 @@ PrepareReport prepareClient(const PrepareOptions& o) {
   if (fs::is_symlink(o.copy)) throw std::runtime_error("Client copy must not be a symlink");
   if (!fs::exists(o.copy)) {
     fs::create_directories(o.copy.parent_path());
-    auto res = platform::run({"cp", "-a", "--reflink=auto", fs::canonical(o.original).string(), o.copy.string()}, std::chrono::minutes(30));
+    auto res = platform::run({"cp", "-a", "--reflink=auto", fs::canonical(o.original).string(), o.copy.string()},
+                             std::chrono::minutes(30));
     if (res.exitCode != 0) throw std::runtime_error("copying the Client failed");
     r.copied = true;
     r.steps.push_back("copied original install");
@@ -161,7 +164,8 @@ PrepareReport prepareClient(const PrepareOptions& o) {
       auto* e = pck.find(dcf);
       if (!e) throw std::runtime_error(std::string("missing ") + dcf);
       auto text = toString(pck.read(*e));
-      if (toLower(text).find("autogather.xml") != std::string::npos) throw std::runtime_error("Bridge window already registered in original");
+      if (toLower(text).find("autogather.xml") != std::string::npos)
+        throw std::runtime_error("Bridge window already registered in original");
       while (!text.empty() && (text.back() == '\r' || text.back() == '\n')) text.pop_back();
       text += "\r\nautogather.xml -10000 -10000 1\r\n";
       files[dcf] = toBytes(text);

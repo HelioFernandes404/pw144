@@ -31,7 +31,8 @@ TEST_CASE("replace keeps old entries and adds/overrides new ones") {
   CHECK(again.read(*again.find("configs\\tcg_new.txt")) == bytes("new file"));
   // an untouched entry still reads identically
   auto& e0 = pck.entries()[0];
-  if (game::toLower(e0.path) != "configs\\element_client.cfg") CHECK(again.read(*again.find(game::toLower(e0.path))) == pck.read(e0));
+  if (game::toLower(e0.path) != "configs\\element_client.cfg")
+    CHECK(again.read(*again.find(game::toLower(e0.path))) == pck.read(e0));
   CHECK(std::filesystem::file_size(out) > std::filesystem::file_size(original));
   std::filesystem::remove(out);
 }

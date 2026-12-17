@@ -59,8 +59,10 @@ void SessionSupervisor::dropped(const std::string& reason, const std::string& de
 
 void SessionSupervisor::requestRelog(const std::string& reason) {
   if (observe_) return;
-  if (state_ == State::InWorld) dropped("requested", reason);
-  else if (state_ == State::Backoff) retryAtMs_ = 0;
+  if (state_ == State::InWorld)
+    dropped("requested", reason);
+  else if (state_ == State::Backoff)
+    retryAtMs_ = 0;
 }
 
 void SessionSupervisor::tick(const std::vector<std::string>& ecLines, bool executorAlive) {
@@ -114,7 +116,8 @@ void SessionSupervisor::tick(const std::vector<std::string>& ecLines, bool execu
       }
       if (now - loginStartMs_ > c_.loginTimeoutMs) {
         control_.closeClient();
-        int wait = c_.backoffS[std::min<std::size_t>(static_cast<std::size_t>(std::max(attempts_ - 1, 0)), c_.backoffS.size() - 1)];
+        int wait =
+            c_.backoffS[std::min<std::size_t>(static_cast<std::size_t>(std::max(attempts_ - 1, 0)), c_.backoffS.size() - 1)];
         retryAtMs_ = now + std::int64_t{wait} * 1000;
         state_ = State::Backoff;
         bus_.emit(ev::SessionReloginFailed{attempts_, wait});

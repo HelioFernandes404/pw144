@@ -12,7 +12,7 @@ std::atomic<bool> gStop{false};
 void onSignal(int) { gStop = true; }
 
 void usage() {
-  std::cerr << "usage: tcgd --account N [--config FILE] [--root DIR] [--hours H] [--observe] [--no-route]\n"
+  std::cerr << "usage: tcgd --account N [--config FILE] [--root DIR] [--hours H] [--observe] [--no-route] [--no-solver]\n"
                "  --observe   read-only: attach to the running Client, never launch/command/answer\n";
 }
 }  // namespace
@@ -21,6 +21,7 @@ int main(int argc, char** argv) {
   std::filesystem::path root = std::filesystem::current_path();
   std::filesystem::path configFile;
   int account = 1;
+  bool noSolver = false;
   tcg::daemon::Options o;
   o.version = TCG_VERSION;
   for (int i = 1; i < argc; ++i) {
@@ -32,12 +33,20 @@ int main(int argc, char** argv) {
       }
       return argv[++i];
     };
-    if (a == "--account") account = std::stoi(next());
-    else if (a == "--config") configFile = next();
-    else if (a == "--root") root = next();
-    else if (a == "--hours") o.hours = std::stod(next());
-    else if (a == "--observe") o.observe = true;
-    else if (a == "--no-route") o.startRoute = false;
+    if (a == "--account")
+      account = std::stoi(next());
+    else if (a == "--config")
+      configFile = next();
+    else if (a == "--root")
+      root = next();
+    else if (a == "--hours")
+      o.hours = std::stod(next());
+    else if (a == "--observe")
+      o.observe = true;
+    else if (a == "--no-route")
+      o.startRoute = false;
+    else if (a == "--no-solver")
+      noSolver = true;
     else if (a == "-h" || a == "--help") {
       usage();
       return 0;
@@ -52,6 +61,12 @@ int main(int argc, char** argv) {
   } catch (const std::exception& e) {
     std::cerr << "config error: " << e.what() << "\n";
     return 2;
+  }
+  if (!o.observe && !noSolver) {
+    o.solverCommand = {"node",      (root / "ai/packages/captcha/src/main.ts").string(),
+                       "--account", std::to_string(o.account.id),
+                       "--root",    root.string()};
+    o.solverCwd = (root / "ai").string();
   }
   std::signal(SIGINT, onSignal);
   std::signal(SIGTERM, onSignal);

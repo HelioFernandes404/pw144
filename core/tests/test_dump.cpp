@@ -1,8 +1,8 @@
 #include "platform/dump.h"
 
+#include <unistd.h>
 #include <catch_amalgamated.hpp>
 #include <filesystem>
-#include <unistd.h>
 
 TEST_CASE("image dump roundtrip keeps every region") {
   tcg::platform::ImageMemory m;

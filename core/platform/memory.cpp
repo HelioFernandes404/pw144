@@ -1,10 +1,10 @@
 #include "platform/memory.h"
 
+#include <fcntl.h>
+#include <unistd.h>
 #include <cerrno>
 #include <cstring>
-#include <fcntl.h>
 #include <string>
-#include <unistd.h>
 
 namespace tcg::platform {
 

@@ -9,7 +9,7 @@
 namespace tcg::features {
 
 struct ExecutorState {
-  std::int64_t epochS = 0;       // when the executor last reported
+  std::int64_t epochS = 0;        // when the executor last reported
   bool challengeVisible = false;  // Challenge dialog open in the Client
   std::uint64_t lastDone = 0;     // last command sequence executed
   std::string lastError;

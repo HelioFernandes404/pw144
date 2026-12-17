@@ -1,10 +1,10 @@
 #include "game/pck.h"
 
+#include <iconv.h>
+#include <zlib.h>
 #include <algorithm>
 #include <cstring>
-#include <iconv.h>
 #include <stdexcept>
-#include <zlib.h>
 
 namespace tcg::game {
 
@@ -102,8 +102,8 @@ Pck::Pck(const std::filesystem::path& file) : file_(file), in_(file, std::ios::b
     if (len != (u32at(table, pos + 4) ^ kKey2)) throw std::runtime_error("pck: entry size check failed");
     PckEntry e;
     e.block.assign(table.begin() + static_cast<std::ptrdiff_t>(pos), table.begin() + static_cast<std::ptrdiff_t>(pos + 8 + len));
-    auto rec = len < kRecord ? inflate(e.block.data() + 8, len, kRecord)
-                             : std::vector<std::byte>(e.block.begin() + 8, e.block.end());
+    auto rec =
+        len < kRecord ? inflate(e.block.data() + 8, len, kRecord) : std::vector<std::byte>(e.block.begin() + 8, e.block.end());
     auto nul = std::find(rec.begin(), rec.begin() + kPathLen, std::byte{0});
     e.rawPath.assign(reinterpret_cast<const char*>(rec.data()), static_cast<std::size_t>(nul - rec.begin()));
     e.path = gbkToUtf8(e.rawPath);
@@ -128,7 +128,8 @@ const PckEntry* Pck::find(const std::string& pathLower) const {
 }
 
 void Pck::replace(const std::filesystem::path& out, const std::map<std::string, std::vector<std::byte>>& files) {
-  if (std::filesystem::absolute(out) == std::filesystem::absolute(file_)) throw std::runtime_error("pck: out must differ from in");
+  if (std::filesystem::absolute(out) == std::filesystem::absolute(file_))
+    throw std::runtime_error("pck: out must differ from in");
   std::filesystem::copy_file(file_, out, std::filesystem::copy_options::overwrite_existing);
   std::filesystem::resize_file(out, tableStart_);
   std::fstream o(out, std::ios::binary | std::ios::in | std::ios::out);
@@ -147,8 +148,10 @@ void Pck::replace(const std::filesystem::path& out, const std::map<std::string, 
     std::string raw = idx < entries_.size() ? entries_[idx].rawPath : lower;
     auto block = encodeRecord(raw, static_cast<std::uint32_t>(pos), static_cast<std::uint32_t>(data.size()),
                               static_cast<std::uint32_t>(stored.size()));
-    if (idx < entries_.size()) blocks[idx] = block;
-    else blocks.push_back(block);
+    if (idx < entries_.size())
+      blocks[idx] = block;
+    else
+      blocks.push_back(block);
     pos += stored.size();
   }
   if (pos > 0x7fffffff) throw std::runtime_error("pck: package would exceed 2 GB");

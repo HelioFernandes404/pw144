@@ -38,7 +38,8 @@ class ChallengeCoordinator {
 
   void onLogLines(const std::vector<std::string>& ecLines);
   void tick(bool dialogVisible);
-  void onAnswer(const std::string& challengeId, int attempt, const std::string& code, const std::string& model, std::int64_t latencyMs);
+  void onAnswer(const std::string& challengeId, int attempt, const std::string& code, const std::string& model,
+                std::int64_t latencyMs);
   void onError(const std::string& challengeId, int attempt, const std::string& model, const std::string& error);
 
   bool active() const { return active_; }

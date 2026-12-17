@@ -19,9 +19,9 @@ struct EventLogOptions {
   std::filesystem::path dir;
   int account = 1;
   int retentionDays = 30;
-  std::int64_t ringMs = 120'000;                       // incident context window
-  std::uint64_t incidentCapBytes = 100ull << 30;       // 100 GB
-  std::int64_t incidentDebounceMs = 10 * 60'000;       // per kind
+  std::int64_t ringMs = 120'000;                  // incident context window
+  std::uint64_t incidentCapBytes = 100ull << 30;  // 100 GB
+  std::int64_t incidentDebounceMs = 10 * 60'000;  // per kind
   bool echoToStdout = true;
 };
 

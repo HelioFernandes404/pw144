@@ -1,9 +1,9 @@
 #include "observability/event_log.h"
 #include "platform/files.h"
 
+#include <unistd.h>
 #include <catch_amalgamated.hpp>
 #include <fstream>
-#include <unistd.h>
 
 using namespace tcg;
 

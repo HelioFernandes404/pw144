@@ -15,12 +15,15 @@ export class DaemonClient extends EventEmitter<{ message: [DaemonMessage]; close
   private socket: Socket | undefined;
   private buffer = "";
 
-  constructor(
-    private readonly path: string,
-    private readonly role: string,
-    private readonly name: string,
-  ) {
+  private readonly path: string;
+  private readonly role: string;
+  private readonly name: string;
+
+  constructor(path: string, role: string, name: string) {
     super();
+    this.path = path;
+    this.role = role;
+    this.name = name;
   }
 
   async connect(): Promise<void> {

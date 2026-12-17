@@ -46,8 +46,10 @@ Args parse(int argc, char** argv) {
     std::string s = argv[i];
     if (s.rfind("--", 0) == 0) {
       std::string k = s.substr(2);
-      if (i + 1 < argc && std::string(argv[i + 1]).rfind("--", 0) != 0) a.flags[k] = argv[++i];
-      else a.flags[k] = "1";
+      if (i + 1 < argc && std::string(argv[i + 1]).rfind("--", 0) != 0)
+        a.flags[k] = argv[++i];
+      else
+        a.flags[k] = "1";
     } else {
       a.positional.push_back(s);
     }
@@ -63,7 +65,7 @@ tcg::config::AccountConfig account(const Args& a) {
 }
 
 int print(const json& j) {
-  std::cout << j.dump(2) << std::endl;
+  std::cout << j.dump(2) << "\n" << std::flush;
   return j.contains("error") ? 1 : 0;
 }
 
@@ -127,9 +129,18 @@ json stats(const tcg::config::AccountConfig& c, double hours) {
       }
     }
   }
-  return {{"account", c.id}, {"hours", hours}, {"from", first}, {"to", last}, {"gathered", gathered},
-          {"gathered_by_material", byMaterial}, {"failed", failed}, {"fail_reasons", failReasons},
-          {"laps", laps}, {"challenges", challenges}, {"disconnects", disconnects}, {"incidents", incidents}};
+  return {{"account", c.id},
+          {"hours", hours},
+          {"from", first},
+          {"to", last},
+          {"gathered", gathered},
+          {"gathered_by_material", byMaterial},
+          {"failed", failed},
+          {"fail_reasons", failReasons},
+          {"laps", laps},
+          {"challenges", challenges},
+          {"disconnects", disconnects},
+          {"incidents", incidents}};
 }
 
 json readState(int pid) {
@@ -143,7 +154,9 @@ json readState(int pid) {
   if (auto m = r.mines(*host)) {
     json arr = json::array();
     for (auto& x : *m)
-      arr.push_back({{"id", x.id}, {"tid", x.tid}, {"name", x.info->name},
+      arr.push_back({{"id", x.id},
+                     {"tid", x.tid},
+                     {"name", x.info->name},
                      {"category", tcg::game::categoryName(x.info->category)},
                      {"distance_m", tcg::game::distance2d(host->position, x.position)}});
     j["mines"] = arr;
@@ -172,7 +185,8 @@ int pckCommand(const Args& a) {
     auto* e = pck.find(tcg::game::toLower(p[3]));
     if (!e) return print({{"error", "not found: " + p[3]}});
     auto data = pck.read(*e);
-    std::ofstream(p[4], std::ios::binary).write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
+    std::ofstream(p[4], std::ios::binary)
+        .write(reinterpret_cast<const char*>(data.data()), static_cast<std::streamsize>(data.size()));
     return print({{"extracted", p[3]}, {"bytes", data.size()}});
   }
   if (p.size() >= 5 && p[1] == "replace") {
@@ -207,13 +221,17 @@ int main(int argc, char** argv) {
     if (cmd == "prepare-client") {
       auto c = account(a);
       fs::path root = a.flag("root", fs::current_path().string());
-      auto r = tcg::game::prepareClient({c.original, c.copy, root / "bridge" / "autogather.lua", root / "bridge" / "interfaces" / "autogather.xml"});
+      auto r = tcg::game::prepareClient(
+          {c.original, c.copy, root / "bridge" / "autogather.lua", root / "bridge" / "interfaces" / "autogather.xml"});
       return print({{"copy", c.copy.string()}, {"copied", r.copied}, {"steps", r.steps}});
     }
     if (cmd == "read-state") return print(readState(std::stoi(a.flag("pid", "0"))));
     if (cmd == "dump") {
       auto st = tcg::platform::writeProcessDump(std::stoi(a.flag("pid", "0")), a.flag("out", "memory.tcgdump.zst"));
-      return print({{"regions", st.regions}, {"raw_bytes", st.rawBytes}, {"file_bytes", st.fileBytes}, {"unreadable", st.unreadableRegions}});
+      return print({{"regions", st.regions},
+                    {"raw_bytes", st.rawBytes},
+                    {"file_bytes", st.fileBytes},
+                    {"unreadable", st.unreadableRegions}});
     }
     if (cmd == "dump-info" && a.positional.size() == 2) {
       auto img = tcg::platform::loadDump(a.positional[1]);

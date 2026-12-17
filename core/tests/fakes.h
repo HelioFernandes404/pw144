@@ -12,10 +12,14 @@ struct FakeExecutor final : features::ActionExecutor {
   std::vector<std::string> log;
   std::optional<features::ExecutorState> state = features::ExecutorState{};
   std::optional<features::ExecutorState> poll() override { return state; }
-  void moveTo(const platform::Vec3& d) override { log.push_back("moveto " + std::to_string(int(d.x)) + " " + std::to_string(int(d.z))); }
+  void moveTo(const platform::Vec3& d) override {
+    log.push_back("moveto " + std::to_string(int(d.x)) + " " + std::to_string(int(d.z)));
+  }
   void gather(std::uint32_t id) override { log.push_back("gather " + std::to_string(id)); }
   void stop() override { log.push_back("stop"); }
-  void setItemText(const std::string& d, const std::string& i, const std::string& t) override { log.push_back("settext " + d + " " + i + " " + t); }
+  void setItemText(const std::string& d, const std::string& i, const std::string& t) override {
+    log.push_back("settext " + d + " " + i + " " + t);
+  }
   void dialogCommand(const std::string& d, const std::string& c) override { log.push_back("command " + d + " " + c); }
   std::string last() const { return log.empty() ? "" : log.back(); }
   int count(const std::string& prefix) const {

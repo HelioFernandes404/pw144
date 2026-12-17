@@ -16,7 +16,7 @@ namespace {
 
 [[noreturn]] void bad(const std::string& where, const std::string& what) { throw std::runtime_error(where + ": " + what); }
 
-void onlyKeys(const toml::table& t, const std::string& where, std::set<std::string> allowed) {
+void onlyKeys(const toml::table& t, const std::string& where, const std::set<std::string>& allowed) {
   for (auto& [k, v] : t)
     if (!allowed.count(std::string(k.str()))) bad(where, "unknown key '" + std::string(k.str()) + "'");
 }
@@ -82,9 +82,10 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   c.wineprefix = resolve(opt<std::string>(cl, "client", "wineprefix", "~/.local/share/wineprefixes/theclassicpw"), root);
   c.windowClass = opt<std::string>(cl, "client", "window_class", c.windowClass);
   if (auto* click = cl["choose_click"].as_array()) {
-    if (click->size() != 2 || !(*click)[0].is_integer() || !(*click)[1].is_integer()) bad("client", "choose_click must be [x, y]");
-    c.chooseX = static_cast<int>(*(*click)[0].value<std::int64_t>());
-    c.chooseY = static_cast<int>(*(*click)[1].value<std::int64_t>());
+    if (click->size() != 2 || !(*click)[0].is_integer() || !(*click)[1].is_integer())
+      bad("client", "choose_click must be [x, y]");
+    c.chooseX = static_cast<int>((*click)[0].value_or<std::int64_t>(0));
+    c.chooseY = static_cast<int>((*click)[1].value_or<std::int64_t>(0));
   }
   if (fs::weakly_canonical(c.copy) == fs::weakly_canonical(c.original)) bad("client", "copy must differ from original");
 

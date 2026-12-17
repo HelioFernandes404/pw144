@@ -42,7 +42,8 @@ class WineClient final : public features::ClientControl {
     // EC.log is rewritten by every Client start; Wine double-forks, the Daemon (subreaper)
     // stays the Client's ancestor so /proc/<pid>/mem is readable under ptrace_scope=1.
     platform::SpawnOptions o;
-    o.argv = {"wine", "ELEMENTCLIENT.EXE", "startbypatcher", "user:" + *user, "pwd:" + *pass, "area:" + c_.area, "role:" + c_.role};
+    o.argv = {"wine",         "ELEMENTCLIENT.EXE", "startbypatcher", "user:" + *user,
+              "pwd:" + *pass, "area:" + c_.area,   "role:" + c_.role};
     o.env = {{"WINEPREFIX", c_.wineprefix.string()}, {"WINEDEBUG", "-all"}};
     o.cwd = c_.copy.string();
     o.logPath = (c_.runDir / "client.out").string();
@@ -233,6 +234,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   std::int64_t nextSnapshotMs = 0, nextPruneMs = clock.monoMs() + 3600'000, memoryWarnMs = 0;
   bool routeWanted = o.startRoute && !o.observe;
   bool memoryOk = false;
+  int solverPid = 0;
+  std::int64_t solverSpawnMs = 0;
 
   auto statusJson = [&] {
     json j = {{"account", acc.id},
@@ -304,6 +307,17 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     for (int c : server.takeClosed())
       if (solver.detach(c)) bus.emit(ev::SolverDisconnected{solver.name()});
 
+    // -------- solver supervision
+    if (!o.solverCommand.empty() && !solver.available() && clock.monoMs() - solverSpawnMs > 30'000 &&
+        (solverPid == 0 || !platform::alive(solverPid))) {
+      try {
+        solverPid = platform::spawn({o.solverCommand, {}, o.solverCwd, (acc.runDir / "solver.out").string(), true});
+      } catch (const std::exception& e) {
+        std::cerr << "solver spawn failed: " << e.what() << "\n";
+      }
+      solverSpawnMs = clock.monoMs();
+    }
+
     // -------- Client signals
     auto ecLines = splitLines(ecTail.readNew(), ecCarry);
     execState = exec.poll();
@@ -339,7 +353,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     if (routeWanted && ready && gathering.phase() == features::GatheringEngine::Phase::Stopped) gathering.start();
     gathering.setPaused(!ready || challenge.active());
     gathering.tick(view);
-    if (!ready || challenge.active() || gathering.phase() == features::GatheringEngine::Phase::Stopped) lastGatherMs = clock.monoMs();
+    if (!ready || challenge.active() || gathering.phase() == features::GatheringEngine::Phase::Stopped)
+      lastGatherMs = clock.monoMs();
     else if (clock.monoMs() - lastGatherMs > acc.noGatheringIncidentMs) {
       log.recordIncident("no_gathering", "no Gathering for " + std::to_string(acc.noGatheringIncidentMs / 1000) + " s",
                          memoryOk ? pid.value_or(0) : 0);
@@ -352,8 +367,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       if (view.mines) {
         json mines = json::array();
         for (auto& m : *view.mines)
-          mines.push_back({{"id", m.id}, {"tid", m.tid}, {"name", m.info->name},
-                           {"pos", {m.position.x, m.position.y, m.position.z}}});
+          mines.push_back(
+              {{"id", m.id}, {"tid", m.tid}, {"name", m.info->name}, {"pos", {m.position.x, m.position.y, m.position.z}}});
         s["mines"] = mines;
       }
       log.snapshot(s);
@@ -365,6 +380,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     }
   }
   gathering.stop();
+  if (solverPid > 0) platform::terminate(solverPid);
   bus.emit(ev::DaemonStopped{stop ? "signal" : "time_limit"});
   return 0;
 }

@@ -26,7 +26,9 @@ struct Rig {
     engine = std::make_unique<GatheringEngine>(cfg, exec, bus, clock);
   }
   void mine(std::uint32_t id, std::uint32_t tid, float x, float z) { mines.push_back({id, tid, {x, 0, z}, game::findMine(tid)}); }
-  void remove(std::uint32_t id) { std::erase_if(mines, [&](auto& m) { return m.id == id; }); }
+  void remove(std::uint32_t id) {
+    std::erase_if(mines, [&](auto& m) { return m.id == id; });
+  }
   void at(float x, float z) { host.position = {x, 0, z}; }
   void tick(std::int64_t ms = 250) {
     clock.advance(ms);
@@ -79,8 +81,8 @@ TEST_CASE("detours to a Mine, gathers, succeeds on vanish next to it") {
 TEST_CASE("ignores Mines outside the radius or of excluded categories") {
   Rig r;
   r.at(0, 0);
-  r.mine(1, 3079, 40, 0);   // 40 m > 30
-  r.mine(2, 4370, 5, 0);    // category Other
+  r.mine(1, 3079, 40, 0);  // 40 m > 30
+  r.mine(2, 4370, 5, 0);   // category Other
   r.engine->start();
   r.tick();
   CHECK(r.bus.named("gathering.started").empty());
@@ -107,8 +109,8 @@ TEST_CASE("no gather action twice -> failure; two failures skip the Mine") {
   r.mine(4, 3074, 1, 0);
   r.engine->start();
   for (int round = 0; round < 2; ++round) {
-    r.tick();  // pick
-    r.tick();  // in range -> gather
+    r.tick();      // pick
+    r.tick();      // in range -> gather
     r.tick(6000);  // resend
     r.tick(6000);  // fail
   }

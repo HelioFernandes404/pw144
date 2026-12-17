@@ -5,15 +5,20 @@
 #include "config/config.h"
 
 #include <atomic>
+#include <string>
+#include <vector>
 
 namespace tcg::daemon {
 
 struct Options {
   config::AccountConfig account;
-  double hours = 0;            // 0 = forever
-  bool observe = false;        // read-only: never launches, commands or answers
+  double hours = 0;      // 0 = forever
+  bool observe = false;  // read-only: never launches, commands or answers
   bool startRoute = true;
   std::string version;
+  // Challenge solver started and kept alive by the Daemon (empty = run it yourself).
+  std::vector<std::string> solverCommand;
+  std::string solverCwd;
 };
 
 int run(const Options& options, const std::atomic<bool>& stopFlag);

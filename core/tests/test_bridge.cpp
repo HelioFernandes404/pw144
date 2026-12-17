@@ -1,9 +1,9 @@
 #include "features/bridge.h"
 #include "platform/files.h"
 
+#include <unistd.h>
 #include <catch_amalgamated.hpp>
 #include <filesystem>
-#include <unistd.h>
 
 using namespace tcg;
 

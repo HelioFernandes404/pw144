@@ -46,8 +46,10 @@ std::optional<ActionState> GameReader::action(const HostState& h) const {
         return st;
       }
     }
-    if (*id == off::constants::action_id::move) st.kind = ActionKind::Moving;
-    else if (*id != off::constants::action_id::idle && st.kind == ActionKind::Idle) st.kind = ActionKind::Busy;
+    if (*id == off::constants::action_id::move)
+      st.kind = ActionKind::Moving;
+    else if (*id != off::constants::action_id::idle && st.kind == ActionKind::Idle)
+      st.kind = ActionKind::Busy;
   }
   return st;
 }

@@ -158,6 +158,7 @@ static const game::Mine* findById(const std::vector<game::Mine>& mines, std::uin
 }
 
 void GatheringEngine::approach(const game::HostState& host, const std::vector<game::Mine>& mines, const game::ActionState&) {
+  if (!target_) return;
   auto& t = *target_;
   if (!findById(mines, t.mine.id)) {
     fail("vanished_before_gather", false);
@@ -181,14 +182,17 @@ void GatheringEngine::approach(const game::HostState& host, const std::vector<ga
 }
 
 void GatheringEngine::gather(const game::HostState& host, const std::vector<game::Mine>& mines, const game::ActionState& action) {
+  if (!target_) return;
   auto& t = *target_;
   auto now = clock_.monoMs();
   if (action.kind == game::ActionKind::Gathering) t.seenGather = true;
   bool present = findById(mines, t.mine.id) != nullptr;
   double d = distance2d(host.position, t.mine.position);
   if (!present) {
-    if (t.seenGather && d <= c_.vanishRangeM) succeed();
-    else fail(t.seenGather ? "vanished_far" : "vanished_without_gather", false);
+    if (t.seenGather && d <= c_.vanishRangeM)
+      succeed();
+    else
+      fail(t.seenGather ? "vanished_far" : "vanished_without_gather", false);
     return;
   }
   if (!t.seenGather && now - t.gatherSentMs > c_.gatherStartTimeoutMs) {
@@ -209,6 +213,7 @@ void GatheringEngine::gather(const game::HostState& host, const std::vector<game
 }
 
 void GatheringEngine::succeed() {
+  if (!target_) return;
   auto& t = *target_;
   ++lapGathered_;
   ++totalGathered_;
@@ -223,6 +228,7 @@ void GatheringEngine::succeed() {
 }
 
 void GatheringEngine::fail(const std::string& reason, bool countAgainstMine) {
+  if (!target_) return;
   auto& t = *target_;
   int failures = 0;
   if (countAgainstMine) {
@@ -243,16 +249,13 @@ void GatheringEngine::fail(const std::string& reason, bool countAgainstMine) {
 }
 
 nlohmann::json GatheringEngine::status() const {
-  nlohmann::json j = {{"phase", phaseName(phase_)},
-                      {"lap_id", lapId_},
-                      {"waypoint", waypoint_},
-                      {"lap_gathered", lapGathered_},
-                      {"lap_failed", lapFailed_},
-                      {"gathered", totalGathered_},
-                      {"failed", totalFailed_},
-                      {"skipped_mines", skipUntil_.size()}};
+  nlohmann::json j = {
+      {"phase", phaseName(phase_)}, {"lap_id", lapId_},           {"waypoint", waypoint_},  {"lap_gathered", lapGathered_},
+      {"lap_failed", lapFailed_},   {"gathered", totalGathered_}, {"failed", totalFailed_}, {"skipped_mines", skipUntil_.size()}};
   if (target_)
-    j["target"] = {{"mine_id", target_->mine.id}, {"tid", target_->mine.tid}, {"name", target_->mine.info->name},
+    j["target"] = {{"mine_id", target_->mine.id},
+                   {"tid", target_->mine.tid},
+                   {"name", target_->mine.info->name},
                    {"seen_gather", target_->seenGather}};
   return j;
 }

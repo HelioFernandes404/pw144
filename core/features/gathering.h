@@ -96,7 +96,7 @@ class GatheringEngine {
   double bestWaypointDist_ = 1e9;
   std::int64_t waypointProgressMs_ = 0;
   std::optional<Target> target_;
-  std::map<std::uint32_t, int> failures_;           // mine id -> failures
+  std::map<std::uint32_t, int> failures_;            // mine id -> failures
   std::map<std::uint32_t, std::int64_t> skipUntil_;  // mine id -> mono ms
   std::vector<game::Mine> lastMines_;
   std::int64_t lastMinesMs_ = 0;
