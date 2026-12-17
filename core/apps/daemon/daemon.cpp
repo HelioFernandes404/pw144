@@ -5,6 +5,7 @@
 #include "features/gathering.h"
 #include "features/payload_executor.h"
 #include "features/session.h"
+#include "game/map_mines.h"
 #include "game/reader.h"
 #include "observability/event_log.h"
 #include "platform/desktop.h"
@@ -305,6 +306,23 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         server.send(msg.client, reply.dump());
       } else if (type == "status") {
         server.send(msg.client, json{{"type", "status"}, {"status", statusJson()}}.dump());
+      } else if (type == "map.mines") {
+        json out{{"type", "map.mines"}, {"host_mono_ms", clock.monoMs()}};
+        auto mm = memory && memory->ok() ? game::readMapMines(*memory, view.host ? view.host->world : 0) : std::nullopt;
+        if (!mm) {
+          out["error"] = "memory not readable";
+        } else {
+          json list = json::array();
+          for (auto& e : mm->mines) list.push_back({e.x, e.z, e.tid, e.deadlineMs});
+          out.update({{"valid", mm->valid},
+                      {"world_id", mm->worldId},
+                      {"current_world", mm->currentWorld},
+                      {"last_frame_ms", mm->lastFrameMs},
+                      {"last_request_ms", mm->lastRequestMs},
+                      {"count", mm->mines.size()},
+                      {"mines", list}});
+        }
+        server.send(msg.client, out.dump());
       } else if (type == "relog") {
         session.requestRelog("cli");
         server.send(msg.client, json{{"type", "ok"}}.dump());

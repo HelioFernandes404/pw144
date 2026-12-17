@@ -215,6 +215,7 @@ int main(int argc, char** argv) {
   try {
     if (cmd == "status") return print(ask(account(a), {{"type", "status"}}));
     if (cmd == "relog") return print(ask(account(a), {{"type", "relog"}}));
+    if (cmd == "map-mines") return print(ask(account(a), {{"type", "map.mines"}}));
     if (cmd == "route-start") return print(ask(account(a), {{"type", "route.start"}}));
     if (cmd == "route-stop") return print(ask(account(a), {{"type", "route.stop"}}));
     if (cmd == "stats") return print(stats(account(a), std::stod(a.flag("hours", "24"))));
