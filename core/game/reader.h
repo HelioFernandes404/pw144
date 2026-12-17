@@ -43,6 +43,29 @@ struct InventorySpace {
   int free = 0;
 };
 
+// re/notes/combat-natives.md
+struct Character {
+  std::uint32_t id = 0;
+  int level = 0, exp = 0, unspentPoints = 0;
+  int vit = 0, intel = 0, str = 0, agi = 0;
+  std::uint32_t selectedTarget = 0;  // 0 none
+};
+
+struct Skill {
+  int id = 0, level = 0;
+  int cooldownMs = 0, cooldownMaxMs = 0;  // remaining / total
+};
+
+struct Monster {
+  std::uint32_t id = 0, tid = 0;
+  int level = 0;
+  int hp = 0, maxHp = 0;     // 0 until selected: the server sends HP for the selected target only
+  std::uint32_t target = 0;  // who it attacks; kNoTarget when none
+  bool selectable = false;   // host_select_target refuses while false
+  Vec3 position;
+  static constexpr std::uint32_t kNoTarget = 0xffffffffu;
+};
+
 class GameReader {
  public:
   explicit GameReader(const platform::Memory& memory) : m_(memory) {}
@@ -54,6 +77,10 @@ class GameReader {
   // re/notes/host-vitals-inventory.md
   std::optional<Vitals> vitals(const HostState& host) const;
   std::optional<InventorySpace> inventory(const HostState& host) const;
+  std::optional<Character> character(const HostState& host) const;
+  std::optional<std::vector<Skill>> skills(const HostState& host) const;
+  // Monsters (CECMonster) in the NPC manager; service NPCs are skipped.
+  std::optional<std::vector<Monster>> monsters(const HostState& host) const;
 
  private:
   const platform::Memory& m_;

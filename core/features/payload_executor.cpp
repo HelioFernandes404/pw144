@@ -95,4 +95,10 @@ bool PayloadExecutor::reviveInTown() {
   return false;
 }
 
+bool PayloadExecutor::raw(const std::string& verbAndArgs) {
+  if (!server_.connected() || !ready_) return false;
+  push(verbAndArgs);
+  return true;
+}
+
 }  // namespace tcg::features

@@ -364,3 +364,18 @@ ID classes: NPC `0x80000000` set and `0x40000000` clear; matter `0xc0000000`; pl
 9. With `executor = "payload"` (no Lua policy), is `u32(0x0108b70c+0x24)` non-NULL in game?
 7. `wrapper+0x50` goes above 0 when a mob hits the host and back to 0 after it dies.
 8. Does `send_game_data` copy the buffer (is a stack buffer safe)?
+
+## 9. Live checks (2026-12-17, level-8 Mercenary, island 1, Route stopped)
+
+All calls ran on the UI thread through the Payload (`tcg payload --cmd ...`, debug only).
+The natives return `bool` in `al`: the upper bytes of `eax` are garbage, so read the result as `bool`.
+
+| Call | Result |
+|---|---|
+| `host_select_target(id)` | `host+0x59c = id`; the server then fills the mob's HP (`+0x12c/+0x178`, 297/297 = template). Refused while mob `+0x20c` bit 7 is set (it toggles every few seconds on idle mobs; `0x510900` checks it). |
+| `host_normal_attack(0,0,0,-1)` | Walks in and attacks; mob `+0x1fc` becomes our id; lv7 mob died in ~20 s, +37 exp. The Client clears `host+0x59c` when the target dies. |
+| `host_apply_skill(1111,0,0,-1)` | Ataque Contínuo: skill `+0x10` goes 3000 → 0 ms, ~1.3 s after the call (cast time). No MP cost. |
+| `host_use_item(0, 3, 1)` | Poção Pequena de Cura: count 10 → 9, HP +~5/s over time. |
+
+NPC manager walk: buckets `npc_man+0x20`, count `+0x2c` (769 live); node layout = `structs.hash_node`.
+A dying mob's position reads NaN.

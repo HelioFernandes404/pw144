@@ -109,3 +109,71 @@ TEST_CASE("readMapMines decodes the server's map Mine list") {
   CHECK(mm->mines[0].tid == 3079u);
   CHECK(mm->mines[1].deadlineMs == 123456);
 }
+
+TEST_CASE("GameReader reads character, skills and monsters") {
+  using test::WorldFixture;
+  namespace h = offsets::host;
+  WorldFixture w;
+  game::GameReader r(w.mem);
+  auto host = *r.host();
+  w.mem.put<std::uint32_t>(WorldFixture::kHost + h::id, 0x8d4c0);
+  w.mem.put<std::int32_t>(WorldFixture::kHost + h::level, 8);
+  w.mem.put<std::int32_t>(WorldFixture::kHost + h::exp, 1985);
+  w.mem.put<std::int32_t>(WorldFixture::kHost + h::unspent_points, 25);
+  w.mem.put<std::int32_t>(WorldFixture::kHost + h::agi, 16);
+  w.mem.put<std::uint32_t>(WorldFixture::kHost + h::selected_target, 0x8010cc89);
+  auto c = r.character(host);
+  REQUIRE(c);
+  CHECK(c->level == 8);
+  CHECK(c->unspentPoints == 25);
+  CHECK(c->agi == 16);
+  CHECK(c->selectedTarget == 0x8010cc89);
+  w.mem.put<std::int32_t>(WorldFixture::kHost + h::level, 0);  // layout changed
+  CHECK_FALSE(r.character(host));
+
+  constexpr std::uint32_t kSkillArr = 0x2300000, kSkill = 0x2300100;
+  w.zero(kSkillArr, 0x1000);
+  w.mem.put<std::uint32_t>(WorldFixture::kHost + h::skills, kSkillArr);
+  w.mem.put<std::int32_t>(WorldFixture::kHost + h::skill_count, 1);
+  w.mem.put<std::uint32_t>(kSkillArr, kSkill);
+  w.mem.put<std::uint32_t>(kSkill, offsets::skill::vtable);
+  w.mem.put<std::int32_t>(kSkill + offsets::skill::id, 1111);
+  w.mem.put<std::int32_t>(kSkill + offsets::skill::level, 1);
+  w.mem.put<std::int32_t>(kSkill + offsets::skill::cooldown, 2850);
+  w.mem.put<std::int32_t>(kSkill + offsets::skill::cooldown_max, 3000);
+  auto sk = r.skills(host);
+  REQUIRE(sk);
+  REQUIRE(sk->size() == 1);
+  CHECK((*sk)[0].id == 1111);
+  CHECK((*sk)[0].cooldownMs == 2850);
+
+  constexpr std::uint32_t kMan = 0x2310000, kBuckets = 0x2311000, kNode = 0x2312000, kMob = 0x2313000, kNpc = 0x2314000,
+                          kNode2 = 0x2312100;
+  w.zero(kMan, 0x5000);
+  w.mem.put<std::uint32_t>(WorldFixture::kWorld + offsets::world::npc_manager, kMan);
+  w.mem.put<std::uint32_t>(kMan, offsets::npc_manager::vtable);
+  w.mem.put<std::uint32_t>(kMan + offsets::npc_manager::buckets, kBuckets);
+  w.mem.put<std::uint32_t>(kMan + offsets::npc_manager::bucket_count, 2);
+  w.mem.put<std::uint32_t>(kBuckets, kNode);
+  w.mem.put<std::uint32_t>(kNode + offsets::hash_node::next, kNode2);
+  w.mem.put<std::uint32_t>(kNode + offsets::hash_node::object, kMob);
+  w.mem.put<std::uint32_t>(kNode + offsets::hash_node::key, 0x8010cc82);
+  w.mem.put<std::uint32_t>(kNode2 + offsets::hash_node::object, kNpc);  // service NPC: skipped
+  w.mem.put<std::uint32_t>(kNode2 + offsets::hash_node::key, 0x8010cd6b);
+  w.mem.put<std::uint32_t>(kNpc, 0xdefa58);
+  w.mem.put<std::uint32_t>(kMob, offsets::npc::vtable);
+  w.mem.put<std::uint32_t>(kMob + offsets::npc::id, 0x8010cc82);
+  w.mem.put<std::uint32_t>(kMob + offsets::npc::tid, 25092);
+  w.mem.put<std::int32_t>(kMob + offsets::npc::level, 7);
+  w.mem.put<std::int32_t>(kMob + offsets::npc::cur_hp, 122);
+  w.mem.put<std::int32_t>(kMob + offsets::npc::max_hp, 297);
+  w.mem.put<std::uint32_t>(kMob + offsets::npc::target, 0x8d4c0);
+  w.mem.put<std::uint32_t>(kMob + offsets::npc::unselectable, 0x80);
+  auto ms = r.monsters(host);
+  REQUIRE(ms);
+  REQUIRE(ms->size() == 1);
+  CHECK((*ms)[0].tid == 25092);
+  CHECK((*ms)[0].hp == 122);
+  CHECK((*ms)[0].target == 0x8d4c0);
+  CHECK_FALSE((*ms)[0].selectable);
+}

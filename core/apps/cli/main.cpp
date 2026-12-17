@@ -267,6 +267,11 @@ int main(int argc, char** argv) {
       }
       return print({{"monsters", data.monsters.size()}, {"spawns", data.spawns.size()}, {"grounds", arr}});
     }
+    if (cmd == "payload") {  // tcg payload --cmd "select 0x8010cc6b" (spaces become the verb's tabs)
+      auto line = a.flag("cmd", "");
+      std::replace(line.begin(), line.end(), ' ', '\t');
+      return print(ask(account(a), {{"type", "payload.cmd"}, {"line", line}}));
+    }
     if (cmd == "peek")
       return print(ask(account(a), {{"type", "mem.read"},
                                     {"addr", std::stoul(a.flag("addr", "0"), nullptr, 0)},

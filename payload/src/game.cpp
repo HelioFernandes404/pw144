@@ -63,6 +63,17 @@ constexpr std::uint32_t kSendPacket = offsets::functions::send_packet;        //
 constexpr std::uint32_t kServerFeatures = offsets::globals::server_features;  // bit 0x40: map Mines feature
 constexpr std::uint32_t kMapMinesOpcode = offsets::constants::map_mines::opcode;
 
+// Combat natives, thiscall on host (re/notes/combat-natives.md, confirmed live).
+constexpr std::uint32_t kSelectTarget = offsets::functions::host_select_target;  // bool(int id), RET 4
+constexpr std::uint32_t kNormalAttack =
+    offsets::functions::host_normal_attack;  // bool(int more_close, int combo, int target, int force), RET 0x10
+constexpr std::uint32_t kApplySkill =
+    offsets::functions::host_apply_skill;  // bool(int skill, int combo, int target, int force), RET 0x10
+constexpr std::uint32_t kUseItem = offsets::functions::host_use_item;  // bool(int pack, int slot, int show_msg), RET 0xc
+using Fn1 = bool(__attribute__((thiscall)) *)(void* host, int);        // natives return bool in al
+using Fn3 = bool(__attribute__((thiscall)) *)(void* host, int, int, int);
+using Fn4 = bool(__attribute__((thiscall)) *)(void* host, int, int, int, int);
+
 }  // namespace
 
 bool verifyBuild(std::string& why) {
@@ -75,7 +86,11 @@ bool verifyBuild(std::string& why) {
                         {off::functions::dialog_get_item, "dialog_get_item"},
                         {off::functions::host_pickup, "host_pickup"},
                         {off::functions::auto_move_xyz, "auto_move_xyz"},
-                        {kSendPacket, "send_packet"}};
+                        {kSendPacket, "send_packet"},
+                        {kSelectTarget, "host_select_target"},
+                        {kNormalAttack, "host_normal_attack"},
+                        {kApplySkill, "host_apply_skill"},
+                        {kUseItem, "host_use_item_in_pack"}};
   for (auto& f : fns) {
     if (!readable(f.address, 16)) {
       why = std::string("not mapped: ") + f.name;
@@ -125,6 +140,34 @@ bool gather(int mineId, std::string& error) {
   bool ok = reinterpret_cast<Pickup>(off::functions::host_pickup)(h, mineId, 1);
   if (!ok) error = "pickup refused";
   return ok;
+}
+
+bool selectTarget(int id, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (!reinterpret_cast<Fn1>(kSelectTarget)(h, id)) return (error = "select refused"), false;
+  return true;
+}
+
+bool normalAttack(std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (!reinterpret_cast<Fn4>(kNormalAttack)(h, 0, 0, 0, -1)) return (error = "attack refused"), false;
+  return true;
+}
+
+bool castSkill(int skill, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (!reinterpret_cast<Fn4>(kApplySkill)(h, skill, 0, 0, -1)) return (error = "cast refused"), false;
+  return true;
+}
+
+bool useItem(int slot, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (!reinterpret_cast<Fn3>(kUseItem)(h, 0, slot, 1)) return (error = "use refused"), false;
+  return true;
 }
 
 bool stopMove(std::string& error) { return dialogCommand("Win_AutoMove", "Stop", error); }

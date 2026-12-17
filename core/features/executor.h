@@ -29,6 +29,8 @@ class ActionExecutor {
   virtual bool requestMapMines(int /*xMin*/, int /*zMin*/, int /*xMax*/, int /*zMax*/) { return false; }
   // Asks the server to revive the dead character in town. False when unsupported.
   virtual bool reviveInTown() { return false; }
+  // Debug: a raw executor command (Payload verb line). False when unsupported.
+  virtual bool raw(const std::string& /*verbAndArgs*/) { return false; }
 };
 
 inline constexpr const char* kChallengeDialog = "Win_TC144CaptchaMina";

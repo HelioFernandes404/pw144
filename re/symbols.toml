@@ -96,7 +96,19 @@ cur_mp         = { offset = 0x4d0,  type = "i32",   status = "confirmed", note =
 max_hp         = { offset = 0x518,  type = "i32",   status = "confirmed" }
 max_mp         = { offset = 0x51c,  type = "i32",   status = "confirmed" }
 state          = { offset = 0x764,  type = "u32",   status = "hypothesis", note = "bit 7 = dead (PlayerAPI.IsDead 0x850a20), also checked by Pickup; not yet seen live on a death" }
-pack           = { offset = 0xf98,  type = "ptr",   status = "hypothesis", note = "CECInventory* main pack; live capacity 32" }
+pack           = { offset = 0xf98,  type = "ptr",   status = "confirmed", note = "CECInventory* main pack; live capacity 32; slot 3 potion count 10 -> 9 after UseItem(0, 3)" }
+equip_pack     = { offset = 0xf9c,  type = "ptr",   status = "confirmed", note = "equipment pack; slot 0 = weapon (tid 25767, re/notes/weapon-requirements.md)" }
+id             = { offset = 0x4b8,  type = "u32",   status = "confirmed", note = "live 0x8d4c0; npc.target becomes it when a mob attacks us" }
+level          = { offset = 0x4c4,  type = "i32",   status = "confirmed", note = "live 8" }
+exp            = { offset = 0x4d4,  type = "i32",   status = "confirmed", note = "live +37 / +39 per lv7 kill" }
+unspent_points = { offset = 0x4dc,  type = "i32",   status = "confirmed", note = "live 25" }
+vit            = { offset = 0x508,  type = "i32",   status = "confirmed", note = "live 7/5/7/16 VIT/INT/STR/AGI" }
+int_           = { offset = 0x50c,  type = "i32",   status = "confirmed" }
+str_           = { offset = 0x510,  type = "i32",   status = "confirmed" }
+agi            = { offset = 0x514,  type = "i32",   status = "confirmed" }
+selected_target = { offset = 0x59c, type = "u32",   status = "confirmed", note = "set by host_select_target; cleared by the Client when the mob dies" }
+skills         = { offset = 0x1424, type = "ptr",   status = "confirmed", note = "CECSkill* array; live [167 Portal da Cidade, 1111 Ataque Continuo]" }
+skill_count    = { offset = 0x1428, type = "i32",   status = "confirmed" }
 
 [structs.world]
 status = "confirmed"
@@ -135,11 +147,35 @@ tid       = { offset = 0x114, type = "u32", status = "confirmed" }
 mine_flag = { offset = 0x150, type = "u8",  status = "confirmed", note = "== 2 for gatherable Mines" }
 distance  = { offset = 0x158, type = "f32", status = "hypothesis" }
 
+[structs.npc_manager]
+vtable = 0xe221b8                     # CECNPCMan
+status = "confirmed"
+note   = "re/notes/combat-natives.md; hash map at +0x14 (0x510900 looks ids up there)"
+[structs.npc_manager.fields]
+buckets      = { offset = 0x20, type = "ptr", status = "confirmed", note = "live walk: 50 mobs, ids = nodes' keys" }
+bucket_count = { offset = 0x2c, type = "u32", status = "confirmed", note = "live 769" }
+
 [structs.npc]
+vtable = 0xdef3ac                     # CECMonster; CECNPCServer (service NPC) is 0xdefa58
 status = "confirmed"
 [structs.npc.fields]
-id  = { offset = 0x118, type = "u32", status = "confirmed" }
-tid = { offset = 0x11c, type = "u32", status = "confirmed" }
+id         = { offset = 0x118, type = "u32", status = "confirmed" }
+tid        = { offset = 0x11c, type = "u32", status = "confirmed" }
+level      = { offset = 0x124, type = "i32", status = "confirmed", note = "live = MONSTER_ESSENCE level for 50 mobs" }
+cur_hp     = { offset = 0x12c, type = "i32", status = "confirmed", note = "0 until selected (server sends it); live 297 -> 0" }
+max_hp     = { offset = 0x178, type = "i32", status = "confirmed", note = "0 until selected; live 297 = template" }
+target     = { offset = 0x1fc, type = "u32", status = "confirmed", note = "0xffffffff none; our id while it attacks us" }
+unselectable = { offset = 0x20c, type = "u32", status = "confirmed", note = "bit 7 set: host_select_target refuses (toggles live)" }
+
+[structs.skill]
+vtable = 0xdf3bb4
+status = "confirmed"
+note   = "re/notes/combat-natives.md"
+[structs.skill.fields]
+id          = { offset = 0x08, type = "i32", status = "confirmed" }
+level       = { offset = 0x0c, type = "i32", status = "confirmed" }
+cooldown    = { offset = 0x10, type = "i32", status = "confirmed", note = "ms remaining; 1111: 3000 -> 0 after cast" }
+cooldown_max = { offset = 0x14, type = "i32", status = "confirmed" }
 
 [structs.camera]
 vtable = 0xe89b04
@@ -310,6 +346,30 @@ address   = 0x50ae70
 signature = "bool __thiscall CECHostPlayer::Pickup(int id, int mode /*0 ground item, 1 Mine*/)"
 status    = "confirmed"
 found_by  = "Ghidra disasm of the PlayerAPI.Pickup binding (0x85028c); live through Pickup(id, 1)"
+
+[functions.host_select_target]
+address   = 0x5107e0
+signature = "bool __thiscall CECHostPlayer::SelectTarget(int id)"
+status    = "confirmed"
+found_by  = "PlayerAPI.SelectTarget binding; live: host.selected_target set, mob HP arrives"
+
+[functions.host_normal_attack]
+address   = 0x4e3240
+signature = "bool __thiscall CECHostPlayer::NormalAttack(bool more_close, bool combo, int target /*0 selected*/, int force /*-1 setting*/)"
+status    = "confirmed"
+found_by  = "PlayerAPI.NormalAttack binding; live: lv7 mob killed, +37 exp"
+
+[functions.host_apply_skill]
+address   = 0x501290
+signature = "bool __thiscall CECHostPlayer::ApplySkill(int skill, bool combo, int target /*0 selected*/, int force)"
+status    = "confirmed"
+found_by  = "PlayerAPI.CastSkill binding; live: skill 1111 cooldown 3000 -> 0"
+
+[functions.host_use_item]
+address   = 0x500280
+signature = "bool __thiscall CECHostPlayer::UseItemInPack(int pack /*0 main*/, int slot, bool show_msg)"
+status    = "confirmed"
+found_by  = "PlayerAPI.UseItem binding; live: HP potion count 10 -> 9, HP regenerates"
 
 [constants.aui_slot]
 status           = "confirmed"

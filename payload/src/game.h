@@ -10,6 +10,12 @@ bool verifyBuild(std::string& why);
 bool moveTo(float x, float z, float y, std::string& error);
 bool gather(int mineId, std::string& error);
 bool stopMove(std::string& error);
+// Combat (thiscall on host): select target id, normal attack / skill on the selected target,
+// use the item in main-pack slot.
+bool selectTarget(int id, std::string& error);
+bool normalAttack(std::string& error);
+bool castSkill(int skill, std::string& error);
+bool useItem(int slot, std::string& error);
 bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error);
 bool dialogCommand(const char* dialog, const char* command, std::string& error);
 bool dialogVisible(const char* dialog);

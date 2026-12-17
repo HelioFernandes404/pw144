@@ -133,4 +133,85 @@ std::optional<InventorySpace> GameReader::inventory(const HostState& host) const
   return inv;
 }
 
+std::optional<Character> GameReader::character(const HostState& host) const {
+  namespace h = off::host;
+  Character c;
+  auto id = m_.u32(host.host + h::id);
+  auto target = m_.u32(host.host + h::selected_target);
+  auto level = m_.get<std::int32_t>(host.host + h::level);
+  auto exp = m_.get<std::int32_t>(host.host + h::exp);
+  auto points = m_.get<std::int32_t>(host.host + h::unspent_points);
+  auto vit = m_.get<std::int32_t>(host.host + h::vit);
+  auto in = m_.get<std::int32_t>(host.host + h::int_);
+  auto str = m_.get<std::int32_t>(host.host + h::str_);
+  auto agi = m_.get<std::int32_t>(host.host + h::agi);
+  if (!id || !target || !level || !exp || !points || !vit || !in || !str || !agi) return std::nullopt;
+  if (*level < 1 || *level > 150 || *points < 0 || *points > 1000) return std::nullopt;  // layout changed
+  c.id = *id;
+  c.selectedTarget = *target;
+  c.level = *level;
+  c.exp = *exp;
+  c.unspentPoints = *points;
+  c.vit = *vit;
+  c.intel = *in;
+  c.str = *str;
+  c.agi = *agi;
+  return c;
+}
+
+std::optional<std::vector<Skill>> GameReader::skills(const HostState& host) const {
+  auto data = m_.u32(host.host + off::host::skills);
+  auto count = m_.get<std::int32_t>(host.host + off::host::skill_count);
+  if (!data || !count || *count < 0 || *count > 256) return std::nullopt;
+  std::vector<Skill> out;
+  if (*count == 0) return out;
+  std::vector<std::uint32_t> ptrs(static_cast<std::size_t>(*count));
+  if (!m_.read(*data, std::as_writable_bytes(std::span(ptrs)))) return std::nullopt;
+  for (auto p : ptrs) {
+    if (!p || m_.u32(p) != off::skill::vtable) return std::nullopt;
+    auto id = m_.get<std::int32_t>(p + off::skill::id);
+    auto level = m_.get<std::int32_t>(p + off::skill::level);
+    auto cd = m_.get<std::int32_t>(p + off::skill::cooldown);
+    auto cdMax = m_.get<std::int32_t>(p + off::skill::cooldown_max);
+    if (!id || !level || !cd || !cdMax) return std::nullopt;
+    out.push_back(Skill{*id, *level, *cd, *cdMax});
+  }
+  return out;
+}
+
+std::optional<std::vector<Monster>> GameReader::monsters(const HostState& h) const {
+  auto man = m_.u32(h.world + off::world::npc_manager);
+  if (!man || !*man || m_.u32(*man) != off::npc_manager::vtable) return std::nullopt;
+  auto buckets = m_.u32(*man + off::npc_manager::buckets);
+  auto count = m_.u32(*man + off::npc_manager::bucket_count);
+  if (!buckets || !count || *count < 1 || *count > 4096) return std::nullopt;
+  std::vector<std::uint32_t> heads(*count);
+  if (!m_.read(*buckets, std::as_writable_bytes(std::span(heads)))) return std::nullopt;
+  std::vector<Monster> out;
+  std::unordered_set<std::uint32_t> seen;
+  for (auto node : heads) {
+    while (node) {
+      if (!seen.insert(node).second || seen.size() > 8192) return std::nullopt;  // changed mid-walk
+      auto next = m_.u32(node + off::hash_node::next);
+      auto obj = m_.u32(node + off::hash_node::object);
+      auto key = m_.u32(node + off::hash_node::key);
+      if (!next || !obj || !key) return std::nullopt;
+      node = *next;
+      if (!*obj || m_.u32(*obj) != off::npc::vtable) continue;
+      auto id = m_.u32(*obj + off::npc::id);
+      auto tid = m_.u32(*obj + off::npc::tid);
+      auto level = m_.get<std::int32_t>(*obj + off::npc::level);
+      auto hp = m_.get<std::int32_t>(*obj + off::npc::cur_hp);
+      auto maxHp = m_.get<std::int32_t>(*obj + off::npc::max_hp);
+      auto target = m_.u32(*obj + off::npc::target);
+      auto flags = m_.u32(*obj + off::npc::unselectable);
+      auto pos = m_.vec3(*obj + off::world_object::position);
+      if (!id || !tid || !level || !hp || !maxHp || !target || !flags || !pos || *id != *key) continue;
+      if (std::isnan(pos->x) || std::isnan(pos->z)) continue;  // dying object
+      out.push_back(Monster{*id, *tid, *level, *hp, *maxHp, *target, (*flags & 0x80u) == 0, *pos});
+    }
+  }
+  return out;
+}
+
 }  // namespace tcg::game
