@@ -124,7 +124,8 @@ void GatheringEngine::walk(const game::HostState& host, const std::vector<game::
     lastMoveMs_ = 0;
     return;
   }
-  const auto& wp = c_.waypoints[waypoint_];
+  // Waypoints carry no height: walk at the character's current height, as the Client does.
+  const platform::Vec3 wp{c_.waypoints[waypoint_].x, host.position.y, c_.waypoints[waypoint_].z};
   double d = distance2d(host.position, wp);
   auto now = clock_.monoMs();
   if (d <= c_.waypointReachedM) {
@@ -148,7 +149,7 @@ void GatheringEngine::walk(const game::HostState& host, const std::vector<game::
     bus_.emit(ev::RouteLapCompleted{lapId_, lapGathered_, lapFailed_, now - lapStartMs_});
     beginLap();
   }
-  sendMove(c_.waypoints[waypoint_], true);
+  sendMove({c_.waypoints[waypoint_].x, host.position.y, c_.waypoints[waypoint_].z}, true);
 }
 
 static const game::Mine* findById(const std::vector<game::Mine>& mines, std::uint32_t id) {

@@ -42,8 +42,10 @@ TEST_CASE("walks waypoints and completes a lap") {
   Rig r;
   r.engine->start();
   CHECK(r.bus.named("route.lap_started").size() == 1);
+  r.host.position.y = 57;
   r.tick();  // at waypoint 0 -> reached, heads to 1
   CHECK(r.exec.last() == "moveto 100 0");
+  CHECK(r.exec.lastY == 57.0f);  // waypoints use the character's height
   r.at(99, 0);
   r.tick();
   CHECK(r.exec.last() == "moveto 100 100");

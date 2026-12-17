@@ -12,7 +12,9 @@ struct FakeExecutor final : features::ActionExecutor {
   std::vector<std::string> log;
   std::optional<features::ExecutorState> state = features::ExecutorState{};
   std::optional<features::ExecutorState> poll() override { return state; }
+  float lastY = -1;
   void moveTo(const platform::Vec3& d) override {
+    lastY = d.y;
     log.push_back("moveto " + std::to_string(int(d.x)) + " " + std::to_string(int(d.z)));
   }
   void gather(std::uint32_t id) override { log.push_back("gather " + std::to_string(id)); }
