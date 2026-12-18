@@ -62,6 +62,19 @@ void LevelingEngine::setGround(double x, double z) {
   if (phase_ != Phase::Stopped) return;
   c_.x = x;
   c_.z = z;
+  avoidTraps();
+}
+
+void LevelingEngine::avoidTraps() {
+  // A ground centred next to a spot that walled the character in leads back into it: move the
+  // centre away from each such spot until it is clear.
+  for (const auto& t : traps_) {
+    double dx = c_.x - t.x, dz = c_.z - t.z, d = std::hypot(dx, dz);
+    if (d >= c_.trapClearM) continue;
+    if (d < 1) dx = 1, dz = 0, d = 1;
+    c_.x = t.x + dx / d * c_.trapClearM;
+    c_.z = t.z + dz / d * c_.trapClearM;
+  }
 }
 
 void LevelingEngine::setTargets(std::set<std::uint32_t> tids) {
@@ -344,6 +357,7 @@ void LevelingEngine::tick(const LevelingView& v) {
       // Walled in (a pit among rocks): no walk gets out. Back to town; never hunt near here again.
       escapeFailures_ = 0;
       traps_.push_back(p);
+      avoidTraps();
       exec_.castSkill(c_.recallSkill);
       bus_.emit(ev::LevelingTargetSkipped{0, 0, "recall"});
       return;
@@ -399,6 +413,7 @@ bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& 
   c_.x = best->x;
   c_.z = best->z;
   c_.radiusM = std::max(c_.groundMinRadiusM, best->radius + 15);
+  avoidTraps();
   bus_.emit(ev::LevelingGroundChanged{me.level, best->level, best->name, best->x, best->z, c_.radiusM, bestD});
   phase_ = Phase::Returning;
   lastMoveMs_ = clock_.monoMs() - c_.moveReissueMs;

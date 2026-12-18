@@ -73,6 +73,7 @@ struct LevelingConfig {
   float escapeStepM = 15;       // then walk this far, a different compass direction each time
   std::int64_t escapeMs = 6000;
   int recallSkill = 167;   // Portal da Cidade: when stepping out fails twice, go back to town
+  float trapClearM = 45;   // and keep the hunting ground's centre this far from it
   float trapRadiusM = 12;  // and ignore mobs this close to the spot that trapped the character
   // Death: HostMonitor revives in town; then meditate, walk back with the level band lowered by 1
   // for deathPenaltyMs. maxDeathsInRow deaths with fewer than killsToClearDeaths kills between: stop.
@@ -130,6 +131,12 @@ class LevelingEngine {
 
   void start(int level = 0);
   void stop(const std::string& reason = "stopped");
+  // Spots that walled the character in (kept by the daemon across restarts).
+  const std::vector<platform::Vec3>& traps() const { return traps_; }
+  void addTrap(const platform::Vec3& p) {
+    traps_.push_back(p);
+    avoidTraps();
+  }
   // While paused (Challenge open, not in world, dead) no command is sent.
   void setPaused(bool paused);
   // Moves the Hunting Ground (e.g. to where the character stands); only while stopped.
@@ -203,6 +210,7 @@ class LevelingEngine {
   int escapeFailures_ = 0;
   platform::Vec3 escapeFrom_{};
   std::vector<platform::Vec3> traps_;
+  void avoidTraps();
   std::map<std::uint32_t, std::int64_t> lootIgnored_;
   std::uint32_t lootId_ = 0, lootTid_ = 0;
   std::int64_t lootStartMs_ = 0, lastPickupMs_ = 0;

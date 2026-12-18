@@ -497,4 +497,12 @@ TEST_CASE("stepping out fails twice: Portal da Cidade, and mobs near the trap ar
   int recalls = 0;
   for (auto& e : r.bus.named("leveling.target_skipped")) recalls += e.fields["reason"] == "recall";
   CHECK(recalls == 1);
+  // The ground (centre 0,0, the trap at 0,0) moved 45 m away, so returning does not walk back in.
+  r.eng.stop("test");
+  r.eng.setGround(0, 0);
+  r.eng.start(8);
+  r.v.monsters->clear();
+  r.v.host->position = {200, 0, 0};
+  for (int i = 0; i < 3; ++i) r.tick(4000);
+  CHECK(r.exec.last() == "moveto 45 0");
 }

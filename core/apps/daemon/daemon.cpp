@@ -260,6 +260,14 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     levelingConfig.skillTable = game::loadSkillTable(acc.skillTable);
   }
   features::LevelingEngine leveling(levelingConfig, std::move(templates), exec, bus, clock);
+  const auto trapsPath = acc.runDir / "traps.json";
+  if (std::ifstream in(trapsPath); in) {
+    auto j = json::parse(in, nullptr, false);
+    if (j.is_array())
+      for (const auto& t : j)
+        if (t.is_array() && t.size() == 3) leveling.addTrap({t[0].get<float>(), t[1].get<float>(), t[2].get<float>()});
+  }
+  std::size_t trapCount = leveling.traps().size();
   features::QuestEngine quest(std::move(questConfig), exec, bus, clock);
   const auto questSkipsPath = acc.runDir / "quest-skips.json";
   if (std::ifstream in(questSkipsPath); in) quest.restoreSkips(json::parse(in, nullptr, false));
@@ -664,6 +672,12 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     bool questIdle = questWanted && quest.phase() == features::QuestEngine::Phase::Idle;
     if (questWanted && !questIdle && !questHunt && leveling.phase() != features::LevelingEngine::Phase::Stopped)
       leveling.stop("quest_service");
+    if (leveling.traps().size() != trapCount) {
+      trapCount = leveling.traps().size();
+      json j = json::array();
+      for (const auto& t : leveling.traps()) j.push_back({t.x, t.y, t.z});
+      std::ofstream(trapsPath) << j.dump();
+    }
     if ((levelWanted || questHunt || questIdle) && ready && leveling.phase() == features::LevelingEngine::Phase::Stopped)
       leveling.start(character ? character->level : 0);
     leveling.setPaused(!ready || challenge.active());
