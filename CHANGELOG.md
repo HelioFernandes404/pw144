@@ -2,6 +2,27 @@
 
 All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 
+## [0.4.0] - 2026-12-18
+
+### Added
+- Auto Leveling (`[account] mode = "level"`, `[leveling]`, `tcg level-start [--here] | level-stop`).
+  On one Hunting Ground:
+  - **Targets.** Picks the best mob by exp/HP from elements.data, closer first; mobs attacking us come first.
+  - **Skips.** Mobs another player fights, or within 25 m of another player (`leveling.ground_crowded` after 2 min), and unreachable targets (15 s with no damage and no progress → ignored for 5 min).
+  - **Combat.** Select, normal attack and an automatic Rotation: every learned attack/curse skill of the class from `re/data/skills.jsonl`, dumped from `elementskill.dll`. Optional between-fight buffs.
+  - **Potions.** HP potions cheapest first (`potion_hp_pct`), MP potions in a fight.
+  - **Low HP.** Meditates at `rest_hp_pct` with no mob on it. Flees at `flee_hp_pct` when mobs are on it and there is no potion. Running out of potions never stops it.
+  - **Loot.** Picks up potions dropped by its own kills.
+  - **Points.** Full DEX at every level: STR only up to the highest dagger requirement of the level, the rest DEX (C2S 0x16).
+  - **Death.** Revive in town (C2S 0x04, live), meditate, walk back, level band −1 for 30 min. It stops after 3 deaths in a row.
+- Payload verbs: `select`, `attack`, `cast`, `useitem`, `points`, `sit` / `stand`, `pickup`, `revive`.
+  Debug commands: `tcg peek`, `tcg payload`.
+- Reader: character (level, exp, attributes, target), skills, monsters, inventory items, ground items, other players.
+- RE: combat natives, `send_game_data`, status points packet, sitting and dead bits (confirmed), player list (`world+0x1c`), weapon requirements, skill table through `elementskill.dll` exports (`re/tools/skilldump.cpp`).
+
+### Changed
+- The Daemon's version is now taken from the project version (it was left at 0.2.0).
+
 ## [0.3.1] - 2026-12-17
 
 ### Fixed
