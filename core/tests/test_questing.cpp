@@ -80,7 +80,7 @@ TEST_CASE("quest: accepts the nearest fitting task at its giver, then confirms i
   r.arrive(99, 0);
   r.tick();
   CHECK(r.exec.last() == "hello " + std::to_string(0x8010cd73));
-  r.tick(1000);
+  r.tick(2000);
   CHECK(r.exec.last() == "accept 20126");
   r.v.active->push_back(killQuest(20126, 24979, 0, 5));
   r.tick();
@@ -115,7 +115,7 @@ TEST_CASE("quest: a complete kill task is delivered at its NPC and confirmed whe
   CHECK(r.bus.named("quest.target_chosen")[0].fields["action"] == "deliver");
   r.arrive(100, 0);
   r.tick();
-  r.tick(1000);
+  r.tick(2000);
   CHECK(r.exec.last() == "return 20126 0");
   r.v.active->clear();
   r.v.finished->insert(20126);
@@ -139,7 +139,7 @@ TEST_CASE("quest: a refused accept is skipped and the next task is tried") {
   r.tick();
   r.arrive(100, 0);
   r.tick();
-  r.tick(1000);
+  r.tick(2000);
   r.tick(7000);  // no reply
   REQUIRE(r.bus.named("quest.refused").size() == 1);
   CHECK(r.bus.named("quest.refused")[0].fields["reason"] == "accept_refused");

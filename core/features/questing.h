@@ -41,11 +41,11 @@ struct QuestConfig {
   std::set<int> methods{1, 3};                                           // kill, talk
   double giverMaxDistM = 900;  // only givers this close to the character (same island in practice)
   double huntRadiusM = 60;
-  double npcRangeM = 5;  // NPC services need the character next to the NPC
+  double npcRangeM = 3;  // NPC services need the character next to the NPC (5 m was refused at times)
   std::int64_t moveReissueMs = 3000;
   std::int64_t walkTimeoutMs = 4 * 60'000;
   std::int64_t replyTimeoutMs = 6000;
-  std::int64_t helloGapMs = 800;                  // hello, then the service
+  std::int64_t helloGapMs = 1500;                 // hello, then the service
   std::int64_t refuseSkipMs = 2 * 3600'000;       // refused service (prerequisite, full bag...)
   std::int64_t huntStallMs = 10 * 60'000;         // hunting with no kill/drop progress this long: give up for a while
   std::int64_t deliverRetryMs = 3 * 60'000;       // stuck walking to a deliverer: retry this soon (x2 each time)
