@@ -389,3 +389,42 @@ TEST_CASE("Full DEX points at level up: STR up to the weapon requirement, rest D
   r.tick();
   CHECK(r.exec.count("points") == 4);
 }
+
+TEST_CASE("auto Rotation: learned curse first, then longest cooldown; MP and exclusions respected; buffs between fights") {
+  features::LevelingConfig c = Rig::cfg();
+  c.skills = {};
+  c.buffs = {1097};
+  c.buffEveryMs = 60'000;
+  auto add = [&](int id, int type, int cls, int mp, int cd) {
+    c.skillTable[id] = game::SkillInfo{id, "", type, cls, 0, mp, cd, 0};
+  };
+  add(1111, 1, 5, 2, 3000);
+  add(1118, 1, 5, 10, 6000);
+  add(1121, 1, 5, 500, 8000);  // not enough MP
+  add(1180, 3, 5, 40, 15000);  // curse
+  add(167, 2, 255, 0, 3'600'000);
+  add(1097, 2, 5, 26, 60000);
+  add(1, 1, 0, 2, 3000);  // another class
+  Rig r(c);
+  r.v.skills = std::vector<game::Skill>{{1111, 1, 0, 3000},     {1118, 1, 0, 6000},  {1121, 1, 0, 8000}, {1180, 1, 0, 15000},
+                                        {167, 1, 0, 3'600'000}, {1097, 1, 0, 60000}, {1, 1, 0, 3000}};
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  CHECK(r.exec.log[0] == "cast 1097");  // buff before the pull
+  r.tick(400);
+  CHECK(r.exec.count("select") == 1);
+  r.v.character->selectedTarget = 2;
+  (*r.v.monsters)[0].maxHp = 297;
+  (*r.v.monsters)[0].hp = 297;
+  r.tick(100);
+  CHECK(r.exec.last() == "cast 1180");
+  (*r.v.skills)[3].cooldownMs = 15000;
+  r.tick(2000);
+  CHECK(r.exec.last() == "cast 1118");
+  (*r.v.skills)[1].cooldownMs = 6000;
+  r.tick(2000);
+  CHECK(r.exec.last() == "cast 1111");
+  CHECK(r.exec.count("cast 167") == 0);
+  CHECK(r.exec.count("cast 1121") == 0);
+  CHECK(r.exec.count("cast 1 ") == 0);
+}

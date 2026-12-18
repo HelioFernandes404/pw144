@@ -48,5 +48,8 @@ no_gathering_incident_s = 300
 [leveling]                      # Auto Leveling (docs/design/phase-0.4.md)
 ground = [2685, -2760]          # Hunting Ground center: island 1, Cão Devorador de Ossos / Pássaros Devoradores lv8
 radius_m = 40
-skills = [1111]                 # Mercenary: Ataque Continuo (167 Portal da Cidade is not combat)
-hp_potions = [8617, 8618]       # Pocao Pequena / Media de Cura
+skills = [1111]                 # always in the Rotation (Mercenary: Ataque Continuo)
+auto_rotation = true            # + every learned attack/curse skill of the class (re/data/skills.jsonl)
+exclude_skills = [167]          # Portal da Cidade: emergencies only (future)
+buffs = []                      # self-buffs between fights, e.g. 1097 (lv14), 1098 (lv19) once learned
+# hp_potions / mp potions: default = every size, cheapest first (core/features/leveling.h)

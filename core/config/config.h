@@ -34,7 +34,8 @@ struct AccountConfig {
   features::SessionConfig session;
   features::ChallengeConfig challenge;
 
-  std::filesystem::path runDir;  // events, snapshots, incidents
+  std::filesystem::path skillTable;  // re/data/skills.jsonl under the repository root
+  std::filesystem::path runDir;      // events, snapshots, incidents
   std::filesystem::path socketPath;
   std::uint64_t incidentCapBytes = 100ull << 30;
   int retentionDays = 30;

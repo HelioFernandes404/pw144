@@ -110,7 +110,12 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
 
   auto& lv = section(doc, "leveling", c.mode == AccountConfig::Mode::Level);
   onlyKeys(lv, "leveling",
-           {"ground", "radius_m", "skills", "hp_potions", "potion_hp_pct", "rest_hp_pct", "rest_mp_pct", "max_level_above"});
+           {"ground", "radius_m", "skills", "hp_potions", "potion_hp_pct", "rest_hp_pct", "rest_mp_pct", "max_level_above",
+            "auto_rotation", "exclude_skills", "buffs", "buff_every_s", "mp_potion_pct"});
+  c.skillTable = root / "re" / "data" / "skills.jsonl";
+  c.leveling.autoRotation = opt<bool>(lv, "leveling", "auto_rotation", c.leveling.autoRotation);
+  c.leveling.buffEveryMs = opt<std::int64_t>(lv, "leveling", "buff_every_s", c.leveling.buffEveryMs / 1000) * 1000;
+  if (c.leveling.buffEveryMs < 0) bad("leveling", "buff_every_s must be >= 0");
   if (auto* g = lv["ground"].as_array()) {
     if (g->size() != 2 || !(*g)[0].is_number() || !(*g)[1].is_number()) bad("leveling", "ground must be [x, z]");
     c.leveling.x = (*g)[0].value<double>().value_or(0);
@@ -132,11 +137,14 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   };
   ints("skills", c.leveling.skills);
   ints("hp_potions", c.leveling.hpPotions);
+  ints("exclude_skills", c.leveling.excludeSkills);
+  ints("buffs", c.leveling.buffs);
   auto pct = [&](const char* key, double& v) {
     v = opt<double>(lv, "leveling", key, v);
     if (v < 0 || v > 100) bad("leveling", std::string(key) + " must be 0..100");
   };
   pct("potion_hp_pct", c.leveling.potionHpPct);
+  pct("mp_potion_pct", c.leveling.mpPotionPct);
   pct("rest_hp_pct", c.leveling.restHpPct);
   pct("rest_mp_pct", c.leveling.restMpPct);
   c.leveling.maxLevelAbove = static_cast<int>(opt<std::int64_t>(lv, "leveling", "max_level_above", c.leveling.maxLevelAbove));

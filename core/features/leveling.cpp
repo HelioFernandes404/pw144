@@ -190,12 +190,12 @@ void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
   bestDist_ = std::min(bestDist_, d);
   if (now - lastProgressMs_ > c_.stuckMs) return skip(target_, targetTid_, "unreachable", c_.unreachableSkipMs);
   if (me.selectedTarget != target_) return;
-  if (v.skills && m->maxHp > 0 && now - lastCastMs_ >= c_.skillGapMs) {
-    for (int id : c_.skills) {
-      auto s = std::find_if(v.skills->begin(), v.skills->end(), [&](const game::Skill& k) { return k.id == id; });
-      if (s == v.skills->end() || s->cooldownMs > 0) continue;
+  if (v.skills && m->maxHp > 0 && now - lastCastMs_ >= c_.skillGapMs && now >= nextCastMs_) {
+    for (int id : rotation(v)) {
       if (exec_.castSkill(id)) {
         lastCastMs_ = lastAttackMs_ = now;
+        auto info = c_.skillTable.find(id);
+        nextCastMs_ = now + (info != c_.skillTable.end() ? info->second.executeMs : 0);
         return;
       }
     }
@@ -237,6 +237,7 @@ void LevelingEngine::tick(const LevelingView& v) {
   spendPoints(me);
 
   usePotion(v);
+  if (phase_ == Phase::Fighting) useMpPotion(v);
   watchCrowd(v);
 
   const game::Monster* attacker = nullptr;
@@ -327,6 +328,7 @@ void LevelingEngine::tick(const LevelingView& v) {
     lastMoveMs_ = now - c_.moveReissueMs;
     return;
   }
+  if (castBuff(v)) return;
   if (auto b = best(v, me)) engage(*b->mob, me, *v.host, false);
 }
 
@@ -348,6 +350,67 @@ void LevelingEngine::spendPoints(const game::Character& me) {
   if (!exec_.addStatusPoints(0, 0, split.strength, split.agility)) return;
   lastPointsMs_ = now;
   if (++pointsTries_ == 1) bus_.emit(ev::LevelingPointsSpent{me.level, split.strength, split.agility, target});
+}
+
+std::vector<int> LevelingEngine::rotation(const LevelingView& v) const {
+  struct C {
+    int id, priority, cooldown;
+  };
+  std::vector<C> cands;
+  int mp = v.vitals ? v.vitals->mp : 0;
+  for (const auto& s : *v.skills) {
+    if (s.cooldownMs > 0 || s.level <= 0) continue;
+    if (std::find(c_.excludeSkills.begin(), c_.excludeSkills.end(), s.id) != c_.excludeSkills.end()) continue;
+    bool listed = std::find(c_.skills.begin(), c_.skills.end(), s.id) != c_.skills.end();
+    auto it = c_.skillTable.find(s.id);
+    const game::SkillInfo* info = it != c_.skillTable.end() ? &it->second : nullptr;
+    if (info && info->mp > mp) continue;
+    bool offensive = info && (info->type == game::skill_type::attack || info->type == game::skill_type::curse) &&
+                     (info->cls == c_.classId || info->cls == -1 || info->cls == 255);
+    if (!listed && !(c_.autoRotation && offensive)) continue;
+    int priority = info && info->type == game::skill_type::curse ? 0 : 1;
+    cands.push_back({s.id, priority, info ? info->cooldownMs : 0});
+  }
+  std::sort(cands.begin(), cands.end(), [](const C& a, const C& b) {
+    if (a.priority != b.priority) return a.priority < b.priority;
+    if (a.cooldown != b.cooldown) return a.cooldown > b.cooldown;
+    return a.id < b.id;
+  });
+  std::vector<int> out;
+  for (auto& c : cands) out.push_back(c.id);
+  return out;
+}
+
+bool LevelingEngine::castBuff(const LevelingView& v) {
+  if (c_.buffs.empty() || !v.skills) return false;
+  auto now = clock_.monoMs();
+  if (now < nextCastMs_) return false;
+  for (int id : c_.buffs) {
+    auto s = std::find_if(v.skills->begin(), v.skills->end(), [&](const game::Skill& k) { return k.id == id; });
+    if (s == v.skills->end() || s->cooldownMs > 0) continue;
+    auto info = c_.skillTable.find(id);
+    if (info != c_.skillTable.end() && info->second.mp > v.vitals->mp) continue;
+    auto last = lastBuffMs_.find(id);
+    if (last != lastBuffMs_.end() && now - last->second < c_.buffEveryMs) continue;
+    if (!exec_.castSkill(id)) continue;
+    lastBuffMs_[id] = now;
+    nextCastMs_ = now + (info != c_.skillTable.end() ? info->second.executeMs : 0) + 300;
+    return true;
+  }
+  return false;
+}
+
+void LevelingEngine::useMpPotion(const LevelingView& v) {
+  const auto& vit = *v.vitals;
+  auto now = clock_.monoMs();
+  if (c_.mpPotionPct <= 0 || vit.maxMp <= 0 || vit.mp * 100.0 >= c_.mpPotionPct * vit.maxMp || !v.items) return;
+  if (now - lastMpPotionMs_ < c_.potionGapMs) return;
+  for (auto tid : c_.mpPotions)
+    for (const auto& it : *v.items)
+      if (it.tid == tid && exec_.useItem(it.slot)) {
+        lastMpPotionMs_ = now;
+        return;
+      }
 }
 
 bool LevelingEngine::hasHpPotion(const LevelingView& v) const {

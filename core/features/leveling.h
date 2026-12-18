@@ -12,6 +12,7 @@
 #include "features/executor.h"
 #include "game/mobs.h"
 #include "game/reader.h"
+#include "game/skills.h"
 #include "game/weapons.h"
 #include "observability/event_bus.h"
 #include "platform/clock.h"
@@ -26,9 +27,23 @@
 namespace tcg::features {
 
 struct LevelingConfig {
-  double x = 0, z = 0;            // Hunting Ground center
-  double radiusM = 40;            // fight only mobs inside; walk back when farther
-  std::vector<int> skills{1111};  // Rotation (Mercenary: Ataque Contínuo)
+  double x = 0, z = 0;  // Hunting Ground center
+  double radiusM = 40;  // fight only mobs inside; walk back when farther
+  // Rotation. autoRotation: every learned attack/curse skill of the class (skill table), curses
+  // first, then the longest cooldown first, when off cooldown and MP allows. `skills` are always
+  // in it; `excludeSkills` never (167 Portal da Cidade). `buffs`: self-buffs cast between fights
+  // whenever off cooldown and at least buffEveryMs after the last cast (buff state is not read).
+  std::vector<int> skills{1111};
+  bool autoRotation = true;
+  std::vector<int> excludeSkills{167};
+  std::vector<int> buffs;
+  std::int64_t buffEveryMs = 0;
+  int classId = 5;              // Mercenary
+  game::SkillTable skillTable;  // loaded by the Daemon (re/data/skills.jsonl)
+  // MP potions (Espírito, then Recuperação) below mpPotionPct in a fight; 0 = off.
+  std::vector<std::uint32_t> mpPotions{1804, 8647, 1805, 8648, 1806, 8649, 1807, 8650,
+                                       1808, 1809, 8651, 8612, 8613, 8614, 8615, 8616};
+  double mpPotionPct = 20;
   // Preference order: cheapest first (Cura, then Recuperação), every size.
   std::vector<std::uint32_t> hpPotions{1796, 8617, 1797, 8618, 1798, 8619, 1799, 8620,
                                        1800, 1801, 8621, 8612, 8613, 8614, 8615, 8616};
@@ -118,6 +133,9 @@ class LevelingEngine {
   void skip(std::uint32_t id, std::uint32_t tid, const std::string& reason, std::int64_t forMs = 0);
   void watchCrowd(const LevelingView& v);
   bool hasHpPotion(const LevelingView& v) const;
+  std::vector<int> rotation(const LevelingView& v) const;
+  bool castBuff(const LevelingView& v);
+  void useMpPotion(const LevelingView& v);
   void spendPoints(const game::Character& me);
   void startFlee(const LevelingView& v, int attackers, const platform::Vec3& from);
   void startRest(const game::Vitals& vit);
@@ -167,6 +185,8 @@ class LevelingEngine {
   std::map<std::uint32_t, bool> crowdReported_;
   int playersNear_ = 0;
   bool outOfPotions_ = false;
+  std::int64_t nextCastMs_ = 0, lastMpPotionMs_ = 0;
+  std::unordered_map<int, std::int64_t> lastBuffMs_;
   std::int64_t lastPointsMs_ = 0;
   int pointsTries_ = 0, pointsFor_ = -1;  // sends for this unspent count
   std::int64_t fleeStartMs_ = 0;

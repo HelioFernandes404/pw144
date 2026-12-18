@@ -231,6 +231,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   if (levelMode) {
     for (auto& t : game::loadMobData(acc.original).monsters) templates.emplace(t.tid, t);
     levelingConfig.weapons = game::loadDaggers(acc.original);
+    levelingConfig.skillTable = game::loadSkillTable(acc.skillTable);
   }
   features::LevelingEngine leveling(levelingConfig, std::move(templates), exec, bus, clock);
   features::ChallengeCoordinator challenge(acc.challenge, exec, solver, bus, clock, !o.observe);
