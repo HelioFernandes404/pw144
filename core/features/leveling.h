@@ -92,6 +92,7 @@ struct LevelingConfig {
   std::vector<GroundCandidate> grounds;
   int groundTooLowBy = 2;
   double groundMaxDistM = 800, groundMinRadiusM = 40;
+  double groundNearM = 300;  // the way back is blocked: switch to a ground this close to the character
   int groundMinPoints = 3;
   // Full DEX attribute points at every level: STR up to the class's weapon requirement, rest DEX.
   bool autoPoints = true;
@@ -213,9 +214,11 @@ class LevelingEngine {
   std::int64_t returnProgressMs_ = 0;
   double returnBest_ = 0;
   int returnStalls_ = 0;
+  bool returnEscape_ = false;
   std::int64_t recallHoldUntilMs_ = 0;
   platform::Vec3 escapeFrom_{};
   std::vector<platform::Vec3> traps_;
+  bool groundNear(const LevelingView& v, const game::Character& me);
   void startEscape(const platform::Vec3& p, std::int64_t now);
   void avoidTraps();
   std::map<std::uint32_t, std::int64_t> lootIgnored_;

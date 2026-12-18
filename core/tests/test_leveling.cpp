@@ -514,8 +514,9 @@ TEST_CASE("stuck walking back to the ground: steps aside, then Portal da Cidade"
   for (int i = 0; i < 60 && r.exec.count("cast 167") == 0; ++i) r.tick(4000);
   int escapes = 0;
   for (auto& e : r.bus.named("leveling.target_skipped")) escapes += e.fields["reason"] == "escape";
-  CHECK(escapes == 2);
+  CHECK(escapes == 1);
   CHECK(r.exec.count("cast 167") == 1);
+  CHECK(r.eng.traps().empty());  // a wall on the way back is no pit
 }
 
 TEST_CASE("nothing moves the character while Portal da Cidade casts") {
@@ -527,4 +528,16 @@ TEST_CASE("nothing moves the character while Portal da Cidade casts") {
   auto n = r.exec.log.size();
   for (int i = 0; i < 3; ++i) r.tick(4000);  // 12 s
   CHECK(r.exec.log.size() == n);
+}
+
+TEST_CASE("the way back to the ground is blocked: hunt at a ground near the character") {
+  auto c = Rig::cfg();
+  c.grounds = {{0, 0, 30, 8, 6, "home"}, {520, 0, 30, 8, 6, "near me"}, {900, 0, 30, 8, 6, "far"}};
+  Rig r(c);
+  r.v.monsters->clear();
+  r.v.host->position = {500, 0, 0};  // never moves
+  for (int i = 0; i < 60 && r.bus.named("leveling.ground_changed").empty(); ++i) r.tick(4000);
+  REQUIRE(r.bus.named("leveling.ground_changed").size() == 1);
+  CHECK(r.bus.named("leveling.ground_changed")[0].fields["name"] == "near me");
+  CHECK(r.exec.count("cast 167") == 0);
 }

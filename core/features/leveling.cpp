@@ -351,14 +351,16 @@ void LevelingEngine::tick(const LevelingView& v) {
         // Against a wall on the way back: step aside; after a few, back to town.
         returnProgressMs_ = 0;
         phase_ = Phase::Seeking;
-        if (++returnStalls_ >= 3) {
+        if (++returnStalls_ >= 2) {
           returnStalls_ = 0;
+          if (groundNear(v, me)) return;  // the way back is blocked: hunt where we are instead
           exec_.castSkill(c_.recallSkill);
           recallHoldUntilMs_ = now + c_.recallHoldMs;  // any move cancels the cast
           bus_.emit(ev::LevelingTargetSkipped{0, 0, "recall"});
           return;
         }
         startEscape(v.host->position, now);
+        returnEscape_ = true;  // a wall on the way, not a pit: no trap if it fails
         bus_.emit(ev::LevelingTargetSkipped{0, 0, "escape"});
         return;
       }
@@ -378,6 +380,10 @@ void LevelingEngine::tick(const LevelingView& v) {
     default: return;
   }
   if (now < escapeUntilMs_ && !attacker) return;  // walking out of a stuck spot
+  if (escapeUntilMs_ > 0 && returnEscape_) {
+    escapeUntilMs_ = 0;
+    returnEscape_ = false;
+  }
   if (escapeUntilMs_ > 0) {
     escapeUntilMs_ = 0;
     const auto& p = v.host->position;
@@ -439,6 +445,29 @@ bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& 
     if (d > c_.groundMaxDistM) continue;
     double score = d + (rel == 1 ? 0 : 150);
     if (score < bestScore) bestScore = score, best = &g, bestD = d;
+  }
+  if (!best) return false;
+  c_.x = best->x;
+  c_.z = best->z;
+  c_.radiusM = std::max(c_.groundMinRadiusM, best->radius + 15);
+  avoidTraps();
+  bus_.emit(ev::LevelingGroundChanged{me.level, best->level, best->name, best->x, best->z, c_.radiusM, bestD});
+  phase_ = Phase::Returning;
+  lastMoveMs_ = clock_.monoMs() - c_.moveReissueMs;
+  return true;
+}
+
+bool LevelingEngine::groundNear(const LevelingView& v, const game::Character& me) {
+  if (!onlyTids_.empty() || !c_.autoGround) return false;
+  int band = std::min(2, c_.maxLevelAbove);
+  const LevelingConfig::GroundCandidate* best = nullptr;
+  double bestD = c_.groundNearM;
+  for (const auto& g : c_.grounds) {
+    int rel = g.level - me.level;
+    if (rel < -c_.groundTooLowBy || rel > band || g.points < c_.groundMinPoints) continue;
+    if (dist2d({static_cast<float>(g.x), 0, static_cast<float>(g.z)}, c_.x, c_.z) <= c_.radiusM) continue;  // same ground
+    double d = dist2d(v.host->position, g.x, g.z);
+    if (d < bestD) bestD = d, best = &g;
   }
   if (!best) return false;
   c_.x = best->x;
