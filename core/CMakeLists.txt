@@ -53,10 +53,10 @@ add_library(tcg_platform STATIC
 target_include_directories(tcg_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tcg_platform PUBLIC tcg_warnings PkgConfig::ZSTD Threads::Threads)
 
-add_library(tcg_game STATIC game/catalog.cpp game/reader.cpp game/map_mines.cpp game/pck.cpp game/client_prep.cpp)
+add_library(tcg_game STATIC game/catalog.cpp game/reader.cpp game/map_mines.cpp game/mobs.cpp game/weapons.cpp game/skills.cpp game/pck.cpp game/client_prep.cpp)
 add_dependencies(tcg_game tcg_generated)
 target_include_directories(tcg_game PUBLIC ${GEN} ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(tcg_game PUBLIC tcg_platform ZLIB::ZLIB OpenSSL::Crypto)
+target_link_libraries(tcg_game PUBLIC tcg_platform nlohmann_json ZLIB::ZLIB OpenSSL::Crypto)
 
 add_library(tcg_observability STATIC observability/event_log.cpp)
 add_dependencies(tcg_observability tcg_generated)
@@ -64,7 +64,7 @@ target_include_directories(tcg_observability PUBLIC ${GEN} ${CMAKE_CURRENT_SOURC
 target_link_libraries(tcg_observability PUBLIC tcg_platform nlohmann_json)
 
 add_library(tcg_features STATIC
-  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/route_planner.cpp features/host_monitor.cpp features/session.cpp features/challenge.cpp config/config.cpp)
+  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/route_planner.cpp features/host_monitor.cpp features/hunting_grounds.cpp features/leveling.cpp features/session.cpp features/challenge.cpp config/config.cpp)
 target_link_libraries(tcg_features PUBLIC tcg_game tcg_observability tomlplusplus)
 
 # ------------------------------------------------------------------ apps

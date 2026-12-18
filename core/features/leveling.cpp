@@ -1,0 +1,561 @@
+#include "features/leveling.h"
+
+#include "observability/events.h"  // generated
+
+#include <algorithm>
+#include <cmath>
+
+namespace tcg::features {
+
+namespace ev = tcg::events;
+
+LevelingEngine::LevelingEngine(LevelingConfig config, std::unordered_map<std::uint32_t, game::MonsterTemplate> templates,
+                               ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
+    : c_(std::move(config)), templates_(std::move(templates)), exec_(executor), bus_(bus), clock_(clock) {}
+
+const char* LevelingEngine::phaseName(Phase p) {
+  switch (p) {
+    case Phase::Stopped: return "stopped";
+    case Phase::Paused: return "paused";
+    case Phase::Seeking: return "seeking";
+    case Phase::Fighting: return "fighting";
+    case Phase::Resting: return "resting";
+    case Phase::Returning: return "returning";
+    case Phase::Looting: return "looting";
+    case Phase::Fleeing: return "fleeing";
+    case Phase::Dead: return "dead";
+  }
+  return "?";
+}
+
+void LevelingEngine::start(int level) {
+  if (phase_ != Phase::Stopped) return;
+  phase_ = Phase::Seeking;
+  paused_ = false;
+  startedMs_ = clock_.monoMs();
+  kills_ = 0;
+  expTotal_ = 0;
+  lastLevel_ = level;
+  target_ = 0;
+  skipUntil_.clear();
+  killSpots_.clear();
+  lootIgnored_.clear();
+  lootId_ = 0;
+  looted_ = 0;
+  deathsInRow_ = 0;
+  groundCheckedLevel_ = -1;
+  killsSinceDeath_ = 0;
+  penaltyUntilMs_ = 0;
+  bus_.emit(ev::LevelingStarted{c_.x, c_.z, c_.radiusM, level});
+}
+
+void LevelingEngine::stop(const std::string& reason) {
+  if (phase_ == Phase::Stopped) return;
+  phase_ = Phase::Stopped;
+  target_ = 0;
+  bus_.emit(ev::LevelingStopped{reason, kills_, expTotal_, (clock_.monoMs() - startedMs_) / 1000});
+}
+
+void LevelingEngine::setPaused(bool paused) { paused_ = paused; }
+
+void LevelingEngine::setGround(double x, double z) {
+  if (phase_ != Phase::Stopped) return;
+  c_.x = x;
+  c_.z = z;
+}
+
+std::string LevelingEngine::nameOf(std::uint32_t tid) const {
+  auto it = templates_.find(tid);
+  return it == templates_.end() ? std::string() : it->second.name;
+}
+
+bool LevelingEngine::skipped(std::uint32_t id) const {
+  auto it = skipUntil_.find(id);
+  return it != skipUntil_.end() && it->second > clock_.monoMs();
+}
+
+void LevelingEngine::skip(std::uint32_t id, std::uint32_t tid, const std::string& reason, std::int64_t forMs) {
+  skipUntil_[id] = clock_.monoMs() + (forMs > 0 ? forMs : c_.skipMs);
+  bus_.emit(ev::LevelingTargetSkipped{id, tid, reason});
+  if (id == target_) target_ = 0;
+  phase_ = Phase::Seeking;
+}
+
+static double dist2d(const platform::Vec3& a, double x, double z) { return std::hypot(a.x - x, a.z - z); }
+
+bool LevelingEngine::usePotion(const LevelingView& v) {
+  const auto& vit = *v.vitals;
+  auto now = clock_.monoMs();
+  if (vit.maxHp <= 0 || vit.hp * 100.0 >= c_.potionHpPct * vit.maxHp) return false;
+  if (now - lastPotionMs_ < c_.potionGapMs || !v.items) return false;
+  for (auto tid : c_.hpPotions) {
+    for (const auto& it : *v.items) {
+      if (it.tid != tid) continue;
+      if (!exec_.useItem(it.slot)) return false;
+      outOfPotions_ = false;
+      lastPotionMs_ = now;
+      bus_.emit(ev::LevelingPotionUsed{tid, vit.hp, vit.maxHp, it.count - 1});
+      return true;
+    }
+  }
+  if (!outOfPotions_) bus_.emit(ev::LevelingOutOfPotions{vit.hp, vit.maxHp});  // once; meditation covers it
+  outOfPotions_ = true;
+  lastPotionMs_ = now;
+  return false;
+}
+
+std::optional<LevelingEngine::Candidate> LevelingEngine::best(const LevelingView& v, const game::Character& me) const {
+  std::optional<Candidate> out;
+  for (const auto& m : *v.monsters) {
+    if (!m.selectable || skipped(m.id)) continue;
+    if (m.maxHp > 0 && m.hp <= 0) continue;            // dead
+    if (m.hasTarget() && m.target != me.id) continue;  // someone else's fight
+    int band = c_.maxLevelAbove - (clock_.monoMs() < penaltyUntilMs_ ? 1 : 0);
+    if (m.level > me.level + band) continue;
+    if (dist2d(m.position, c_.x, c_.z) > c_.radiusM) continue;
+    if (v.players && std::any_of(v.players->begin(), v.players->end(), [&](const game::OtherPlayer& p) {
+          return game::distance2d(p.position, m.position) < c_.playerAvoidM;
+        }))
+      continue;  // another player farms there
+    auto t = templates_.find(m.tid);
+    if (t == templates_.end() || t->second.exp <= 0 || t->second.hp <= 0) continue;  // critters, unknown
+    double d = game::distance2d(m.position, v.host->position);
+    double score = (static_cast<double>(t->second.exp) / t->second.hp) / (1.0 + d / 30.0);
+    if (!out || score > out->score) out = Candidate{&m, score, d};
+  }
+  return out;
+}
+
+void LevelingEngine::engage(const game::Monster& m, const game::Character& me, const game::HostState& host, bool defending) {
+  auto now = clock_.monoMs();
+  target_ = m.id;
+  targetTid_ = m.tid;
+  targetLevel_ = m.level;
+  targetPos_ = m.position;
+  lastTargetHp_ = 0;
+  bestDist_ = game::distance2d(m.position, host.position);
+  lastProgressMs_ = now;
+  engagedMs_ = lastSelectMs_ = lastAttackMs_ = now;
+  selects_ = 1;
+  selectedOnce_ = false;
+  expAtEngage_ = me.exp;
+  exec_.selectTarget(m.id);
+  exec_.normalAttack();
+  phase_ = Phase::Fighting;
+  bus_.emit(
+      ev::LevelingTargetChosen{m.id, m.tid, nameOf(m.tid), m.level, game::distance2d(m.position, host.position), defending});
+}
+
+void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
+  auto now = clock_.monoMs();
+  const game::Monster* m = nullptr;
+  for (const auto& x : *v.monsters)
+    if (x.id == target_) m = &x;
+  if (m) targetPos_ = m->position;
+  // Death: the Client clears the selection and the mob's HP reads 0/0 again (the server only sends
+  // HP for the selected target), so a cleared selection with an exp gain is a kill.
+  bool died = !m || (m->maxHp > 0 && m->hp <= 0) || (selectedOnce_ && me.selectedTarget != target_ && me.exp > expAtEngage_);
+  if (died) {
+    if (!selectedOnce_) return skip(target_, targetTid_, "vanished");
+    int gain = std::max(0, me.exp - expAtEngage_);
+    expTotal_ += gain;
+    ++kills_;
+    if (++killsSinceDeath_ >= c_.killsToClearDeaths) deathsInRow_ = 0;
+    bus_.emit(ev::LevelingKill{targetTid_, nameOf(targetTid_), targetLevel_, gain, now - engagedMs_});
+    killSpots_.push_back({targetPos_, now});
+    target_ = 0;
+    phase_ = Phase::Seeking;
+    return;
+  }
+  if (me.selectedTarget == target_) {
+    selectedOnce_ = true;
+  } else if (now - lastSelectMs_ >= c_.selectTimeoutMs) {
+    // The Client refuses while the mob's unselectable bit is on (it toggles): wait for it, up to the
+    // fight timeout, without spending attempts.
+    if (!m->selectable) return;
+    if (selects_ >= c_.selectAttempts) return skip(target_, targetTid_, selectedOnce_ ? "lost" : "select_refused");
+    ++selects_;
+    lastSelectMs_ = lastAttackMs_ = now;
+    exec_.selectTarget(target_);
+    exec_.normalAttack();
+    return;
+  }
+  // Another player hit it first (it is not at full HP and fights someone else).
+  if (m->hasTarget() && m->target != me.id && m->maxHp > 0 && m->hp < m->maxHp) return skip(target_, targetTid_, "taken");
+  if (now - engagedMs_ > c_.fightTimeoutMs) return skip(target_, targetTid_, "timeout");
+  // Stuck (behind a wall, unreachable spot): no damage dealt and not getting closer.
+  double d = game::distance2d(m->position, v.host->position);
+  bool damaged = m->maxHp > 0 && lastTargetHp_ > 0 && m->hp < lastTargetHp_;
+  if (m->maxHp > 0) lastTargetHp_ = m->hp;
+  if (damaged || d < bestDist_ - 1.0) lastProgressMs_ = now;
+  bestDist_ = std::min(bestDist_, d);
+  if (now - lastProgressMs_ > c_.stuckMs) return skip(target_, targetTid_, "unreachable", c_.unreachableSkipMs);
+  if (me.selectedTarget != target_) return;
+  if (v.skills && m->maxHp > 0 && now - lastCastMs_ >= c_.skillGapMs && now >= nextCastMs_) {
+    for (int id : rotation(v)) {
+      if (exec_.castSkill(id)) {
+        lastCastMs_ = lastAttackMs_ = now;
+        auto info = c_.skillTable.find(id);
+        nextCastMs_ = now + (info != c_.skillTable.end() ? info->second.executeMs : 0);
+        return;
+      }
+    }
+  }
+  bool idle = v.action && v.action->kind == game::ActionKind::Idle;
+  if (idle && now - lastAttackMs_ >= c_.attackReissueMs) {
+    lastAttackMs_ = now;
+    exec_.normalAttack();
+  }
+}
+
+void LevelingEngine::tick(const LevelingView& v) {
+  if (phase_ == Phase::Stopped || paused_) return;
+  if (!v.host || !v.character || !v.vitals || !v.monsters) return;
+  const auto& me = *v.character;
+  const auto& vit = *v.vitals;
+  if (vit.dead) {
+    if (phase_ != Phase::Dead) {
+      if (killsSinceDeath_ >= c_.killsToClearDeaths) deathsInRow_ = 0;
+      ++deathsInRow_;
+      killsSinceDeath_ = 0;
+      target_ = 0;
+      lootId_ = 0;
+      phase_ = Phase::Dead;
+      bus_.emit(ev::LevelingDied{deathsInRow_, me.level});
+      if (deathsInRow_ >= c_.maxDeathsInRow) stop("died_" + std::to_string(deathsInRow_) + "_in_a_row");
+    }
+    return;  // HostMonitor revives in town
+  }
+  if (phase_ == Phase::Dead) {
+    penaltyUntilMs_ = clock_.monoMs() + c_.deathPenaltyMs;
+    bus_.emit(ev::LevelingRecovered{vit.hp, c_.maxLevelAbove - 1, c_.deathPenaltyMs / 1000});
+    startRest(vit);
+    return;
+  }
+  auto now = clock_.monoMs();
+  if (lastLevel_ && me.level > lastLevel_) bus_.emit(ev::LevelingLevelUp{me.level});
+  lastLevel_ = me.level;
+  spendPoints(me);
+
+  usePotion(v);
+  if (phase_ == Phase::Fighting) useMpPotion(v);
+  watchCrowd(v);
+
+  const game::Monster* attacker = nullptr;
+  double attackerD = 1e9;
+  int attackers = 0;
+  platform::Vec3 attackersAt{};
+  for (const auto& m : *v.monsters) {
+    if (m.target != me.id || (m.maxHp > 0 && m.hp <= 0)) continue;
+    ++attackers;
+    attackersAt.x += m.position.x;
+    attackersAt.z += m.position.z;
+    if (skipped(m.id)) continue;
+    double d = game::distance2d(m.position, v.host->position);
+    if (d < attackerD) attacker = &m, attackerD = d;
+  }
+  if (attackers) {
+    attackersAt.x /= static_cast<float>(attackers);
+    attackersAt.z /= static_cast<float>(attackers);
+  }
+  bool critical = vit.maxHp > 0 && vit.hp * 100.0 <= c_.fleeHpPct * vit.maxHp;
+  if (phase_ != Phase::Fleeing && critical && attackers > 0 && !hasHpPotion(v)) return startFlee(v, attackers, attackersAt);
+  if (phase_ == Phase::Fleeing) {
+    bool safe = attackers == 0;
+    if (safe || now - fleeStartMs_ > c_.fleeMaxMs) {
+      bus_.emit(ev::LevelingFleeEnded{vit.hp, now - fleeStartMs_, safe ? "safe" : "timeout"});
+      return startRest(vit);
+    }
+    if (now - lastMoveMs_ >= c_.moveReissueMs) {
+      lastMoveMs_ = now;
+      exec_.moveTo(fleeDest_);
+    }
+    return;
+  }
+
+  switch (phase_) {
+    case Phase::Fighting: return fight(v, me);
+    case Phase::Resting: {
+      bool recovered =
+          vit.hp * 100.0 >= c_.restUntilPct * vit.maxHp && (c_.restMpPct <= 0 || vit.mp * 100.0 >= c_.restUntilPct * vit.maxMp);
+      if (attacker || recovered) {
+        bus_.emit(ev::LevelingRestEnded{vit.hp, vit.mp, now - restStartMs_, attacker ? "attacked" : "recovered"});
+        if (vit.sitting && !attacker) exec_.sit(false);  // the attack stands up by itself
+        phase_ = Phase::Seeking;
+        if (attacker) engage(*attacker, me, *v.host, true);
+        return;
+      }
+      if (!vit.sitting && now - lastSitMs_ >= c_.sitRetryMs) {  // the server refuses right after a fight
+        lastSitMs_ = now;
+        exec_.sit(true);
+      }
+      return;
+    }
+    case Phase::Returning:
+      if (attacker) return engage(*attacker, me, *v.host, true);
+      if (dist2d(v.host->position, c_.x, c_.z) <= c_.radiusM * 0.5) {
+        phase_ = Phase::Seeking;
+        return;
+      }
+      if (now - lastMoveMs_ >= c_.moveReissueMs) {
+        lastMoveMs_ = now;
+        exec_.moveTo({static_cast<float>(c_.x), v.host->position.y, static_cast<float>(c_.z)});
+      }
+      return;
+    case Phase::Looting:
+      if (attacker) {
+        lootId_ = 0;
+        return engage(*attacker, me, *v.host, true);
+      }
+      return loot(v);
+    case Phase::Seeking: break;
+    default: return;
+  }
+
+  if (attacker) return engage(*attacker, me, *v.host, true);
+  if (auto* item = lootCandidate(v)) {
+    lootId_ = item->id;
+    lootTid_ = item->tid;
+    lootStartMs_ = lastPickupMs_ = now;
+    exec_.pickup(item->id);
+    phase_ = Phase::Looting;
+    return;
+  }
+  if ((c_.restHpPct > 0 && vit.hp * 100.0 <= c_.restHpPct * vit.maxHp) ||
+      (c_.restMpPct > 0 && vit.maxMp > 0 && vit.mp * 100.0 < c_.restMpPct * vit.maxMp))
+    return startRest(vit);
+  if (dist2d(v.host->position, c_.x, c_.z) > c_.radiusM) {
+    phase_ = Phase::Returning;
+    lastMoveMs_ = now - c_.moveReissueMs;
+    return;
+  }
+  if (changeGround(v, me)) return;
+  if (castBuff(v)) return;
+  if (auto b = best(v, me)) engage(*b->mob, me, *v.host, false);
+}
+
+bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& me) {
+  if (!c_.autoGround || c_.grounds.empty() || groundCheckedLevel_ == me.level) return false;
+  groundCheckedLevel_ = me.level;
+  // Level of the current ground: the candidate nearest its center.
+  const LevelingConfig::GroundCandidate* here = nullptr;
+  double hd = 1e18;
+  for (const auto& g : c_.grounds) {
+    double d = dist2d({static_cast<float>(g.x), 0, static_cast<float>(g.z)}, c_.x, c_.z);
+    if (d < hd) hd = d, here = &g;
+  }
+  if (!here || hd > std::max(here->radius, c_.radiusM) + 30) return false;  // unknown ground: leave it
+  if (me.level - here->level < c_.groundTooLowBy) return false;
+  int band = c_.maxLevelAbove - (clock_.monoMs() < penaltyUntilMs_ ? 1 : 0);
+  const LevelingConfig::GroundCandidate* best = nullptr;
+  double bestScore = 1e18, bestD = 0;
+  for (const auto& g : c_.grounds) {
+    int rel = g.level - me.level;
+    if (rel < 0 || rel > std::min(2, band) || g.points < c_.groundMinPoints) continue;
+    double d = dist2d(v.host->position, g.x, g.z);
+    if (d > c_.groundMaxDistM) continue;
+    double score = d + (rel == 1 ? 0 : 150);
+    if (score < bestScore) bestScore = score, best = &g, bestD = d;
+  }
+  if (!best) return false;
+  c_.x = best->x;
+  c_.z = best->z;
+  c_.radiusM = std::max(c_.groundMinRadiusM, best->radius + 15);
+  bus_.emit(ev::LevelingGroundChanged{me.level, best->level, best->name, best->x, best->z, c_.radiusM, bestD});
+  phase_ = Phase::Returning;
+  lastMoveMs_ = clock_.monoMs() - c_.moveReissueMs;
+  return true;
+}
+
+void LevelingEngine::spendPoints(const game::Character& me) {
+  if (!c_.autoPoints || me.unspentPoints <= 0) {
+    pointsFor_ = -1;
+    return;
+  }
+  auto now = clock_.monoMs();
+  if (me.unspentPoints != pointsFor_) pointsFor_ = me.unspentPoints, pointsTries_ = 0;
+  if (pointsTries_ > c_.pointsAttempts || (pointsTries_ && now - lastPointsMs_ < c_.pointsRetryMs)) return;
+  if (pointsTries_ == c_.pointsAttempts) {  // still unspent after the last send
+    ++pointsTries_;
+    bus_.emit(ev::LevelingPointsFailed{me.level, me.unspentPoints});
+    return;
+  }
+  int target = game::strengthTarget(c_.weapons, me.level, c_.classMask);
+  auto split = game::fullDexSplit(me.unspentPoints, me.str, target);
+  if (!exec_.addStatusPoints(0, 0, split.strength, split.agility)) return;
+  lastPointsMs_ = now;
+  if (++pointsTries_ == 1) bus_.emit(ev::LevelingPointsSpent{me.level, split.strength, split.agility, target});
+}
+
+std::vector<int> LevelingEngine::rotation(const LevelingView& v) const {
+  struct C {
+    int id, priority, cooldown;
+  };
+  std::vector<C> cands;
+  int mp = v.vitals ? v.vitals->mp : 0;
+  for (const auto& s : *v.skills) {
+    if (s.cooldownMs > 0 || s.level <= 0) continue;
+    if (std::find(c_.excludeSkills.begin(), c_.excludeSkills.end(), s.id) != c_.excludeSkills.end()) continue;
+    bool listed = std::find(c_.skills.begin(), c_.skills.end(), s.id) != c_.skills.end();
+    auto it = c_.skillTable.find(s.id);
+    const game::SkillInfo* info = it != c_.skillTable.end() ? &it->second : nullptr;
+    if (info && info->mp > mp) continue;
+    bool offensive = info && (info->type == game::skill_type::attack || info->type == game::skill_type::curse) &&
+                     (info->cls == c_.classId || info->cls == -1 || info->cls == 255);
+    if (!listed && !(c_.autoRotation && offensive)) continue;
+    int priority = info && info->type == game::skill_type::curse ? 0 : 1;
+    cands.push_back({s.id, priority, info ? info->cooldownMs : 0});
+  }
+  std::sort(cands.begin(), cands.end(), [](const C& a, const C& b) {
+    if (a.priority != b.priority) return a.priority < b.priority;
+    if (a.cooldown != b.cooldown) return a.cooldown > b.cooldown;
+    return a.id < b.id;
+  });
+  std::vector<int> out;
+  for (auto& c : cands) out.push_back(c.id);
+  return out;
+}
+
+bool LevelingEngine::castBuff(const LevelingView& v) {
+  if (c_.buffs.empty() || !v.skills) return false;
+  auto now = clock_.monoMs();
+  if (now < nextCastMs_) return false;
+  for (int id : c_.buffs) {
+    auto s = std::find_if(v.skills->begin(), v.skills->end(), [&](const game::Skill& k) { return k.id == id; });
+    if (s == v.skills->end() || s->cooldownMs > 0) continue;
+    auto info = c_.skillTable.find(id);
+    if (info != c_.skillTable.end() && info->second.mp > v.vitals->mp) continue;
+    auto last = lastBuffMs_.find(id);
+    if (last != lastBuffMs_.end() && now - last->second < c_.buffEveryMs) continue;
+    if (!exec_.castSkill(id)) continue;
+    lastBuffMs_[id] = now;
+    nextCastMs_ = now + (info != c_.skillTable.end() ? info->second.executeMs : 0) + 300;
+    return true;
+  }
+  return false;
+}
+
+void LevelingEngine::useMpPotion(const LevelingView& v) {
+  const auto& vit = *v.vitals;
+  auto now = clock_.monoMs();
+  if (c_.mpPotionPct <= 0 || vit.maxMp <= 0 || vit.mp * 100.0 >= c_.mpPotionPct * vit.maxMp || !v.items) return;
+  if (now - lastMpPotionMs_ < c_.potionGapMs) return;
+  for (auto tid : c_.mpPotions)
+    for (const auto& it : *v.items)
+      if (it.tid == tid && exec_.useItem(it.slot)) {
+        lastMpPotionMs_ = now;
+        return;
+      }
+}
+
+bool LevelingEngine::hasHpPotion(const LevelingView& v) const {
+  if (!v.items) return false;
+  return std::any_of(v.items->begin(), v.items->end(), [&](const game::InventoryItem& it) {
+    return std::find(c_.hpPotions.begin(), c_.hpPotions.end(), it.tid) != c_.hpPotions.end();
+  });
+}
+
+void LevelingEngine::startFlee(const LevelingView& v, int attackers, const platform::Vec3& from) {
+  auto now = clock_.monoMs();
+  const auto& me = v.host->position;
+  double dx = me.x - from.x, dz = me.z - from.z;
+  double len = std::hypot(dx, dz);
+  if (len < 0.5) {  // on top of them: run away from the ground center instead
+    dx = me.x - c_.x;
+    dz = me.z - c_.z;
+    len = std::hypot(dx, dz);
+    if (len < 0.5) dx = 1, dz = 0, len = 1;
+  }
+  fleeDest_ = {static_cast<float>(me.x + dx / len * c_.fleeDistM), me.y, static_cast<float>(me.z + dz / len * c_.fleeDistM)};
+  fleeStartMs_ = lastMoveMs_ = now;
+  target_ = 0;
+  phase_ = Phase::Fleeing;
+  bus_.emit(ev::LevelingFleeStarted{v.vitals->hp, v.vitals->maxHp, attackers});
+  if (v.vitals->sitting) exec_.sit(false);
+  exec_.moveTo(fleeDest_);
+}
+
+void LevelingEngine::startRest(const game::Vitals& vit) {
+  auto now = clock_.monoMs();
+  phase_ = Phase::Resting;
+  restStartMs_ = now;
+  lastSitMs_ = now - c_.sitRetryMs;  // sit on the next tick
+  bus_.emit(ev::LevelingRestStarted{vit.hp, vit.mp});
+}
+
+void LevelingEngine::watchCrowd(const LevelingView& v) {
+  if (!v.players) return;
+  auto now = clock_.monoMs();
+  std::map<std::uint32_t, std::int64_t> still;
+  playersNear_ = 0;
+  for (const auto& p : *v.players) {
+    double d = dist2d(p.position, c_.x, c_.z);
+    if (d > c_.radiusM) continue;
+    ++playersNear_;
+    auto since = crowdSince_.count(p.id) ? crowdSince_[p.id] : now;
+    still[p.id] = since;
+    if (now - since >= c_.crowdedMs && !crowdReported_[p.id]) {
+      crowdReported_[p.id] = true;
+      bus_.emit(ev::LevelingGroundCrowded{p.id, d, (now - since) / 1000});
+    }
+  }
+  crowdSince_ = std::move(still);
+}
+
+const game::GroundItem* LevelingEngine::lootCandidate(const LevelingView& v) const {
+  if (!v.groundItems || killSpots_.empty()) return nullptr;
+  auto now = clock_.monoMs();
+  const game::GroundItem* best = nullptr;
+  double bestD = 1e9;
+  for (const auto& it : *v.groundItems) {
+    if (std::find(c_.lootTids.begin(), c_.lootTids.end(), it.tid) == c_.lootTids.end()) continue;
+    if (lootIgnored_.count(it.id)) continue;
+    bool nearKill = std::any_of(killSpots_.begin(), killSpots_.end(), [&](const KillSpot& k) {
+      return now - k.ms <= c_.lootWindowMs && game::distance2d(k.pos, it.position) <= c_.lootRadiusM;
+    });
+    if (!nearKill) continue;
+    double d = game::distance2d(it.position, v.host->position);
+    if (d < bestD) best = &it, bestD = d;
+  }
+  return best;
+}
+
+void LevelingEngine::loot(const LevelingView& v) {
+  auto now = clock_.monoMs();
+  if (!v.groundItems) return;
+  bool present =
+      std::any_of(v.groundItems->begin(), v.groundItems->end(), [&](const game::GroundItem& g) { return g.id == lootId_; });
+  if (!present) {
+    ++looted_;
+    bus_.emit(ev::LevelingLooted{lootId_, lootTid_, now - lootStartMs_});
+    lootId_ = 0;
+    phase_ = Phase::Seeking;
+    return;
+  }
+  if (now - lootStartMs_ > c_.lootTimeoutMs) {
+    lootIgnored_[lootId_] = now;
+    bus_.emit(ev::LevelingLootSkipped{lootId_, lootTid_, "timeout"});
+    lootId_ = 0;
+    phase_ = Phase::Seeking;
+    return;
+  }
+  bool idle = v.action && v.action->kind == game::ActionKind::Idle;
+  if (idle && now - lastPickupMs_ >= c_.pickupReissueMs) {
+    lastPickupMs_ = now;
+    exec_.pickup(lootId_);
+  }
+}
+
+nlohmann::json LevelingEngine::status() const {
+  nlohmann::json j{{"phase", phaseName(phase_)},
+                   {"paused", paused_},
+                   {"kills", kills_},
+                   {"looted", looted_},
+                   {"players_near", playersNear_},
+                   {"exp", expTotal_},
+                   {"ground", {{"x", c_.x}, {"z", c_.z}, {"radius_m", c_.radiusM}}}};
+  if (target_) j["target"] = {{"id", target_}, {"tid", targetTid_}, {"name", nameOf(targetTid_)}};
+  return j;
+}
+
+}  // namespace tcg::features

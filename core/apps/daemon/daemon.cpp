@@ -4,10 +4,14 @@
 #include "features/challenge.h"
 #include "features/gathering.h"
 #include "features/host_monitor.h"
+#include "features/hunting_grounds.h"
+#include "features/leveling.h"
 #include "features/payload_executor.h"
 #include "features/session.h"
 #include "game/map_mines.h"
+#include "game/mobs.h"
 #include "game/reader.h"
+#include "game/weapons.h"
 #include "observability/event_log.h"
 #include "platform/desktop.h"
 #include "platform/files.h"
@@ -222,6 +226,24 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   features::SessionSupervisor session(acc.session, control, bus, clock, o.observe);
   features::GatheringEngine gathering(acc.route, exec, bus, clock);
   features::HostMonitor hostMonitor({}, exec, bus, clock);
+  const bool levelMode = acc.mode == config::AccountConfig::Mode::Level;
+  std::unordered_map<std::uint32_t, game::MonsterTemplate> templates;
+  auto levelingConfig = acc.leveling;
+  if (levelMode) {
+    auto mobData = game::loadMobData(acc.original);
+    features::GroundFilter gf;  // candidates around the configured ground (one island)
+    gf.xMin = acc.leveling.x - levelingConfig.groundMaxDistM - 200;
+    gf.xMax = acc.leveling.x + levelingConfig.groundMaxDistM + 200;
+    gf.zMin = acc.leveling.z - levelingConfig.groundMaxDistM - 200;
+    gf.zMax = acc.leveling.z + levelingConfig.groundMaxDistM + 200;
+    for (const auto& g : features::buildHuntingGrounds(mobData, gf))
+      if (!g.aggressive && !g.elite && !g.single)
+        levelingConfig.grounds.push_back({g.x, g.z, g.radius, g.level, static_cast<int>(g.points.size()), g.name});
+    for (auto& t : mobData.monsters) templates.emplace(t.tid, t);
+    levelingConfig.weapons = game::loadDaggers(acc.original);
+    levelingConfig.skillTable = game::loadSkillTable(acc.skillTable);
+  }
+  features::LevelingEngine leveling(levelingConfig, std::move(templates), exec, bus, clock);
   features::ChallengeCoordinator challenge(acc.challenge, exec, solver, bus, clock, !o.observe);
 
   // Incident triggers (ADR 0007).
@@ -232,7 +254,9 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     auto dumpPid = pidForDump.value_or(0);
     if (name == ev::HostDied::kName) {
       log.recordIncident("death", "the character died", dumpPid);
-      platform::notify("tcg: character died", "stopped, Incident recorded");
+      platform::notify("tcg: character died", "reviving in town, Incident recorded");
+    } else if (name == ev::LevelingStopped::kName && f.value("reason", "").rfind("died_", 0) == 0) {
+      platform::notify("tcg: Auto Leveling stopped", f.value("reason", ""));
     } else if (name == ev::InventoryFull::kName) {
       log.recordIncident("inventory_full", "no free inventory slot", dumpPid);
       platform::notify("tcg: inventory full", "Route stopped until slots are freed");
@@ -269,6 +293,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   std::optional<features::ExecutorState> execState;
   features::WorldView view;
   std::optional<game::Vitals> vitals;
+  std::optional<game::Character> character;
   std::optional<game::InventorySpace> inventory;
   // Map Mine list: rect of the Route Area (or waypoints) plus a margin, refreshed by the executor.
   std::array<int, 4> mapRect{0, 0, 0, 0};
@@ -284,7 +309,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   }
   std::int64_t lastMapRequestMs = -1'000'000, lastMapSentOkMs = -1'000'000;
   std::int64_t nextSnapshotMs = 0, nextPruneMs = clock.monoMs() + 3600'000, memoryWarnMs = 0;
-  bool routeWanted = o.startRoute && !o.observe;
+  bool routeWanted = !levelMode && o.startRoute && !o.observe;
+  bool levelWanted = levelMode && o.startRoute && !o.observe;
   bool memoryOk = false;
   int solverPid = 0;
   std::int64_t solverSpawnMs = 0;
@@ -295,15 +321,28 @@ int run(const Options& o, const std::atomic<bool>& stop) {
               {"mode", o.observe ? "observe" : "active"},
               {"session", session.status()},
               {"gathering", gathering.status()},
+              {"activity", levelMode ? "level" : "gather"},
+              {"leveling", leveling.status()},
               {"host", hostMonitor.status()},
               {"challenge", challenge.status()},
               {"memory_ok", memoryOk},
               {"executor", payload ? "payload" : "bridge"},
               {"executor_alive", execState.has_value()},
+              {"executor_last", execState ? json{{"seq", execState->lastDone}, {"error", execState->lastError}} : json()},
               {"solver", solver.available() ? solver.name() : ""}};
     if (view.host) j["position"] = {view.host->position.x, view.host->position.y, view.host->position.z};
     if (view.action) j["action"] = static_cast<int>(view.action->kind);
     if (view.mines) j["mines_visible"] = view.mines->size();
+    if (character)
+      j["character"] = {{"level", character->level},
+                        {"exp", character->exp},
+                        {"points", character->unspentPoints},
+                        {"vit", character->vit},
+                        {"int", character->intel},
+                        {"str", character->str},
+                        {"agi", character->agi},
+                        {"target", character->selectedTarget}};
+    if (view.host) j["pointers"] = {{"host", view.host->host}, {"world", view.host->world}};
     if (vitals)
       j["vitals"] = {
           {"hp", vitals->hp}, {"max_hp", vitals->maxHp}, {"mp", vitals->mp}, {"max_mp", vitals->maxMp}, {"dead", vitals->dead}};
@@ -364,10 +403,45 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         bool ok = !routeWanted && view.host.has_value();
         if (ok) exec.moveTo({req.value("x", 0.0F), req.value("y", view.host->position.y), req.value("z", 0.0F)});
         server.send(msg.client, json{{"type", "move.to"}, {"sent", ok}}.dump());
+      } else if (type == "payload.cmd") {  // debug: raw Payload verb, Route stopped only
+        bool sent = !routeWanted && !levelWanted && exec.raw(req.value("line", std::string{}));
+        server.send(msg.client, json{{"type", "payload.cmd"}, {"sent", sent}}.dump());
+      } else if (type == "mem.read") {  // debug: raw read for live RE (tcg peek)
+        auto addr = req.value("addr", std::uint32_t{0});
+        auto len = std::min<std::size_t>(req.value("len", std::size_t{64}), 4096);
+        std::vector<std::byte> buf(len);
+        json r{{"type", "mem.read"}, {"addr", addr}};
+        if (memory && memory->read(addr, buf)) {
+          static constexpr char kHex[] = "0123456789abcdef";
+          std::string hex;
+          for (auto b : buf) {
+            auto v = std::to_integer<unsigned>(b);
+            hex += kHex[v >> 4];
+            hex += kHex[v & 15];
+          }
+          r["hex"] = hex;
+          if (view.host) r["host"] = view.host->host;
+        } else {
+          r["error"] = "unreadable";
+        }
+        server.send(msg.client, r.dump());
       } else if (type == "relog") {
         session.requestRelog("cli");
         server.send(msg.client, json{{"type", "ok"}}.dump());
+      } else if (type == "level.start" || type == "level.stop") {
+        levelWanted = type == "level.start" && levelMode && !o.observe;
+        if (levelWanted && req.value("here", false) && view.host) {
+          leveling.stop("ground_moved");
+          leveling.setGround(view.host->position.x, view.host->position.z);
+        }
+        if (!levelWanted) leveling.stop();
+        server.send(msg.client,
+                    json{{"type", levelMode ? "ok" : "error"}, {"error", levelMode ? "" : "mode is not level"}}.dump());
       } else if (type == "route.start" || type == "route.stop") {
+        if (levelMode && type == "route.start") {
+          server.send(msg.client, json{{"type", "error"}, {"error", "mode is level"}}.dump());
+          continue;
+        }
         routeWanted = type == "route.start" && !o.observe;
         if (!routeWanted) gathering.stop();
         server.send(msg.client, json{{"type", "ok"}}.dump());
@@ -415,6 +489,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     if (!pid) memory.reset();
     view = {};
     vitals.reset();
+    character.reset();
     inventory.reset();
     memoryOk = false;
     if (memory && memory->ok()) {
@@ -424,10 +499,11 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         view.action = reader.action(*view.host);
         view.mines = reader.mines(*view.host);
         vitals = reader.vitals(*view.host);
+        character = reader.character(*view.host);
         inventory = reader.inventory(*view.host);
         memoryOk = true;
         auto now = clock.monoMs();
-        if (execState && now - lastMapRequestMs >= acc.route.mapRefreshMs) {
+        if (!levelMode && execState && now - lastMapRequestMs >= acc.route.mapRefreshMs) {
           lastMapRequestMs = now;
           if (exec.requestMapMines(mapRect[0], mapRect[1], mapRect[2], mapRect[3])) lastMapSentOkMs = now;
         }
@@ -465,6 +541,22 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     if (hostMonitor.takeRelogRequest()) session.requestRelog("still dead after revive attempts");
     gathering.setPaused(!ready || challenge.active() || hostMonitor.blocksRoute());
     gathering.tick(view);
+    if (levelWanted && ready && leveling.phase() == features::LevelingEngine::Phase::Stopped)
+      leveling.start(character ? character->level : 0);
+    leveling.setPaused(!ready || challenge.active());
+    if (levelMode && leveling.phase() != features::LevelingEngine::Phase::Stopped && memory && memory->ok() && view.host) {
+      game::GameReader reader(*memory);
+      features::LevelingView lv{view.host,
+                                view.action,
+                                character,
+                                vitals,
+                                reader.monsters(*view.host),
+                                reader.skills(*view.host),
+                                reader.items(*view.host),
+                                reader.groundItems(*view.host),
+                                reader.players(*view.host)};
+      leveling.tick(lv);
+    }
     if (!ready || challenge.active() || hostMonitor.blocksRoute() ||
         gathering.phase() == features::GatheringEngine::Phase::Stopped)
       lastGatherMs = clock.monoMs();
@@ -493,6 +585,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     }
   }
   gathering.stop();
+  leveling.stop();
   if (solverPid > 0) platform::terminate(solverPid);
   bus.emit(ev::DaemonStopped{stop ? "signal" : "time_limit"});
   return 0;

@@ -90,9 +90,25 @@ bool PayloadExecutor::requestMapMines(int xMin, int zMin, int xMax, int zMax) {
 }
 
 bool PayloadExecutor::reviveInTown() {
-  // Disabled: 0x5cab40 is a thiscall (ecx = network object), not the cdecl the Payload assumed;
-  // calling it would crash the Client. Phase 0.4 step 8 maps the real revive path.
-  return false;
+  // C2S 0x04 sent by the Payload itself through send_game_data (re/notes/host-vitals-inventory.md).
+  return raw("revive");
+}
+
+bool PayloadExecutor::raw(const std::string& verbAndArgs) {
+  if (!server_.connected() || !ready_) return false;
+  push(verbAndArgs);
+  return true;
+}
+
+bool PayloadExecutor::selectTarget(std::uint32_t id) { return raw("select\t" + std::to_string(id)); }
+bool PayloadExecutor::normalAttack() { return raw("attack"); }
+bool PayloadExecutor::castSkill(int skill) { return raw("cast\t" + std::to_string(skill)); }
+bool PayloadExecutor::useItem(int slot) { return raw("useitem\t" + std::to_string(slot)); }
+bool PayloadExecutor::sit(bool down) { return raw(down ? "sit" : "stand"); }
+bool PayloadExecutor::pickup(std::uint32_t id) { return raw("pickup\t" + std::to_string(id)); }
+bool PayloadExecutor::addStatusPoints(int vit, int intel, int str, int agi) {
+  return raw("points\t" + std::to_string(vit) + "\t" + std::to_string(intel) + "\t" + std::to_string(str) + "\t" +
+             std::to_string(agi));
 }
 
 }  // namespace tcg::features

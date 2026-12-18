@@ -27,3 +27,7 @@ logs/
 
 # Local link to the original install (never tracked: a checkout would replace the real folder)
 /The Classic PW 1.4.4
+
+# Reverse-engineering toolchain (scripts/re-setup)
+/tools/
+/re/.venv/

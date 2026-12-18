@@ -1,6 +1,6 @@
 # Disassemble: python3 disasm.py 0xSTART 0xEND
 import sys
-sys.path.insert(0, "/tmp/re")
+sys.path.insert(0, __import__("os").path.dirname(__file__))
 from lib import *  # noqa
 
 proj = openproj()

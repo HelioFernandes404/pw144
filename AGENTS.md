@@ -44,7 +44,7 @@ build/core/tcg prepare-client --account 1              # Client copy, patched + 
 build/core/tcgd --account 1 [--hours 24]               # Daemon: login, Route, Challenge, solver
 build/core/tcgd --account 1 --observe                  # read-only attach to a running Client
 build/core/tcg status | stats --hours 24 | relog | read-state --pid P | dump --pid P --out F
-build/core/tcg route-stop | route-start | map-mines | map-request | move-to --x X --z Z
+build/core/tcg route-stop | route-start | level-start | level-stop | map-mines | map-request | move-to --x X --z Z
 ```
 
 The Daemon launches the Client itself (subreaper), so `/proc/<pid>/mem` is readable with

@@ -1,7 +1,7 @@
 # Finds the Lua 5.1 C API inside ELEMENTCLIENT.EXE (statically linked) by its string anchors.
-# Usage: python3 lua_api.py   (needs the analyzed project /tmp/re/proj, see re/ghidra/README.md)
+# Usage: python3 lua_api.py   (scripts/re re/ghidra/lua_api.py; see re/ghidra/README.md)
 import sys
-sys.path.insert(0, "/tmp/re")
+sys.path.insert(0, __import__("os").path.dirname(__file__))
 from lib import *  # noqa
 
 proj = openproj()

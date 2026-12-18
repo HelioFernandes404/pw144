@@ -33,14 +33,55 @@ struct Mine {
   const MineInfo* info = nullptr;  // never null for values returned by mines()
 };
 
+struct OtherPlayer {
+  std::uint32_t id = 0;
+  Vec3 position;
+};
+
+struct GroundItem {
+  std::uint32_t id = 0, tid = 0;  // tid = item id (elements.data)
+  Vec3 position;
+};
+
 struct Vitals {
   int hp = 0, maxHp = 0, mp = 0, maxMp = 0;
   bool dead = false;
+  bool sitting = false;  // meditating (host state bit 5)
 };
 
 struct InventorySpace {
   int capacity = 0;
   int free = 0;
+};
+
+struct InventoryItem {
+  int slot = 0;
+  std::uint32_t tid = 0;
+  int count = 0;
+};
+
+// re/notes/combat-natives.md
+struct Character {
+  std::uint32_t id = 0;
+  int level = 0, exp = 0, unspentPoints = 0;
+  int vit = 0, intel = 0, str = 0, agi = 0;
+  std::uint32_t selectedTarget = 0;  // 0 none
+};
+
+struct Skill {
+  int id = 0, level = 0;
+  int cooldownMs = 0, cooldownMaxMs = 0;  // remaining / total
+};
+
+struct Monster {
+  std::uint32_t id = 0, tid = 0;
+  int level = 0;
+  int hp = 0, maxHp = 0;     // 0 until selected: the server sends HP for the selected target only
+  std::uint32_t target = 0;  // who it attacks; 0 (never selected) or kNoTarget when none
+  bool selectable = false;   // host_select_target refuses while false
+  Vec3 position;
+  static constexpr std::uint32_t kNoTarget = 0xffffffffu;
+  bool hasTarget() const { return target != 0 && target != kNoTarget; }
 };
 
 class GameReader {
@@ -54,6 +95,16 @@ class GameReader {
   // re/notes/host-vitals-inventory.md
   std::optional<Vitals> vitals(const HostState& host) const;
   std::optional<InventorySpace> inventory(const HostState& host) const;
+  // Other players in view (re/notes/players.md).
+  std::optional<std::vector<OtherPlayer>> players(const HostState& host) const;
+  // Items lying on the ground (matter objects with the ground-item flag).
+  std::optional<std::vector<GroundItem>> groundItems(const HostState& host) const;
+  // Occupied slots of the main pack.
+  std::optional<std::vector<InventoryItem>> items(const HostState& host) const;
+  std::optional<Character> character(const HostState& host) const;
+  std::optional<std::vector<Skill>> skills(const HostState& host) const;
+  // Monsters (CECMonster) in the NPC manager; service NPCs are skipped.
+  std::optional<std::vector<Monster>> monsters(const HostState& host) const;
 
  private:
   const platform::Memory& m_;

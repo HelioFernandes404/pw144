@@ -69,6 +69,22 @@ void runOne() {
     ok = tcg::payload::moveTo(std::strtof(arg(2), nullptr), std::strtof(arg(3), nullptr), std::strtof(arg(4), nullptr), error);
   else if (verb == "gather" && f.size() >= 3)
     ok = tcg::payload::gather(static_cast<int>(std::strtol(arg(2), nullptr, 10)), error);
+  else if (verb == "select" && f.size() >= 3)
+    ok = tcg::payload::selectTarget(static_cast<int>(std::strtoul(arg(2), nullptr, 0)), error);
+  else if (verb == "attack")
+    ok = tcg::payload::normalAttack(error);
+  else if (verb == "cast" && f.size() >= 3)
+    ok = tcg::payload::castSkill(std::atoi(arg(2)), error);
+  else if (verb == "useitem" && f.size() >= 3)
+    ok = tcg::payload::useItem(std::atoi(arg(2)), error);
+  else if (verb == "points" && f.size() >= 6)
+    ok = tcg::payload::setStatusPoints(std::atoi(arg(2)), std::atoi(arg(3)), std::atoi(arg(4)), std::atoi(arg(5)), error);
+  else if (verb == "sit" || verb == "stand")
+    ok = tcg::payload::sit(verb == "sit", error);
+  else if (verb == "pickup" && f.size() >= 3)
+    ok = tcg::payload::pickup(static_cast<int>(std::strtoul(arg(2), nullptr, 0)), error);
+  else if (verb == "revive")
+    ok = tcg::payload::reviveInTown(error);
   else if (verb == "stop")
     ok = tcg::payload::stopMove(error);
   else if (verb == "settext" && f.size() >= 4)

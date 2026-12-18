@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Runs a reverse-engineering script with the repo's toolchain (scripts/re-setup first).
+#   scripts/re re/ghidra/decomp.py 0x8513e0 callers:0x5cab40
+#   scripts/re re/ghidra/disasm.py 0xb3b4b0 0xb3b560
+#   scripts/re python   # REPL with pyghidra/capstone/lief
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+export JAVA_HOME=$root/tools/jdk-25.0.5.1+2
+export GHIDRA_INSTALL_DIR=$root/tools/ghidra_12.2_PUBLIC
+export TCG_RE_PROJ=${TCG_RE_PROJ:-$root/tools/re-proj}
+export TCG_CLIENT_EXE="$root/The Classic PW 1.4.4/ELEMENTCLIENT.EXE"
+[[ -d $GHIDRA_INSTALL_DIR ]] || { echo "run scripts/re-setup first" >&2; exit 1; }
+[[ ${1:-} == python ]] && shift
+exec uv run --project "$root/re" python "$@"

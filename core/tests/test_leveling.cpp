@@ -1,0 +1,458 @@
+#include "fakes.h"
+#include "features/leveling.h"
+
+#include <catch_amalgamated.hpp>
+
+using namespace tcg;
+using M = game::Monster;
+
+namespace {
+constexpr std::uint32_t kMe = 0x8d4c0;
+
+game::MonsterTemplate tmpl(std::uint32_t tid, const char* name, int level, int hp, int exp) {
+  game::MonsterTemplate t;
+  t.tid = tid;
+  t.name = name;
+  t.level = level;
+  t.hp = hp;
+  t.exp = exp;
+  return t;
+}
+
+struct Rig {
+  platform::FakeClock clock;
+  observability::RecordingBus bus;
+  test::FakeExecutor exec;
+  features::LevelingEngine eng;
+  features::LevelingView v;
+
+  static features::LevelingConfig cfg() {
+    features::LevelingConfig c;
+    c.x = 0;
+    c.z = 0;
+    c.radiusM = 40;
+    return c;
+  }
+  static std::unordered_map<std::uint32_t, game::MonsterTemplate> templates() {
+    return {{25091, tmpl(25091, "Raia Filhote", 7, 297, 37)},
+            {25092, tmpl(25092, "Sereia Fantasma", 7, 297, 39)},
+            {25108, tmpl(25108, "Medusa", 9, 475, 47)},
+            {30000, tmpl(30000, "Boss", 15, 5000, 900)}};
+  }
+  explicit Rig(features::LevelingConfig c = cfg()) : eng(c, templates(), exec, bus, clock) {
+    v.host = game::HostState{1, 2, {0, 0, 0}};
+    v.action = game::ActionState{};
+    v.character = game::Character{kMe, 8, 1000, 0, 7, 5, 7, 41, 0};
+    v.vitals = game::Vitals{281, 281, 204, 204, false, false};
+    v.monsters = std::vector<M>{};
+    v.skills = std::vector<game::Skill>{{167, 1, 0, 3600000}, {1111, 1, 0, 3000}};
+    v.items = std::vector<game::InventoryItem>{{3, 8617, 10}, {4, 8618, 1}};
+    eng.start(8);
+  }
+  void tick(std::int64_t ms = 250) {
+    clock.advance(ms);
+    eng.tick(v);
+  }
+  M mob(std::uint32_t id, std::uint32_t tid, int level, float x, float z) {
+    return M{id, tid, level, 0, 0, 0, true, {x, 0, z}};  // unselected mobs read target 0
+  }
+};
+}  // namespace
+
+TEST_CASE("picks the best exp/HP mob nearby, skips others' fights, too high and outside the ground") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(1, 25108, 9, 5, 0),    // lower exp/HP
+                                r.mob(2, 25092, 7, 10, 0),   // best
+                                r.mob(3, 30000, 15, 2, 0),   // > level + 3
+                                r.mob(4, 25092, 7, 3, 0),    // fights another player
+                                r.mob(5, 25092, 7, 60, 0)};  // outside the ground
+  (*r.v.monsters)[3].target = 0x1234;
+  r.tick();
+  REQUIRE(r.exec.count("select") == 1);
+  CHECK(r.exec.log[0] == "select 2");
+  CHECK(r.exec.log[1] == "attack");
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Fighting);
+}
+
+TEST_CASE("fight: skill on cooldown 0, kill counted with exp gain") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  r.v.character->selectedTarget = 2;
+  (*r.v.monsters)[0].hp = 297;
+  (*r.v.monsters)[0].maxHp = 297;
+  (*r.v.monsters)[0].target = kMe;
+  r.tick(2000);
+  CHECK(r.exec.last() == "cast 1111");
+  (*r.v.skills)[1].cooldownMs = 2500;
+  r.tick(2000);
+  CHECK(r.exec.count("cast") == 1);
+  r.v.monsters->clear();  // died and vanished
+  r.v.character->exp = 1039;
+  r.v.character->selectedTarget = 0;
+  r.tick();
+  auto k = r.bus.named("leveling.kill");
+  REQUIRE(k.size() == 1);
+  CHECK(k[0].fields["exp"] == 39);
+  CHECK(k[0].fields["name"] == "Sereia Fantasma");
+  CHECK(r.eng.kills() == 1);
+}
+
+TEST_CASE("select refused three times: the mob is skipped") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  for (int i = 0; i < 4; ++i) r.tick(1600);
+  CHECK(r.exec.count("select") == 3);
+  REQUIRE(r.bus.named("leveling.target_skipped").size() == 1);
+  CHECK(r.bus.named("leveling.target_skipped")[0].fields["reason"] == "select_refused");
+  r.tick();
+  CHECK(r.exec.count("select") == 3);  // ignored for a while
+}
+
+TEST_CASE("a mob attacking us comes first, even an excluded one") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0), r.mob(3, 30000, 15, 20, 0)};
+  (*r.v.monsters)[1].target = kMe;
+  r.tick();
+  CHECK(r.exec.log[0] == "select 3");
+  CHECK(r.bus.named("leveling.target_chosen")[0].fields["defending"] == true);
+}
+
+TEST_CASE("potion below 50% HP; out of potions goes on and meditates at 30%") {
+  Rig r;
+  r.v.vitals->hp = 120;  // 43%
+  r.tick();
+  CHECK(r.exec.log[0] == "useitem 3");
+  r.tick(1000);
+  CHECK(r.exec.count("useitem") == 1);  // gap
+  r.v.items->clear();
+  r.tick(10'000);
+  r.tick(10'000);
+  CHECK(r.bus.named("leveling.out_of_potions").size() == 1);  // once
+  CHECK(r.eng.phase() != features::LevelingEngine::Phase::Stopped);
+  r.v.vitals->hp = 80;  // 28%, nobody on us
+  r.tick();
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
+}
+
+TEST_CASE("the cheapest HP potion in the bag is used first") {
+  Rig r;
+  r.v.items = std::vector<game::InventoryItem>{{4, 8618, 1}, {9, 8612, 3}, {3, 8617, 10}};
+  r.v.vitals->hp = 120;
+  r.tick();
+  CHECK(r.exec.log[0] == "useitem 3");
+  r.v.items = std::vector<game::InventoryItem>{{4, 8618, 1}, {9, 8612, 3}};
+  r.tick(10'001);
+  CHECK(r.exec.last() == "useitem 4");
+}
+
+TEST_CASE("no meditation in the loop by default: 64% HP keeps fighting") {
+  Rig r;
+  r.v.vitals->hp = 180;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Fighting);
+  CHECK(r.exec.count("sit") == 0);
+}
+
+TEST_CASE("rest (when enabled) below 70% HP, retry sitting, stand when recovered") {
+  features::LevelingConfig c = Rig::cfg();
+  c.restHpPct = 70;
+  c.restMpPct = 50;
+  Rig r(c);
+  r.v.vitals->hp = 180;  // 64%
+  r.tick();
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
+  r.tick();
+  CHECK(r.exec.last() == "sit");
+  r.tick(2100);  // the server refused: retry
+  CHECK(r.exec.count("sit") == 2);
+  r.v.vitals->sitting = true;
+  r.v.vitals->hp = 275;
+  r.tick(2100);
+  CHECK(r.exec.last() == "stand");
+  CHECK(r.bus.named("leveling.rest_ended")[0].fields["reason"] == "recovered");
+}
+
+TEST_CASE("outside the ground: walk back to its center") {
+  Rig r;
+  r.v.host->position = {100, 5, 0};
+  r.tick();
+  r.tick();
+  CHECK(r.exec.last() == "moveto 0 0");
+  r.v.host->position = {10, 5, 0};
+  r.tick();
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Seeking);
+}
+
+TEST_CASE("death: wait for the revive, meditate, walk back; 3 deaths in a row stop it") {
+  Rig r;
+  r.v.vitals->dead = true;
+  r.tick();
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Dead);
+  r.tick(5000);
+  CHECK(r.exec.log.empty());  // HostMonitor sends the revive
+  r.v.vitals = game::Vitals{35, 281, 25, 204, false, false};
+  r.v.host->position = {300, 0, 300};  // in town
+  r.tick();
+  CHECK(r.bus.named("leveling.recovered").size() == 1);
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
+  r.tick();
+  CHECK(r.exec.last() == "sit");
+  r.v.vitals->sitting = true;
+  r.v.vitals->hp = 260;
+  r.tick(2100);
+  r.tick();
+  r.tick();
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Returning);
+  CHECK(r.exec.last() == "moveto 0 0");
+
+  // lower band for 30 min: a lv 11 mob (8 + 3) is not chosen now
+  r.v.host->position = {0, 0, 0};
+  r.v.monsters = std::vector<M>{r.mob(9, 25108, 11, 3, 0)};
+  r.tick();
+  r.tick();
+  CHECK(r.exec.count("select") == 0);
+
+  for (int d = 2; d <= 3; ++d) {
+    r.v.vitals->dead = true;
+    r.tick();
+    r.v.vitals->dead = false;
+    r.tick();
+  }
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Stopped);
+  CHECK(r.bus.named("leveling.stopped")[0].fields["reason"] == "died_3_in_a_row");
+}
+
+TEST_CASE("kill seen as a cleared selection plus an exp gain (HP reads 0/0 again)") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  r.v.character->selectedTarget = 2;
+  (*r.v.monsters)[0].hp = 120;
+  (*r.v.monsters)[0].maxHp = 297;
+  r.tick(1000);
+  (*r.v.monsters)[0].hp = 0;  // what the Client shows after the death
+  (*r.v.monsters)[0].maxHp = 0;
+  (*r.v.monsters)[0].target = 0;
+  r.v.character->selectedTarget = 0;
+  r.v.character->exp = 1039;
+  r.tick();
+  CHECK(r.bus.named("leveling.kill").size() == 1);
+  CHECK(r.bus.named("leveling.target_skipped").empty());
+}
+
+TEST_CASE("an unselectable target does not spend select attempts") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  (*r.v.monsters)[0].selectable = false;
+  for (int i = 0; i < 6; ++i) r.tick(1600);
+  CHECK(r.exec.count("select") == 1);
+  CHECK(r.bus.named("leveling.target_skipped").empty());
+  (*r.v.monsters)[0].selectable = true;
+  r.tick(1600);
+  CHECK(r.exec.count("select") == 2);
+}
+
+TEST_CASE("loot: potions near our kill are picked up; far ones and other items are not") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 20, 0)};
+  r.tick();
+  r.v.character->selectedTarget = 2;
+  (*r.v.monsters)[0].hp = 100;
+  (*r.v.monsters)[0].maxHp = 297;
+  r.tick();
+  r.v.monsters->clear();
+  r.v.character->selectedTarget = 0;
+  r.v.character->exp = 1039;
+  r.v.groundItems = std::vector<game::GroundItem>{{0xc1, 8618, {21, 0, 1}},   // potion at the kill spot
+                                                  {0xc2, 335, {20, 0, 0}},    // not a potion
+                                                  {0xc3, 8648, {60, 0, 0}}};  // potion far from our kill
+  r.tick();                                                                   // kill
+  r.tick();
+  CHECK(r.exec.last() == "pickup 193");
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Looting);
+  r.v.groundItems->erase(r.v.groundItems->begin());
+  r.tick();
+  REQUIRE(r.bus.named("leveling.looted").size() == 1);
+  CHECK(r.bus.named("leveling.looted")[0].fields["tid"] == 8618);
+  r.tick();
+  CHECK(r.exec.count("pickup") == 1);
+}
+
+TEST_CASE("loot: an item that stays (another player's) is given up after the timeout") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 5, 0)};
+  r.tick();
+  r.v.character->selectedTarget = 2;
+  r.tick();
+  r.v.monsters->clear();
+  r.v.character->selectedTarget = 0;
+  r.v.character->exp = 1039;
+  r.v.groundItems = std::vector<game::GroundItem>{{0xc1, 8617, {5, 0, 0}}};
+  r.tick();
+  r.tick();
+  for (int i = 0; i < 9; ++i) r.tick(2500);
+  CHECK(r.bus.named("leveling.loot_skipped").size() == 1);
+  CHECK(r.exec.count("pickup") > 1);  // re-issued while idle
+  auto picks = r.exec.count("pickup");
+  r.tick();
+  CHECK(r.exec.count("pickup") == picks);  // ignored now
+}
+
+TEST_CASE("mobs near another player are left alone; a player staying in the ground is reported") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0), r.mob(3, 25091, 7, 30, 0)};
+  r.v.players = std::vector<game::OtherPlayer>{{0x70fb0, {5, 0, 0}}};
+  r.tick();
+  CHECK(r.exec.log[0] == "select 3");
+  r.eng.stop();
+  r.eng.start(8);
+  r.v.monsters->clear();
+  for (int i = 0; i < 26; ++i) r.tick(5000);
+  REQUIRE(r.bus.named("leveling.ground_crowded").size() == 1);
+  CHECK(r.bus.named("leveling.ground_crowded")[0].fields["player_id"] == 0x70fb0);
+}
+
+TEST_CASE("stuck on a target (no damage, not closer) for 15 s: unreachable, skipped for 5 min") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 20, 0)};
+  r.tick();
+  r.v.character->selectedTarget = 2;
+  (*r.v.monsters)[0].hp = 297;
+  (*r.v.monsters)[0].maxHp = 297;
+  r.v.host->position = {5, 0, 0};  // walked closer: progress
+  r.tick(5000);
+  for (int i = 0; i < 4; ++i) r.tick(4000);  // stays 15 m away, no damage
+  auto s = r.bus.named("leveling.target_skipped");
+  REQUIRE(s.size() == 1);
+  CHECK(s[0].fields["reason"] == "unreachable");
+  r.tick(120'000);
+  CHECK(r.exec.count("select") == 1);  // still ignored after 2 min
+}
+
+TEST_CASE("HP <= 20%, mobs on us, no HP potion: flee away from them, then meditate") {
+  Rig r;
+  r.v.items->clear();
+  r.v.vitals->hp = 50;  // 18% of 281
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, -2, 0)};
+  (*r.v.monsters)[0].target = kMe;
+  r.tick();
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Fleeing);
+  CHECK(r.exec.last() == "moveto 60 0");  // away from the mob at x = -2
+  REQUIRE(r.bus.named("leveling.flee_started").size() == 1);
+  r.tick(3100);
+  CHECK(r.exec.count("moveto") == 2);
+  (*r.v.monsters)[0].target = M::kNoTarget;  // gave up the chase
+  r.tick();
+  CHECK(r.bus.named("leveling.flee_ended")[0].fields["reason"] == "safe");
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
+  r.tick();
+  CHECK(r.exec.last() == "sit");
+}
+
+TEST_CASE("at 30% HP with mobs on us and potions in the bag: keeps fighting, never picks a new mob") {
+  Rig r;
+  r.v.vitals->hp = 80;  // 28% of 281
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  CHECK(r.exec.count("select") == 0);  // not attacked: meditate instead of a new fight
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
+}
+
+TEST_CASE("Full DEX points at level up: STR up to the weapon requirement, rest DEX; retried, then reported") {
+  features::LevelingConfig c = Rig::cfg();
+  c.weapons = {{1, 4, 5, 9, 32}, {2, 7, 7, 15, 32}, {3, 10, 9, 22, 32}};
+  Rig r(c);
+  r.v.character->level = 10;
+  r.v.character->str = 7;
+  r.v.character->unspentPoints = 5;
+  r.tick();
+  CHECK(r.exec.log[0] == "points 0 0 2 3");
+  auto e = r.bus.named("leveling.points_spent");
+  REQUIRE(e.size() == 1);
+  CHECK(e[0].fields["str_target"] == 9);
+  r.tick(1000);
+  CHECK(r.exec.count("points") == 1);  // waits for the server
+  r.tick(5000);
+  r.tick(5000);
+  CHECK(r.exec.count("points") == 3);
+  r.tick(5000);
+  r.tick(5000);
+  CHECK(r.exec.count("points") == 3);
+  CHECK(r.bus.named("leveling.points_failed").size() == 1);
+  r.v.character->unspentPoints = 0;
+  r.tick(5000);
+  r.v.character->unspentPoints = 5;  // next level
+  r.tick();
+  CHECK(r.exec.count("points") == 4);
+}
+
+TEST_CASE("auto Rotation: learned curse first, then longest cooldown; MP and exclusions respected; buffs between fights") {
+  features::LevelingConfig c = Rig::cfg();
+  c.skills = {};
+  c.buffs = {1097};
+  c.buffEveryMs = 60'000;
+  auto add = [&](int id, int type, int cls, int mp, int cd) {
+    c.skillTable[id] = game::SkillInfo{id, "", type, cls, 0, mp, cd, 0};
+  };
+  add(1111, 1, 5, 2, 3000);
+  add(1118, 1, 5, 10, 6000);
+  add(1121, 1, 5, 500, 8000);  // not enough MP
+  add(1180, 3, 5, 40, 15000);  // curse
+  add(167, 2, 255, 0, 3'600'000);
+  add(1097, 2, 5, 26, 60000);
+  add(1, 1, 0, 2, 3000);  // another class
+  Rig r(c);
+  r.v.skills = std::vector<game::Skill>{{1111, 1, 0, 3000},     {1118, 1, 0, 6000},  {1121, 1, 0, 8000}, {1180, 1, 0, 15000},
+                                        {167, 1, 0, 3'600'000}, {1097, 1, 0, 60000}, {1, 1, 0, 3000}};
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  CHECK(r.exec.log[0] == "cast 1097");  // buff before the pull
+  r.tick(400);
+  CHECK(r.exec.count("select") == 1);
+  r.v.character->selectedTarget = 2;
+  (*r.v.monsters)[0].maxHp = 297;
+  (*r.v.monsters)[0].hp = 297;
+  r.tick(100);
+  CHECK(r.exec.last() == "cast 1180");
+  (*r.v.skills)[3].cooldownMs = 15000;
+  r.tick(2000);
+  CHECK(r.exec.last() == "cast 1118");
+  (*r.v.skills)[1].cooldownMs = 6000;
+  r.tick(2000);
+  CHECK(r.exec.last() == "cast 1111");
+  CHECK(r.exec.count("cast 167") == 0);
+  CHECK(r.exec.count("cast 1121") == 0);
+  CHECK(r.exec.count("cast 1 ") == 0);
+}
+
+TEST_CASE("ground too low for the level: move to the nearest ground +1 (else 0..+2), once per level") {
+  features::LevelingConfig c = Rig::cfg();
+  c.grounds = {{0, 0, 30, 7, 6, "here lv7"},        {300, 0, 40, 10, 6, "lv10 near"},
+               {200, 0, 40, 9, 6, "lv9 nearer"},    {250, 0, 20, 10, 2, "lv10 too few points"},
+               {900, 0, 40, 10, 6, "lv10 too far"}, {150, 0, 40, 12, 6, "lv12 above band"}};
+  Rig r(c);
+  r.v.character->level = 9;
+  r.tick();
+  auto e = r.bus.named("leveling.ground_changed");
+  REQUIRE(e.size() == 1);
+  CHECK(e[0].fields["name"] == "lv10 near");
+  CHECK(e[0].fields["radius_m"] == 55.0);
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Returning);
+  r.tick();
+  CHECK(r.exec.last() == "moveto 300 0");
+  r.v.host->position = {300, 0, 0};
+  for (int i = 0; i < 3; ++i) r.tick(1000);
+  CHECK(r.bus.named("leveling.ground_changed").size() == 1);  // lv10 ground at lv9: stays
+}
+
+TEST_CASE("ground at the character's level: stays") {
+  features::LevelingConfig c = Rig::cfg();
+  c.grounds = {{0, 0, 30, 7, 6, "here lv7"}, {300, 0, 40, 9, 6, "lv9"}};
+  Rig r(c);  // level 8
+  r.tick();
+  CHECK(r.bus.named("leveling.ground_changed").empty());
+}

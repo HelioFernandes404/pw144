@@ -3,6 +3,7 @@
 // wrong types and impossible values are errors (ADR: Q13).
 #include "features/challenge.h"
 #include "features/gathering.h"
+#include "features/leveling.h"
 #include "features/session.h"
 
 #include <filesystem>
@@ -15,6 +16,8 @@ struct AccountConfig {
   std::string role;
   std::string area = "The Classic PW";
   std::string keyringApp = "theclassicpw";
+  enum class Mode { Gather, Level };  // [account] mode: one activity per Account
+  Mode mode = Mode::Gather;
 
   std::filesystem::path original;  // untouched install, read only
   std::filesystem::path copy;      // this Account's Client copy
@@ -27,10 +30,12 @@ struct AccountConfig {
   bool noTreeCollision = false;   // [client] no_tree_collision: swap trees.pck/grasses.pck in the copy
 
   features::RouteConfig route;
+  features::LevelingConfig leveling;  // [leveling]; required when mode = "level"
   features::SessionConfig session;
   features::ChallengeConfig challenge;
 
-  std::filesystem::path runDir;  // events, snapshots, incidents
+  std::filesystem::path skillTable;  // re/data/skills.jsonl under the repository root
+  std::filesystem::path runDir;      // events, snapshots, incidents
   std::filesystem::path socketPath;
   std::uint64_t incidentCapBytes = 100ull << 30;
   int retentionDays = 30;

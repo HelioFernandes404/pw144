@@ -9,7 +9,18 @@ bool verifyBuild(std::string& why);
 
 bool moveTo(float x, float z, float y, std::string& error);
 bool gather(int mineId, std::string& error);
+bool pickup(int itemId, std::string& error);  // ground item (Pickup mode 0)
 bool stopMove(std::string& error);
+// Combat (thiscall on host): select target id, normal attack / skill on the selected target,
+// use the item in main-pack slot.
+bool selectTarget(int id, std::string& error);
+bool normalAttack(std::string& error);
+bool castSkill(int skill, std::string& error);
+bool useItem(int slot, std::string& error);
+// C2S 0x16: spend attribute points (validated against host unspent points first).
+bool sit(bool down, std::string& error);
+bool reviveInTown(std::string& error);  // C2S 0x04, only while dead  // meditate (C2S 0x2e) / stand (0x2f)
+bool setStatusPoints(int vit, int intel, int str, int agi, std::string& error);
 bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error);
 bool dialogCommand(const char* dialog, const char* command, std::string& error);
 bool dialogVisible(const char* dialog);

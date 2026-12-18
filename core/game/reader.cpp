@@ -89,6 +89,65 @@ std::optional<std::vector<Mine>> GameReader::mines(const HostState& h) const {
   return out;
 }
 
+std::optional<std::vector<OtherPlayer>> GameReader::players(const HostState& h) const {
+  auto man = m_.u32(h.world + off::world::player_manager);
+  if (!man || !*man || m_.u32(*man) != off::else_player_manager::vtable) return std::nullopt;
+  auto buckets = m_.u32(*man + off::else_player_manager::buckets);
+  auto count = m_.u32(*man + off::else_player_manager::bucket_count);
+  if (!buckets || !count || *count < 1 || *count > 4096) return std::nullopt;
+  std::vector<std::uint32_t> heads(*count);
+  if (!m_.read(*buckets, std::as_writable_bytes(std::span(heads)))) return std::nullopt;
+  std::vector<OtherPlayer> out;
+  std::unordered_set<std::uint32_t> seen;
+  for (auto node : heads) {
+    while (node) {
+      if (!seen.insert(node).second || seen.size() > 8192) return std::nullopt;  // changed mid-walk
+      auto next = m_.u32(node + off::hash_node::next);
+      auto obj = m_.u32(node + off::hash_node::object);
+      auto key = m_.u32(node + off::hash_node::key);
+      if (!next || !obj || !key) return std::nullopt;
+      node = *next;
+      if (!*obj || m_.u32(*obj) != off::else_player::vtable) continue;
+      auto id = m_.u32(*obj + off::else_player::id);
+      auto pos = m_.vec3(*obj + off::world_object::position);
+      if (!id || !pos || *id != *key || std::isnan(pos->x)) continue;
+      out.push_back(OtherPlayer{*id, *pos});
+    }
+  }
+  return out;
+}
+
+std::optional<std::vector<GroundItem>> GameReader::groundItems(const HostState& h) const {
+  auto man = m_.u32(h.world + off::world::matter_manager);
+  if (!man || !*man || m_.u32(*man) != off::object_manager::vtable) return std::nullopt;
+  auto buckets = m_.u32(*man + off::object_manager::buckets);
+  auto count = m_.u32(*man + off::object_manager::bucket_count);
+  if (!buckets || !count || *count < 1 || *count > 4096) return std::nullopt;
+  std::vector<std::uint32_t> heads(*count);
+  if (!m_.read(*buckets, std::as_writable_bytes(std::span(heads)))) return std::nullopt;
+  std::vector<GroundItem> out;
+  std::unordered_set<std::uint32_t> seen;
+  for (auto node : heads) {
+    while (node) {
+      if (!seen.insert(node).second || seen.size() > 8192) return std::nullopt;  // changed mid-walk
+      auto next = m_.u32(node + off::hash_node::next);
+      auto obj = m_.u32(node + off::hash_node::object);
+      auto key = m_.u32(node + off::hash_node::key);
+      if (!next || !obj || !key) return std::nullopt;
+      node = *next;
+      if (!*obj || m_.u32(*obj + off::world_object::kind) != off::constants::object_kind::matter) continue;
+      auto id = m_.u32(*obj + off::matter::id);
+      auto tid = m_.u32(*obj + off::matter::tid);
+      auto flag = m_.get<std::uint8_t>(*obj + off::matter::mine_flag);
+      if (!id || !tid || !flag || *id != *key || *flag != off::constants::matter_flag::ground_item) continue;
+      auto pos = m_.vec3(*obj + off::world_object::position);
+      if (!pos || std::isnan(pos->x)) continue;
+      out.push_back(GroundItem{*id, *tid, *pos});
+    }
+  }
+  return out;
+}
+
 double distance2d(const Vec3& a, const Vec3& b) {
   double dx = a.x - b.x, dz = a.z - b.z;
   return std::sqrt(dx * dx + dz * dz);
@@ -100,12 +159,13 @@ double distance3d(const Vec3& a, const Vec3& b) {
 }
 
 namespace hv {
-// HP/MP: confirmed (re/symbols.toml). Dead bit and inventory stay "hypothesis" in re/symbols.toml
-// until seen live on a death / a full pack; kept here, validated by range checks, until then.
+// The dead bit stays "hypothesis" in re/symbols.toml until seen live on a death; kept here,
+// validated by range checks, until then. Sitting (bit 5) was seen live.
 constexpr std::uint32_t cur_hp = offsets::host::cur_hp, cur_mp = offsets::host::cur_mp;
 constexpr std::uint32_t max_hp = offsets::host::max_hp, max_mp = offsets::host::max_mp;
-constexpr std::uint32_t state = 0x764, dead_bit = 0x80;
-constexpr std::uint32_t pack = 0xf98, pack_vtable = 0xdf0444, pack_items = 0x0c, pack_size = 0x10;
+constexpr std::uint32_t state = 0x764, dead_bit = 0x80, sitting_bit = 0x20;
+constexpr std::uint32_t pack = offsets::host::pack, pack_vtable = offsets::inventory::vtable,
+                        pack_items = offsets::inventory::items, pack_size = offsets::inventory::size;
 }  // namespace hv
 
 std::optional<Vitals> GameReader::vitals(const HostState& host) const {
@@ -116,7 +176,7 @@ std::optional<Vitals> GameReader::vitals(const HostState& host) const {
   auto state = m_.u32(host.host + hv::state);
   if (!hp || !maxHp || !mp || !maxMp || !state) return std::nullopt;
   if (*maxHp <= 0 || *hp < 0 || *hp > *maxHp) return std::nullopt;  // layout changed
-  return Vitals{*hp, *maxHp, *mp, *maxMp, (*state & hv::dead_bit) != 0};
+  return Vitals{*hp, *maxHp, *mp, *maxMp, (*state & hv::dead_bit) != 0, (*state & hv::sitting_bit) != 0};
 }
 
 std::optional<InventorySpace> GameReader::inventory(const HostState& host) const {
@@ -131,6 +191,106 @@ std::optional<InventorySpace> GameReader::inventory(const HostState& host) const
   for (auto s : slots)
     if (s == 0) ++inv.free;
   return inv;
+}
+
+std::optional<std::vector<InventoryItem>> GameReader::items(const HostState& host) const {
+  auto pack = m_.u32(host.host + hv::pack);
+  if (!pack || !*pack || m_.u32(*pack) != hv::pack_vtable) return std::nullopt;
+  auto items = m_.u32(*pack + hv::pack_items);
+  auto size = m_.get<std::int32_t>(*pack + hv::pack_size);
+  if (!items || !size || *size <= 0 || *size > 256) return std::nullopt;
+  std::vector<std::uint32_t> slots(static_cast<std::size_t>(*size));
+  if (!m_.read(*items, std::as_writable_bytes(std::span(slots)))) return std::nullopt;
+  std::vector<InventoryItem> out;
+  for (std::size_t i = 0; i < slots.size(); ++i) {
+    if (!slots[i]) continue;
+    auto tid = m_.u32(slots[i] + offsets::item::tid);
+    auto count = m_.get<std::int32_t>(slots[i] + offsets::item::count);
+    if (!tid || !count || *count < 1) continue;
+    out.push_back(InventoryItem{static_cast<int>(i), *tid, *count});
+  }
+  return out;
+}
+
+std::optional<Character> GameReader::character(const HostState& host) const {
+  namespace h = off::host;
+  Character c;
+  auto id = m_.u32(host.host + h::id);
+  auto target = m_.u32(host.host + h::selected_target);
+  auto level = m_.get<std::int32_t>(host.host + h::level);
+  auto exp = m_.get<std::int32_t>(host.host + h::exp);
+  auto points = m_.get<std::int32_t>(host.host + h::unspent_points);
+  auto vit = m_.get<std::int32_t>(host.host + h::vit);
+  auto in = m_.get<std::int32_t>(host.host + h::int_);
+  auto str = m_.get<std::int32_t>(host.host + h::str_);
+  auto agi = m_.get<std::int32_t>(host.host + h::agi);
+  if (!id || !target || !level || !exp || !points || !vit || !in || !str || !agi) return std::nullopt;
+  if (*level < 1 || *level > 150 || *points < 0 || *points > 1000) return std::nullopt;  // layout changed
+  c.id = *id;
+  c.selectedTarget = *target;
+  c.level = *level;
+  c.exp = *exp;
+  c.unspentPoints = *points;
+  c.vit = *vit;
+  c.intel = *in;
+  c.str = *str;
+  c.agi = *agi;
+  return c;
+}
+
+std::optional<std::vector<Skill>> GameReader::skills(const HostState& host) const {
+  auto data = m_.u32(host.host + off::host::skills);
+  auto count = m_.get<std::int32_t>(host.host + off::host::skill_count);
+  if (!data || !count || *count < 0 || *count > 256) return std::nullopt;
+  std::vector<Skill> out;
+  if (*count == 0) return out;
+  std::vector<std::uint32_t> ptrs(static_cast<std::size_t>(*count));
+  if (!m_.read(*data, std::as_writable_bytes(std::span(ptrs)))) return std::nullopt;
+  for (auto p : ptrs) {
+    if (!p || m_.u32(p) != off::skill::vtable) return std::nullopt;
+    auto id = m_.get<std::int32_t>(p + off::skill::id);
+    auto level = m_.get<std::int32_t>(p + off::skill::level);
+    auto cd = m_.get<std::int32_t>(p + off::skill::cooldown);
+    auto cdMax = m_.get<std::int32_t>(p + off::skill::cooldown_max);
+    if (!id || !level || !cd || !cdMax) return std::nullopt;
+    out.push_back(Skill{*id, *level, *cd, *cdMax});
+  }
+  return out;
+}
+
+std::optional<std::vector<Monster>> GameReader::monsters(const HostState& h) const {
+  auto man = m_.u32(h.world + off::world::npc_manager);
+  if (!man || !*man || m_.u32(*man) != off::npc_manager::vtable) return std::nullopt;
+  auto buckets = m_.u32(*man + off::npc_manager::buckets);
+  auto count = m_.u32(*man + off::npc_manager::bucket_count);
+  if (!buckets || !count || *count < 1 || *count > 4096) return std::nullopt;
+  std::vector<std::uint32_t> heads(*count);
+  if (!m_.read(*buckets, std::as_writable_bytes(std::span(heads)))) return std::nullopt;
+  std::vector<Monster> out;
+  std::unordered_set<std::uint32_t> seen;
+  for (auto node : heads) {
+    while (node) {
+      if (!seen.insert(node).second || seen.size() > 8192) return std::nullopt;  // changed mid-walk
+      auto next = m_.u32(node + off::hash_node::next);
+      auto obj = m_.u32(node + off::hash_node::object);
+      auto key = m_.u32(node + off::hash_node::key);
+      if (!next || !obj || !key) return std::nullopt;
+      node = *next;
+      if (!*obj || m_.u32(*obj) != off::npc::vtable) continue;
+      auto id = m_.u32(*obj + off::npc::id);
+      auto tid = m_.u32(*obj + off::npc::tid);
+      auto level = m_.get<std::int32_t>(*obj + off::npc::level);
+      auto hp = m_.get<std::int32_t>(*obj + off::npc::cur_hp);
+      auto maxHp = m_.get<std::int32_t>(*obj + off::npc::max_hp);
+      auto target = m_.u32(*obj + off::npc::target);
+      auto flags = m_.u32(*obj + off::npc::unselectable);
+      auto pos = m_.vec3(*obj + off::world_object::position);
+      if (!id || !tid || !level || !hp || !maxHp || !target || !flags || !pos || *id != *key) continue;
+      if (std::isnan(pos->x) || std::isnan(pos->z)) continue;  // dying object
+      out.push_back(Monster{*id, *tid, *level, *hp, *maxHp, *target, (*flags & 0x80u) == 0, *pos});
+    }
+  }
+  return out;
 }
 
 }  // namespace tcg::game

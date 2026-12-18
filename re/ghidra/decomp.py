@@ -1,6 +1,6 @@
 # Decompile functions: python3 decomp.py 0xADDR [...]; "callers:0xADDR" lists callers.
 import sys
-sys.path.insert(0, "/tmp/re")
+sys.path.insert(0, __import__("os").path.dirname(__file__))
 from lib import *  # noqa
 
 proj = openproj()

@@ -1,4 +1,5 @@
 #include "game.h"
+#include "packets.h"
 
 #include <windows.h>
 
@@ -63,6 +64,25 @@ constexpr std::uint32_t kSendPacket = offsets::functions::send_packet;        //
 constexpr std::uint32_t kServerFeatures = offsets::globals::server_features;  // bit 0x40: map Mines feature
 constexpr std::uint32_t kMapMinesOpcode = offsets::constants::map_mines::opcode;
 
+// Combat natives, thiscall on host (re/notes/combat-natives.md, confirmed live).
+constexpr std::uint32_t kSelectTarget = offsets::functions::host_select_target;  // bool(int id), RET 4
+constexpr std::uint32_t kNormalAttack =
+    offsets::functions::host_normal_attack;  // bool(int more_close, int combo, int target, int force), RET 0x10
+constexpr std::uint32_t kApplySkill =
+    offsets::functions::host_apply_skill;  // bool(int skill, int combo, int target, int force), RET 0x10
+constexpr std::uint32_t kUseItem = offsets::functions::host_use_item;  // bool(int pack, int slot, int show_msg), RET 0xc
+// C2S through GNET::GamedataSend (copies the buffer into Octets, so a stack buffer is fine).
+constexpr std::uint32_t kSendGameData =
+    offsets::functions::send_game_data;  // bool __thiscall(ecx=[game+0x20], const void* buf, int len), RET 8
+constexpr std::uint32_t kGameNet = 0x20;
+using SendGameData = bool(__attribute__((thiscall)) *)(void* net, const void* buf, int len);
+constexpr std::uint32_t kHostCanDo =
+    offsets::functions::host_can_do;  // bool __thiscall(host, int what), RET 4; 0 = sit (re/notes/combat-natives.md)
+constexpr std::uint32_t kHostState = 0x764, kSittingBit = 0x20;
+using Fn1 = bool(__attribute__((thiscall)) *)(void* host, int);  // natives return bool in al
+using Fn3 = bool(__attribute__((thiscall)) *)(void* host, int, int, int);
+using Fn4 = bool(__attribute__((thiscall)) *)(void* host, int, int, int, int);
+
 }  // namespace
 
 bool verifyBuild(std::string& why) {
@@ -75,7 +95,13 @@ bool verifyBuild(std::string& why) {
                         {off::functions::dialog_get_item, "dialog_get_item"},
                         {off::functions::host_pickup, "host_pickup"},
                         {off::functions::auto_move_xyz, "auto_move_xyz"},
-                        {kSendPacket, "send_packet"}};
+                        {kSendPacket, "send_packet"},
+                        {kSelectTarget, "host_select_target"},
+                        {kNormalAttack, "host_normal_attack"},
+                        {kApplySkill, "host_apply_skill"},
+                        {kUseItem, "host_use_item_in_pack"},
+                        {kSendGameData, "send_game_data"},
+                        {kHostCanDo, "host_can_do"}};
   for (auto& f : fns) {
     if (!readable(f.address, 16)) {
       why = std::string("not mapped: ") + f.name;
@@ -125,6 +151,84 @@ bool gather(int mineId, std::string& error) {
   bool ok = reinterpret_cast<Pickup>(off::functions::host_pickup)(h, mineId, 1);
   if (!ok) error = "pickup refused";
   return ok;
+}
+
+bool selectTarget(int id, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (!reinterpret_cast<Fn1>(kSelectTarget)(h, id)) return (error = "select refused"), false;
+  return true;
+}
+
+bool normalAttack(std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (!reinterpret_cast<Fn4>(kNormalAttack)(h, 0, 0, 0, -1)) return (error = "attack refused"), false;
+  return true;
+}
+
+bool castSkill(int skill, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (!reinterpret_cast<Fn4>(kApplySkill)(h, skill, 0, 0, -1)) return (error = "cast refused"), false;
+  return true;
+}
+
+bool useItem(int slot, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (!reinterpret_cast<Fn3>(kUseItem)(h, 0, slot, 1)) return (error = "use refused"), false;
+  return true;
+}
+
+bool setStatusPoints(int vit, int intel, int str, int agi, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  auto unspent = static_cast<int>(u32(reinterpret_cast<std::uintptr_t>(h) + off::host::unspent_points));
+  std::array<unsigned char, 18> pkt{};
+  if (!buildStatusPoints(vit, intel, str, agi, unspent, pkt)) return (error = "refused: bad values or over budget"), false;
+  std::uint32_t game = u32(off::globals::game);
+  std::uint32_t net = game ? u32(game + kGameNet) : 0;
+  if (!net) return (error = "no net session"), false;
+  reinterpret_cast<SendGameData>(kSendGameData)(reinterpret_cast<void*>(net), pkt.data(), static_cast<int>(pkt.size()));
+  return true;
+}
+
+// Sit (meditate) / stand: C2S 0x2e / 0x2f, as CECSCCommand::Execute case 0 sends them.
+bool sit(bool down, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  bool sitting = (u32(reinterpret_cast<std::uintptr_t>(h) + kHostState) & kSittingBit) != 0;
+  if (sitting == down) return (error = down ? "already sitting" : "not sitting"), false;
+  if (down && !reinterpret_cast<Fn1>(kHostCanDo)(h, 0)) return (error = "cannot sit now"), false;
+  std::uint32_t game = u32(off::globals::game);
+  std::uint32_t net = game ? u32(game + kGameNet) : 0;
+  if (!net) return (error = "no net session"), false;
+  const unsigned char pkt[2] = {static_cast<unsigned char>(down ? 0x2e : 0x2f), 0};
+  reinterpret_cast<SendGameData>(kSendGameData)(reinterpret_cast<void*>(net), pkt, 2);
+  return true;
+}
+
+bool pickup(int itemId, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  bool ok = reinterpret_cast<Pickup>(off::functions::host_pickup)(h, itemId, 0);  // mode 0: ground item
+  if (!ok) error = "pickup refused";
+  return ok;
+}
+
+// C2S 0x04 {u16 4, u32 0}: revive in the nearest town, what PlayerAPI.ReviveInTown (0x8513e0 ->
+// 0x5cab40) sends. Only while dead (host state bit 7).
+bool reviveInTown(std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (!(u32(reinterpret_cast<std::uintptr_t>(h) + kHostState) & 0x80)) return (error = "not dead"), false;
+  std::uint32_t game = u32(off::globals::game);
+  std::uint32_t net = game ? u32(game + kGameNet) : 0;
+  if (!net) return (error = "no net session"), false;
+  const unsigned char pkt[6] = {4, 0, 0, 0, 0, 0};
+  reinterpret_cast<SendGameData>(kSendGameData)(reinterpret_cast<void*>(net), pkt, 6);
+  return true;
 }
 
 bool stopMove(std::string& error) { return dialogCommand("Win_AutoMove", "Stop", error); }

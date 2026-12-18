@@ -164,6 +164,154 @@ export interface InventoryLow {
   capacity: number;
 }
 
+/** The character died while Auto Leveling; it revives in town, meditates and walks back (stops at max_deaths in a row). */
+export interface LevelingDied {
+  deaths_in_row: number;
+  level: number;
+}
+
+/** The flight ended (no mob on us any more, or the time ran out); meditation follows. */
+export interface LevelingFleeEnded {
+  hp: number;
+  duration_ms: number;
+  reason: string;
+}
+
+/** HP critical, no HP potion and mobs on us: running away from the Hunting Ground to meditate. */
+export interface LevelingFleeStarted {
+  hp: number;
+  max_hp: number;
+  attackers: number;
+}
+
+/** Auto Leveling moved to another Hunting Ground: the current one is too low for the character's level. */
+export interface LevelingGroundChanged {
+  level: number;
+  ground_level: number;
+  name: string;
+  x: number;
+  z: number;
+  radius_m: number;
+  distance_m: number;
+}
+
+/** Another player has stayed inside the Hunting Ground for a while. */
+export interface LevelingGroundCrowded {
+  player_id: number;
+  distance_m: number;
+  seconds: number;
+}
+
+/** The attacked mob died; exp is the character's exp gain since the attack started. */
+export interface LevelingKill {
+  tid: number;
+  name: string;
+  level: number;
+  exp: number;
+  duration_ms: number;
+}
+
+/** The character reached a new level. */
+export interface LevelingLevelUp {
+  level: number;
+}
+
+/** A dropped potion was given up and ignored (not picked up in time: likely another player's drop). */
+export interface LevelingLootSkipped {
+  id: number;
+  tid: number;
+  reason: string;
+}
+
+/** A potion dropped by a mob we killed was picked up. */
+export interface LevelingLooted {
+  id: number;
+  tid: number;
+  duration_ms: number;
+}
+
+/** HP is low and there is no HP potion left: Auto Leveling goes on, meditating at low HP. */
+export interface LevelingOutOfPotions {
+  hp: number;
+  max_hp: number;
+}
+
+/** The server did not apply the attribute points after the retries; not sent again until the unspent count changes. */
+export interface LevelingPointsFailed {
+  level: number;
+  unspent: number;
+}
+
+/** Unspent attribute points sent to the server, Full DEX: STR only up to the highest weapon requirement of the level, the rest DEX. */
+export interface LevelingPointsSpent {
+  level: number;
+  str: number;
+  agi: number;
+  str_target: number;
+}
+
+/** An HP potion was used. */
+export interface LevelingPotionUsed {
+  tid: number;
+  hp: number;
+  max_hp: number;
+  left: number;
+}
+
+/** Back in the world after a death: meditating, then walking back to the Hunting Ground with a lower level band for a while. */
+export interface LevelingRecovered {
+  hp: number;
+  max_level_above: number;
+  penalty_s: number;
+}
+
+/** Meditation ended (recovered, or attacked). */
+export interface LevelingRestEnded {
+  hp: number;
+  mp: number;
+  duration_ms: number;
+  reason: string;
+}
+
+/** Meditating out of combat to recover HP/MP. */
+export interface LevelingRestStarted {
+  hp: number;
+  mp: number;
+}
+
+/** Auto Leveling started on a Hunting Ground. */
+export interface LevelingStarted {
+  x: number;
+  z: number;
+  radius_m: number;
+  level: number;
+}
+
+/** Auto Leveling stopped. */
+export interface LevelingStopped {
+  reason: string;
+  kills: number;
+  exp: number;
+  duration_s: number;
+}
+
+/** A mob was selected and attacked. */
+export interface LevelingTargetChosen {
+  id: number;
+  tid: number;
+  name: string;
+  level: number;
+  distance_m: number;
+  defending: boolean;
+}
+
+/** A mob was given up and ignored for a while (select refused, timeout, taken by another player). */
+export interface LevelingTargetSkipped {
+  id: number;
+  tid: number;
+  reason: string;
+}
+
 /** Respawn time of a gathered Mine, from the first map list entry after the Gathering. */
 export interface MapRespawnObserved {
   tid: number;
@@ -290,6 +438,26 @@ export interface EventMap {
   "inventory.freed": InventoryFreed;
   "inventory.full": InventoryFull;
   "inventory.low": InventoryLow;
+  "leveling.died": LevelingDied;
+  "leveling.flee_ended": LevelingFleeEnded;
+  "leveling.flee_started": LevelingFleeStarted;
+  "leveling.ground_changed": LevelingGroundChanged;
+  "leveling.ground_crowded": LevelingGroundCrowded;
+  "leveling.kill": LevelingKill;
+  "leveling.level_up": LevelingLevelUp;
+  "leveling.loot_skipped": LevelingLootSkipped;
+  "leveling.looted": LevelingLooted;
+  "leveling.out_of_potions": LevelingOutOfPotions;
+  "leveling.points_failed": LevelingPointsFailed;
+  "leveling.points_spent": LevelingPointsSpent;
+  "leveling.potion_used": LevelingPotionUsed;
+  "leveling.recovered": LevelingRecovered;
+  "leveling.rest_ended": LevelingRestEnded;
+  "leveling.rest_started": LevelingRestStarted;
+  "leveling.started": LevelingStarted;
+  "leveling.stopped": LevelingStopped;
+  "leveling.target_chosen": LevelingTargetChosen;
+  "leveling.target_skipped": LevelingTargetSkipped;
   "map.respawn_observed": MapRespawnObserved;
   "route.fallback": RouteFallback;
   "route.mine_gone": RouteMineGone;
@@ -333,6 +501,26 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "inventory.freed": "host",
   "inventory.full": "host",
   "inventory.low": "host",
+  "leveling.died": "leveling",
+  "leveling.flee_ended": "leveling",
+  "leveling.flee_started": "leveling",
+  "leveling.ground_changed": "leveling",
+  "leveling.ground_crowded": "leveling",
+  "leveling.kill": "leveling",
+  "leveling.level_up": "leveling",
+  "leveling.loot_skipped": "leveling",
+  "leveling.looted": "leveling",
+  "leveling.out_of_potions": "leveling",
+  "leveling.points_failed": "leveling",
+  "leveling.points_spent": "leveling",
+  "leveling.potion_used": "leveling",
+  "leveling.recovered": "leveling",
+  "leveling.rest_ended": "leveling",
+  "leveling.rest_started": "leveling",
+  "leveling.started": "leveling",
+  "leveling.stopped": "leveling",
+  "leveling.target_chosen": "leveling",
+  "leveling.target_skipped": "leveling",
   "map.respawn_observed": "gathering",
   "route.fallback": "gathering",
   "route.mine_gone": "gathering",

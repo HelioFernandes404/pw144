@@ -4,6 +4,7 @@ id = 1
 role = "Heliox"
 area = "The Classic PW"         # server group, not the server name
 keyring_app = "theclassicpw"    # secret-tool lookup app <keyring_app> campo usuario|senha
+mode = "level"                  # "gather" (Route) | "level" (Auto Leveling); one activity per Account
 
 [client]
 original = "The Classic PW 1.4.4"   # never modified
@@ -43,3 +44,16 @@ run_dir = "runs/account-1"
 incident_cap_gb = 100
 retention_days = 30
 no_gathering_incident_s = 300
+
+[leveling]                      # Auto Leveling (docs/design/phase-0.4.md)
+ground = [2895, -3065]          # Hunting Ground center: island 1, Sacerdote Invocador de Demônios / Mulher Sem Coração lv11
+radius_m = 60
+skills = [1111]                 # always in the Rotation (Mercenary: Ataque Continuo)
+auto_rotation = true            # + every learned attack/curse skill of the class (re/data/skills.jsonl)
+exclude_skills = [167]          # Portal da Cidade: emergencies only (future)
+buffs = []                      # self-buffs between fights, e.g. 1097 (lv14), 1098 (lv19) once learned
+# Amuleto de Platina equipped: it refills HP below 50% (10 s interval), so potions only cover its gap.
+potion_hp_pct = 30
+rest_hp_pct = 20
+flee_hp_pct = 15
+# hp_potions / mp potions: default = every size, cheapest first (core/features/leveling.h)
