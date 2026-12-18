@@ -90,9 +90,8 @@ bool PayloadExecutor::requestMapMines(int xMin, int zMin, int xMax, int zMax) {
 }
 
 bool PayloadExecutor::reviveInTown() {
-  // Disabled: 0x5cab40 is a thiscall (ecx = network object), not the cdecl the Payload assumed;
-  // calling it would crash the Client. Phase 0.4 step 8 maps the real revive path.
-  return false;
+  // C2S 0x04 sent by the Payload itself through send_game_data (re/notes/host-vitals-inventory.md).
+  return raw("revive");
 }
 
 bool PayloadExecutor::raw(const std::string& verbAndArgs) {

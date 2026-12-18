@@ -164,6 +164,26 @@ export interface InventoryLow {
   capacity: number;
 }
 
+/** The character died while Auto Leveling; it revives in town, meditates and walks back (stops at max_deaths in a row). */
+export interface LevelingDied {
+  deaths_in_row: number;
+  level: number;
+}
+
+/** The flight ended (no mob on us any more, or the time ran out); meditation follows. */
+export interface LevelingFleeEnded {
+  hp: number;
+  duration_ms: number;
+  reason: string;
+}
+
+/** HP critical, no HP potion and mobs on us: running away from the Hunting Ground to meditate. */
+export interface LevelingFleeStarted {
+  hp: number;
+  max_hp: number;
+  attackers: number;
+}
+
 /** Another player has stayed inside the Hunting Ground for a while. */
 export interface LevelingGroundCrowded {
   player_id: number;
@@ -211,6 +231,13 @@ export interface LevelingPotionUsed {
   hp: number;
   max_hp: number;
   left: number;
+}
+
+/** Back in the world after a death: meditating, then walking back to the Hunting Ground with a lower level band for a while. */
+export interface LevelingRecovered {
+  hp: number;
+  max_level_above: number;
+  penalty_s: number;
 }
 
 /** Meditation ended (recovered, or attacked). */
@@ -386,6 +413,9 @@ export interface EventMap {
   "inventory.freed": InventoryFreed;
   "inventory.full": InventoryFull;
   "inventory.low": InventoryLow;
+  "leveling.died": LevelingDied;
+  "leveling.flee_ended": LevelingFleeEnded;
+  "leveling.flee_started": LevelingFleeStarted;
   "leveling.ground_crowded": LevelingGroundCrowded;
   "leveling.kill": LevelingKill;
   "leveling.level_up": LevelingLevelUp;
@@ -393,6 +423,7 @@ export interface EventMap {
   "leveling.looted": LevelingLooted;
   "leveling.out_of_potions": LevelingOutOfPotions;
   "leveling.potion_used": LevelingPotionUsed;
+  "leveling.recovered": LevelingRecovered;
   "leveling.rest_ended": LevelingRestEnded;
   "leveling.rest_started": LevelingRestStarted;
   "leveling.started": LevelingStarted;
@@ -442,6 +473,9 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "inventory.freed": "host",
   "inventory.full": "host",
   "inventory.low": "host",
+  "leveling.died": "leveling",
+  "leveling.flee_ended": "leveling",
+  "leveling.flee_started": "leveling",
   "leveling.ground_crowded": "leveling",
   "leveling.kill": "leveling",
   "leveling.level_up": "leveling",
@@ -449,6 +483,7 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "leveling.looted": "leveling",
   "leveling.out_of_potions": "leveling",
   "leveling.potion_used": "leveling",
+  "leveling.recovered": "leveling",
   "leveling.rest_ended": "leveling",
   "leveling.rest_started": "leveling",
   "leveling.started": "leveling",

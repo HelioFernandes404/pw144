@@ -52,6 +52,11 @@ struct LevelingConfig {
   std::int64_t crowdedMs = 2 * 60'000;  // a player inside the ground this long: ground_crowded
   std::int64_t stuckMs = 15'000;        // no damage and not 1 m closer this long: unreachable
   std::int64_t unreachableSkipMs = 5 * 60'000;
+  // Death: HostMonitor revives in town; then meditate, walk back with the level band lowered by 1
+  // for deathPenaltyMs. maxDeathsInRow deaths with fewer than killsToClearDeaths kills between: stop.
+  int maxDeathsInRow = 3;
+  int killsToClearDeaths = 5;
+  std::int64_t deathPenaltyMs = 30 * 60'000;
   std::int64_t potionGapMs = 10'000;  // potions heal over time
   std::int64_t selectTimeoutMs = 1500;
   int selectAttempts = 3;
@@ -77,7 +82,7 @@ struct LevelingView {
 
 class LevelingEngine {
  public:
-  enum class Phase { Stopped, Paused, Seeking, Fighting, Resting, Returning, Looting, Fleeing };
+  enum class Phase { Stopped, Paused, Seeking, Fighting, Resting, Returning, Looting, Fleeing, Dead };
 
   LevelingEngine(LevelingConfig config, std::unordered_map<std::uint32_t, game::MonsterTemplate> templates,
                  ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock);
@@ -155,6 +160,8 @@ class LevelingEngine {
   int playersNear_ = 0;
   bool outOfPotions_ = false;
   std::int64_t fleeStartMs_ = 0;
+  int deathsInRow_ = 0, killsSinceDeath_ = 0;
+  std::int64_t penaltyUntilMs_ = 0;
   platform::Vec3 fleeDest_{};
 };
 

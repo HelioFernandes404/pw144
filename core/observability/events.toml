@@ -283,3 +283,13 @@ fields = [["hp", "int"], ["max_hp", "int"], ["attackers", "int"]]
 component = "leveling"
 description = "The flight ended (no mob on us any more, or the time ran out); meditation follows."
 fields = [["hp", "int"], ["duration_ms", "int"], ["reason", "string"]]
+
+[events."leveling.died"]
+component = "leveling"
+description = "The character died while Auto Leveling; it revives in town, meditates and walks back (stops at max_deaths in a row)."
+fields = [["deaths_in_row", "int"], ["level", "int"]]
+
+[events."leveling.recovered"]
+component = "leveling"
+description = "Back in the world after a death: meditating, then walking back to the Hunting Ground with a lower level band for a while."
+fields = [["hp", "int"], ["max_level_above", "int"], ["penalty_s", "int"]]

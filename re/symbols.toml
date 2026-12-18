@@ -95,7 +95,7 @@ cur_hp         = { offset = 0x4cc,  type = "i32",   status = "confirmed", note =
 cur_mp         = { offset = 0x4d0,  type = "i32",   status = "confirmed", note = "live 204/204 = UI" }
 max_hp         = { offset = 0x518,  type = "i32",   status = "confirmed" }
 max_mp         = { offset = 0x51c,  type = "i32",   status = "confirmed" }
-state          = { offset = 0x764,  type = "u32",   status = "hypothesis", note = "bit 7 = dead (PlayerAPI.IsDead 0x850a20), not yet seen live on a death; bit 5 = sitting, live: 0 -> 0x20 ~0.4 s after C2S 0x2e, back to 0 after 0x2f" }
+state          = { offset = 0x764,  type = "u32",   status = "confirmed", note = "bit 7 = dead (live: set at death, cleared by the C2S 0x04 revive); bit 5 = sitting (live)" }
 pack           = { offset = 0xf98,  type = "ptr",   status = "confirmed", note = "CECInventory* main pack; live capacity 32; slot 3 potion count 10 -> 9 after UseItem(0, 3)" }
 equip_pack     = { offset = 0xf9c,  type = "ptr",   status = "confirmed", note = "equipment pack; slot 0 = weapon (tid 25767, re/notes/weapon-requirements.md)" }
 id             = { offset = 0x4b8,  type = "u32",   status = "confirmed", note = "live 0x8d4c0; npc.target becomes it when a mob attacks us" }
@@ -275,9 +275,9 @@ note      = "live: map Mine list request; re/notes/map-materials.md"
 
 [functions.send_revive_in_town]
 address   = 0x005cab40
-signature = "thiscall (ecx = network object, see re/notes/host-vitals-inventory.md correction)"
+signature = "builds C2S 0x04 {u16 4, u32 param} and sends it via send_game_data; calling convention unclear"
 status    = "hypothesis"
-note      = "C2S command 4; NOT cdecl; not called"
+note      = "not called: the Payload sends the same 6 bytes itself (live revive confirmed, re/notes/host-vitals-inventory.md)"
 
 [functions.auto_move_xyz]
 address   = 0x81aa10

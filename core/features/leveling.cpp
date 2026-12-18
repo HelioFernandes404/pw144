@@ -23,6 +23,7 @@ const char* LevelingEngine::phaseName(Phase p) {
     case Phase::Returning: return "returning";
     case Phase::Looting: return "looting";
     case Phase::Fleeing: return "fleeing";
+    case Phase::Dead: return "dead";
   }
   return "?";
 }
@@ -41,6 +42,9 @@ void LevelingEngine::start(int level) {
   lootIgnored_.clear();
   lootId_ = 0;
   looted_ = 0;
+  deathsInRow_ = 0;
+  killsSinceDeath_ = 0;
+  penaltyUntilMs_ = 0;
   bus_.emit(ev::LevelingStarted{c_.x, c_.z, c_.radiusM, level});
 }
 
@@ -105,7 +109,8 @@ std::optional<LevelingEngine::Candidate> LevelingEngine::best(const LevelingView
     if (!m.selectable || skipped(m.id)) continue;
     if (m.maxHp > 0 && m.hp <= 0) continue;            // dead
     if (m.hasTarget() && m.target != me.id) continue;  // someone else's fight
-    if (m.level > me.level + c_.maxLevelAbove) continue;
+    int band = c_.maxLevelAbove - (clock_.monoMs() < penaltyUntilMs_ ? 1 : 0);
+    if (m.level > me.level + band) continue;
     if (dist2d(m.position, c_.x, c_.z) > c_.radiusM) continue;
     if (v.players && std::any_of(v.players->begin(), v.players->end(), [&](const game::OtherPlayer& p) {
           return game::distance2d(p.position, m.position) < c_.playerAvoidM;
@@ -154,6 +159,7 @@ void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
     int gain = std::max(0, me.exp - expAtEngage_);
     expTotal_ += gain;
     ++kills_;
+    if (++killsSinceDeath_ >= c_.killsToClearDeaths) deathsInRow_ = 0;
     bus_.emit(ev::LevelingKill{targetTid_, nameOf(targetTid_), targetLevel_, gain, now - engagedMs_});
     killSpots_.push_back({targetPos_, now});
     target_ = 0;
@@ -206,7 +212,25 @@ void LevelingEngine::tick(const LevelingView& v) {
   if (!v.host || !v.character || !v.vitals || !v.monsters) return;
   const auto& me = *v.character;
   const auto& vit = *v.vitals;
-  if (vit.dead) return stop("died");
+  if (vit.dead) {
+    if (phase_ != Phase::Dead) {
+      if (killsSinceDeath_ >= c_.killsToClearDeaths) deathsInRow_ = 0;
+      ++deathsInRow_;
+      killsSinceDeath_ = 0;
+      target_ = 0;
+      lootId_ = 0;
+      phase_ = Phase::Dead;
+      bus_.emit(ev::LevelingDied{deathsInRow_, me.level});
+      if (deathsInRow_ >= c_.maxDeathsInRow) stop("died_" + std::to_string(deathsInRow_) + "_in_a_row");
+    }
+    return;  // HostMonitor revives in town
+  }
+  if (phase_ == Phase::Dead) {
+    penaltyUntilMs_ = clock_.monoMs() + c_.deathPenaltyMs;
+    bus_.emit(ev::LevelingRecovered{vit.hp, c_.maxLevelAbove - 1, c_.deathPenaltyMs / 1000});
+    startRest(vit);
+    return;
+  }
   auto now = clock_.monoMs();
   if (lastLevel_ && me.level > lastLevel_) bus_.emit(ev::LevelingLevelUp{me.level});
   lastLevel_ = me.level;

@@ -83,6 +83,8 @@ void runOne() {
     ok = tcg::payload::sit(verb == "sit", error);
   else if (verb == "pickup" && f.size() >= 3)
     ok = tcg::payload::pickup(static_cast<int>(std::strtoul(arg(2), nullptr, 0)), error);
+  else if (verb == "revive")
+    ok = tcg::payload::reviveInTown(error);
   else if (verb == "stop")
     ok = tcg::payload::stopMove(error);
   else if (verb == "settext" && f.size() >= 4)

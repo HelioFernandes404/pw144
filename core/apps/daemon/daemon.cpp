@@ -239,7 +239,9 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     auto dumpPid = pidForDump.value_or(0);
     if (name == ev::HostDied::kName) {
       log.recordIncident("death", "the character died", dumpPid);
-      platform::notify("tcg: character died", "stopped, Incident recorded");
+      platform::notify("tcg: character died", "reviving in town, Incident recorded");
+    } else if (name == ev::LevelingStopped::kName && f.value("reason", "").rfind("died_", 0) == 0) {
+      platform::notify("tcg: Auto Leveling stopped", f.value("reason", ""));
     } else if (name == ev::InventoryFull::kName) {
       log.recordIncident("inventory_full", "no free inventory slot", dumpPid);
       platform::notify("tcg: inventory full", "Route stopped until slots are freed");
@@ -526,7 +528,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     gathering.tick(view);
     if (levelWanted && ready && leveling.phase() == features::LevelingEngine::Phase::Stopped)
       leveling.start(character ? character->level : 0);
-    leveling.setPaused(!ready || challenge.active() || hostMonitor.dead());
+    leveling.setPaused(!ready || challenge.active());
     if (levelMode && leveling.phase() != features::LevelingEngine::Phase::Stopped && memory && memory->ok() && view.host) {
       game::GameReader reader(*memory);
       features::LevelingView lv{view.host,

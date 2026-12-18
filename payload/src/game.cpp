@@ -217,6 +217,20 @@ bool pickup(int itemId, std::string& error) {
   return ok;
 }
 
+// C2S 0x04 {u16 4, u32 0}: revive in the nearest town, what PlayerAPI.ReviveInTown (0x8513e0 ->
+// 0x5cab40) sends. Only while dead (host state bit 7).
+bool reviveInTown(std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (!(u32(reinterpret_cast<std::uintptr_t>(h) + kHostState) & 0x80)) return (error = "not dead"), false;
+  std::uint32_t game = u32(off::globals::game);
+  std::uint32_t net = game ? u32(game + kGameNet) : 0;
+  if (!net) return (error = "no net session"), false;
+  const unsigned char pkt[6] = {4, 0, 0, 0, 0, 0};
+  reinterpret_cast<SendGameData>(kSendGameData)(reinterpret_cast<void*>(net), pkt, 6);
+  return true;
+}
+
 bool stopMove(std::string& error) { return dialogCommand("Win_AutoMove", "Stop", error); }
 
 bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error) {

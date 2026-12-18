@@ -186,12 +186,43 @@ TEST_CASE("outside the ground: walk back to its center") {
   CHECK(r.eng.phase() == features::LevelingEngine::Phase::Seeking);
 }
 
-TEST_CASE("death stops Auto Leveling") {
+TEST_CASE("death: wait for the revive, meditate, walk back; 3 deaths in a row stop it") {
   Rig r;
   r.v.vitals->dead = true;
   r.tick();
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Dead);
+  r.tick(5000);
+  CHECK(r.exec.log.empty());  // HostMonitor sends the revive
+  r.v.vitals = game::Vitals{35, 281, 25, 204, false, false};
+  r.v.host->position = {300, 0, 300};  // in town
+  r.tick();
+  CHECK(r.bus.named("leveling.recovered").size() == 1);
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
+  r.tick();
+  CHECK(r.exec.last() == "sit");
+  r.v.vitals->sitting = true;
+  r.v.vitals->hp = 260;
+  r.tick(2100);
+  r.tick();
+  r.tick();
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Returning);
+  CHECK(r.exec.last() == "moveto 0 0");
+
+  // lower band for 30 min: a lv 11 mob (8 + 3) is not chosen now
+  r.v.host->position = {0, 0, 0};
+  r.v.monsters = std::vector<M>{r.mob(9, 25108, 11, 3, 0)};
+  r.tick();
+  r.tick();
+  CHECK(r.exec.count("select") == 0);
+
+  for (int d = 2; d <= 3; ++d) {
+    r.v.vitals->dead = true;
+    r.tick();
+    r.v.vitals->dead = false;
+    r.tick();
+  }
   CHECK(r.eng.phase() == features::LevelingEngine::Phase::Stopped);
-  CHECK(r.bus.named("leveling.stopped")[0].fields["reason"] == "died");
+  CHECK(r.bus.named("leveling.stopped")[0].fields["reason"] == "died_3_in_a_row");
 }
 
 TEST_CASE("kill seen as a cleared selection plus an exp gain (HP reads 0/0 again)") {
