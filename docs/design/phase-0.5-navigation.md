@@ -37,3 +37,30 @@ Decisions from the design session (2026-12-18). Terms: GLOSSARY.md. RE: re/notes
 | 8 | Refusal history is given to the AI to infer prerequisites; backoff stays |
 | 9 | Called only when the task list changes; no rate limit; Opus 5.5; cost logged |
 | 10 | AI down → nearest reachable task with the new filters |
+
+## Status (2026-12-18)
+
+Done and live-tested on the Heliox:
+
+- RE: native jump, ground probe, water height (re/notes/movement.md); task template table,
+  reward exp/gold (three award types), time limit, party size; boss/elite by HP ratio
+  (re/notes/quests.md).
+- Terrain heights (`game::Terrain`) and a terrain A* with swims that end on beaches; the movemap's
+  walls win on land. Movemap routes avoid hazards.
+- `features::Navigator`: legs, detour vs. stuck, ladder (re-plan + hazard, step aside, jump,
+  back, recall with cooldown), advisor hook; shared hazards in `runs/shared/hazards-world.json`.
+  Auto Quest trips and the leveling way back use it. Live: 230 m across town in ~60 s; a ground on
+  another island is swapped for a reachable one, then reached with no stuck event.
+- Quest filters (timed, party, boss, elite > +2, no exp) and facts from the Client; the Quest
+  Planner ranks the candidates (live: picks a talk task in the started chain, leaves out a
+  level-52 target; ~US$0.02 per call). Navigator advisor answers from the closed menu (live).
+- `tcg stats`: `ai_calls` (calls, tokens, cost per agent) and `navigation` counts.
+
+Still open:
+
+- Teleport-first crossing (world map / transmit service): not reverse-engineered yet; crossings
+  swim for now.
+- Reward choice (#7): the award item list is not decoded; the Daemon still returns choice 0.
+- Chains (#5): the next-task link in tasks.data is not decoded; the planner only sees active
+  tasks and the refusal history.
+- Water level is one constant (216, this sea); other seas and lakes need the live probe.
