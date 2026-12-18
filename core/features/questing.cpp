@@ -261,6 +261,15 @@ void QuestEngine::walk(const QuestView& v) {
             (!npc || game::distance2d(n.position, v.host->position) < game::distance2d(npc->position, v.host->position)))
           npc = &n;
     if (!npc || game::distance2d(npc->position, v.host->position) > 15) return refuse(task_, "npc_not_found");
+    if (game::distance2d(npc->position, v.host->position) > c_.npcRangeM) {
+      // coord_data's spot is approximate: walk to where the NPC really stands (services need ~5 m).
+      dest_ = {npc->position.x, v.host->position.y, npc->position.z};
+      if (now - lastMoveMs_ >= c_.moveReissueMs) {
+        exec_.moveTo({dest_.x, dest_.y, dest_.z});
+        lastMoveMs_ = now;
+      }
+      return;
+    }
     npcId_ = npc->id;
     if (!exec_.npcHello(npcId_)) return refuse(task_, "hello_failed");
     phase_ = Phase::Hello;

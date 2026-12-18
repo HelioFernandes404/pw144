@@ -287,3 +287,15 @@ TEST_CASE("quest: a stuck walk to deliver a finished task is retried within minu
   CHECK(r.bus.named("quest.target_chosen").size() == 2);  // back on it
   CHECK(r.bus.named("quest.target_chosen").back().fields["action"] == "deliver");
 }
+
+TEST_CASE("quest: walks on to the NPC's real position when it stands away from its coord_data spot") {
+  Rig r;
+  (*r.v.npcs)[0].position = {110, 0, 0};  // 24979 is 10 m from its spot (100, 0)
+  r.tick();
+  r.arrive(100, 0);
+  r.tick(4000);
+  CHECK(r.exec.last() == "moveto 110 0");
+  r.arrive(108, 0);
+  r.tick();
+  CHECK(r.exec.last() == "hello " + std::to_string(0x8010cd73));
+}
