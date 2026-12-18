@@ -379,12 +379,14 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     auto crossings = std::make_shared<std::vector<Crossing>>();
     navConfig.plan = [moves, terrain, crossings](float ax, float az, float bx, float bz, const std::vector<game::Hazard>& avoid) {
       std::vector<features::NavLeg> legs;
-      if (moves->connected(ax, az, bx, bz).value_or(false))
+      game::TerrainRouteOptions opt;
+      opt.waterLevel = kWaterLevel;
+      opt.walkable = [moves](float x, float z) { return moves->land(x, z); };
+      // Terrain first: the movemap alone climbs slopes the character slides on.
+      for (const auto& l : terrain->route(ax, az, bx, bz, opt, avoid)) legs.push_back({l.x, l.z, l.swim});
+      if (legs.empty() && moves->connected(ax, az, bx, bz).value_or(false))
         for (auto [x, z] : moves->route(ax, az, bx, bz, avoid)) legs.push_back({x, z, false});
       if (legs.empty()) {
-        game::TerrainRouteOptions opt;
-        opt.waterLevel = kWaterLevel;
-        opt.walkable = [moves](float x, float z) { return moves->land(x, z); };
         auto add = [&](float tx, float tz) {
           for (float margin : {150.0F, 800.0F}) {  // a detour along the coast needs the wide search
             opt.marginM = margin;

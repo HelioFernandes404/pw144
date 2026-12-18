@@ -66,3 +66,13 @@ Still open:
 - Chains (#5): the next-task link in tasks.data is not decoded; the planner only sees active
   tasks and the refusal history.
 - Water level is one constant (216, this sea); other seas and lakes need the live probe.
+
+## Routes and tasks, 2026-12-18
+
+- Tasks are ranked by total exp, not exp per minute. Returns without exp on another island wait for
+  the hunts. A rare monster is waited for in proportion to the task's exp (10 to 45 min).
+- Terrain routes come before the movemap's: the movemap marks slopes above about 60 degrees
+  walkable, and the Client slides there. Such cells cost 15 times more; they are not forbidden,
+  because a bridge over steep ground looks the same to the height grid.
+- Islands under 5,000 m2 are ledges, not landings. Swims keep off the shore.
+- Movemap rows are stored south first.

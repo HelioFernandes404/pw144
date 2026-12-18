@@ -8,8 +8,12 @@ Agreed but not done yet. Design: [docs/design/phase-0.5-navigation.md](docs/desi
 - [x] **Talk task delivery (method 3).** The hello was sent while still walking; the engine now
       stands still for 1 s first, and talks once more after silence (accepts too). Live: 4 delivered,
       1 accepted, 0 refused.
-- [ ] **Keep the loop fed:** it goes idle once the talk tasks nearby are done. What is left needs
-      collect tasks (method 2) and chains, below.
+- [x] **Most total exp first**, chosen again after every delivery and level up; hunting is only the
+      fallback. Other islands when this one has nothing left. Live: swam across, killed the target of
+      Notícia Ruim (20148) and delivered it: 15,000 exp, level 18.
+- [ ] **Keep the loop fed:** after the kill tasks of this island, what pays is collect tasks
+      (method 2, e.g. 20147: 15,300 exp), container tasks (method 0) and other continents (teleport).
+      Profession tasks (150 exp) are out: not worth the time.
 - [ ] **Unattended run for hours.**
 
 ## 2. Agreed features not built
@@ -40,4 +44,4 @@ Agreed but not done yet. Design: [docs/design/phase-0.5-navigation.md](docs/desi
       no candidates, so none of this ran.
 - [ ] Class from the learned skills; check the class id names against the Client.
 - [ ] `tcg stats` input tokens including the prompt cache.
-- [ ] Swimming across water and leaving at a beach.
+- [x] Swimming across water and leaving at a beach.

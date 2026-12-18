@@ -73,7 +73,7 @@ TEST_CASE("navigator: nothing moves while Portal da Cidade casts; a teleport re-
   auto moves = r.exec.count("moveto");
   for (int i = 0; i < 10; ++i) r.tick(1000);
   CHECK(r.exec.count("moveto") == moves);
-  r.v.position = {-500, 0, 0};  // town
+  r.v.position = {-40, 0, 0};  // town, which may be close by
   r.tick(6000);
   CHECK(r.named("nav.recall", "result") == std::vector<std::string>{"teleported"});
   r.tick(1000);

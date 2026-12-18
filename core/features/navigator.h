@@ -44,7 +44,7 @@ struct NavConfig {
   int recallSkill = 167;
   std::int64_t recallHoldMs = 15'000;
   std::int64_t recallCooldownMs = 30 * 60'000;  // assumed after a cast that did not teleport
-  double recallJumpM = 100;                     // moved this far: the recall worked
+  double recallJumpM = 20;                      // moved this far: the recall worked
   int maxAdvicePerTrip = 3;
   std::int64_t adviceTimeoutMs = 90'000;
 };
