@@ -103,7 +103,7 @@ void QuestEngine::closeDialog() {
 
 void QuestEngine::refuse(std::uint32_t task, const std::string& reason) {
   if (phase_ == Phase::Hello || phase_ == Phase::Serving) closeDialog();
-  bool far = reason == "unreachable" || reason == "stuck";
+  bool far = reason == "unreachable" || reason == "stuck" || reason == "hunt_stalled";
   skipUntil_[task] = clock_.monoMs() + (far ? c_.unreachableSkipMs : c_.refuseSkipMs);
   ++refused_;
   bus_.emit(ev::QuestRefused{task, reason});
@@ -164,12 +164,15 @@ void QuestEngine::plan(const QuestView& v) {
     if (q.method != 1 || q.monsters.empty() || skipped(q.id) || complete(q, v.items ? &*v.items : nullptr)) continue;
     std::optional<QuestPoint> best;
     HuntRequest h{q.id, 0, 0, c_.huntRadiusM, {}};
+    bool same = hunt_ && hunt_->task == q.id;  // chosen already: keep it while the character moves around
+    if (same) best = QuestPoint{static_cast<float>(hunt_->x), 0, static_cast<float>(hunt_->z)};
     for (const auto& m : q.monsters) {
       h.tids.insert(m.tid);
+      if (same) continue;
       auto p = nearestSpawn(m.tid, here, c_.mobSpawns);
       if (p && (!best || dist(here, *p) < dist(here, *best))) best = p;
     }
-    if (!best || dist(here, *best) > c_.giverMaxDistM) continue;
+    if (!best || (!same && dist(here, *best) > c_.giverMaxDistM)) continue;
     h.x = best->x;
     h.z = best->z;
     if (hunt_ && hunt_->task == h.task && hunt_->tids == h.tids) h = *hunt_;  // keep the ground while hunting it

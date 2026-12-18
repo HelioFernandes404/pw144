@@ -45,8 +45,8 @@ struct QuestConfig {
   std::int64_t moveReissueMs = 3000;
   std::int64_t walkTimeoutMs = 4 * 60'000;
   std::int64_t replyTimeoutMs = 6000;
-  std::int64_t helloGapMs = 800;  // hello, then the service
-  std::int64_t refuseSkipMs = 30 * 60'000;
+  std::int64_t helloGapMs = 800;                  // hello, then the service
+  std::int64_t refuseSkipMs = 2 * 3600'000;       // refused service (prerequisite, full bag...)
   std::int64_t huntStallMs = 10 * 60'000;         // hunting with no kill/drop progress this long: give up for a while
   std::int64_t stuckMs = 30'000;                  // no 3 m of progress toward the NPC in this long: stuck
   std::int64_t unreachableSkipMs = 6 * 3600'000;  // another island, cliffs: retry much later
