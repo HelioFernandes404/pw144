@@ -198,6 +198,7 @@ TEST_CASE("quest: skips survive a restart through skips()/restoreSkips()") {
   r.tick();  // npc_not_found: 20126 skipped
   auto saved = r.eng.skips();
   REQUIRE(saved.contains("20126"));
+  CHECK(saved["20126"]["refusals"] == 1);
   Rig r2;
   r2.eng.restoreSkips(saved);
   r2.tick();
