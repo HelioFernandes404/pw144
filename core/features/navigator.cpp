@@ -21,7 +21,7 @@ void Navigator::go(float x, float z, const std::string& purpose, const platform:
   dest_ = {x, from.y, z};
   attempts_.clear();
   signal_.clear();
-  step_ = recoveries_ = advices_ = 0;
+  step_ = recoveries_ = advices_ = detours_ = 0;
   holdUntilMs_ = 0;
   adviceWanted_ = false;
   recallFrom_.reset();
@@ -205,19 +205,26 @@ Navigator::Status Navigator::tick(const NavView& v) {
     } else {
       lastGood_ = p;
       ++leg_;
-      step_ = 0;
+      step_ = detours_ = 0;
       signal_.clear();
     }
     progressMs_ = now;
     best_ = legDist(p);
     lastMoveMs_ = 0;
   }
+  if (now - progressMs_ < 1 || windowMs_ != progressMs_) windowStart_ = p, windowMs_ = progressMs_;
   if (double d = legDist(p); d < best_ - c_.progressM) {
     best_ = d;
     progressMs_ = now;
   } else if (now - progressMs_ > c_.progressMs) {
-    recover(v, "no_progress");
-    if (status_ != Status::Moving || holdUntilMs_) return status_;
+    if (d2(p, windowStart_.x, windowStart_.z) > c_.movingM && detours_ < c_.maxDetours) {
+      // Walking, just not closer to this leg (the Client paths around something): re-plan, no hazard.
+      ++detours_;
+      replan(p);
+    } else {
+      recover(v, "no_progress");
+      if (status_ != Status::Moving || holdUntilMs_) return status_;
+    }
   }
   if (now - lastMoveMs_ >= c_.moveReissueMs) {
     if (detour_)

@@ -126,3 +126,16 @@ TEST_CASE("navigator: with an advisor connected a failed trip waits for advice, 
   CHECK(r.nav.status() == features::Navigator::Status::Failed);
   CHECK(r.named("nav.failed", "reason") == std::vector<std::string>{"no_advice"});
 }
+
+TEST_CASE("navigator: walking around something without closing in re-plans, without a hazard") {
+  Rig r;
+  r.nav.go(100, 0, "test", r.v.position);
+  r.tick();
+  for (int i = 0; i < 12; ++i) {
+    r.v.position = {0, 0, static_cast<float>(i % 2 ? 10 : -10)};  // to and fro, never closer to (50, 10)
+    r.tick(1000);
+  }
+  CHECK(r.nav.hazards().empty());
+  CHECK(r.bus.named("nav.stuck").empty());
+  CHECK(r.avoidSizes.size() >= 2);  // re-planned
+}
