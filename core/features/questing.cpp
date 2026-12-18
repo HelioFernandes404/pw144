@@ -75,6 +75,22 @@ bool QuestEngine::complete(const game::ActiveQuest& q, const std::vector<game::I
   return true;
 }
 
+nlohmann::json QuestEngine::skips() const {
+  nlohmann::json j = nlohmann::json::object();
+  auto mono = clock_.monoMs(), wall = clock_.epochMs();
+  for (const auto& [task, until] : skipUntil_)
+    if (until > mono) j[std::to_string(task)] = wall + (until - mono);
+  return j;
+}
+
+void QuestEngine::restoreSkips(const nlohmann::json& j) {
+  if (!j.is_object()) return;
+  auto mono = clock_.monoMs(), wall = clock_.epochMs();
+  for (const auto& [k, v] : j.items())
+    if (v.is_number_integer() && v.get<std::int64_t>() > wall)
+      skipUntil_[static_cast<std::uint32_t>(std::stoul(k))] = mono + (v.get<std::int64_t>() - wall);
+}
+
 bool QuestEngine::skipped(std::uint32_t task) const {
   auto it = skipUntil_.find(task);
   return it != skipUntil_.end() && it->second > clock_.monoMs();

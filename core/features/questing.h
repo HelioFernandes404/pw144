@@ -85,6 +85,10 @@ class QuestEngine {
   Phase phase() const { return phase_; }
   static const char* phaseName(Phase p);
   nlohmann::json status() const;
+  // Skipped tasks as {"task": wall-clock ms until}, to keep them across daemon restarts.
+  nlohmann::json skips() const;
+  void restoreSkips(const nlohmann::json& j);
+  int refusals() const { return refused_; }
 
   // Objectives met (exposed for tests).
   static bool complete(const game::ActiveQuest& q, const std::vector<game::InventoryItem>* items);

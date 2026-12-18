@@ -27,6 +27,7 @@
 #include <cmath>
 #include <csignal>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <thread>
@@ -255,6 +256,9 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   }
   features::LevelingEngine leveling(levelingConfig, std::move(templates), exec, bus, clock);
   features::QuestEngine quest(std::move(questConfig), exec, bus, clock);
+  const auto questSkipsPath = acc.runDir / "quest-skips.json";
+  if (std::ifstream in(questSkipsPath); in) quest.restoreSkips(json::parse(in, nullptr, false));
+  int questRefusals = 0;
   std::optional<features::HuntRequest> questHunt;
   features::ChallengeCoordinator challenge(acc.challenge, exec, solver, bus, clock, !o.observe);
 
@@ -635,6 +639,10 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                              reader.items(*view.host)};
       if (auto t = reader.taskItems(*view.host); t && qv.items) qv.items->insert(qv.items->end(), t->begin(), t->end());
       quest.tick(qv);
+      if (quest.refusals() != questRefusals) {
+        questRefusals = quest.refusals();
+        std::ofstream(questSkipsPath) << quest.skips().dump();
+      }
       auto h = quest.hunt();
       if (h && (!questHunt || !(*questHunt == *h))) {
         leveling.stop("quest_target");
@@ -647,7 +655,11 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         questHunt.reset();
       }
     }
-    if ((levelWanted || questHunt) && ready && leveling.phase() == features::LevelingEngine::Phase::Stopped)
+    // No task to work on: level normally until one becomes available (level ups unlock tasks).
+    bool questIdle = questWanted && quest.phase() == features::QuestEngine::Phase::Idle;
+    if (questWanted && !questIdle && !questHunt && leveling.phase() != features::LevelingEngine::Phase::Stopped)
+      leveling.stop("quest_service");
+    if ((levelWanted || questHunt || questIdle) && ready && leveling.phase() == features::LevelingEngine::Phase::Stopped)
       leveling.start(character ? character->level : 0);
     leveling.setPaused(!ready || challenge.active());
     if (levelMode && leveling.phase() != features::LevelingEngine::Phase::Stopped && memory && memory->ok() && view.host) {

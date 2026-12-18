@@ -186,3 +186,17 @@ TEST_CASE("quest: a hunt without progress for huntStallMs is dropped for a while
   REQUIRE(r.bus.named("quest.refused").size() == 1);
   CHECK(r.bus.named("quest.refused")[0].fields["reason"] == "hunt_stalled");
 }
+
+TEST_CASE("quest: skips survive a restart through skips()/restoreSkips()") {
+  Rig r;
+  r.v.npcs->clear();
+  r.tick();
+  r.arrive(100, 0);
+  r.tick();  // npc_not_found: 20126 skipped
+  auto saved = r.eng.skips();
+  REQUIRE(saved.contains("20126"));
+  Rig r2;
+  r2.eng.restoreSkips(saved);
+  r2.tick();
+  CHECK(r2.bus.named("quest.target_chosen")[0].fields["task"] == 20093);
+}
