@@ -417,14 +417,14 @@ note      = "re/notes/navigator-moveto.md"
 address   = 0x4674a0
 signature = "bool VertRayTrace(Vec3* pos /*ecx*/, Vec3* hit /*edx*/, Vec3* normal /*stack*/, float length /*xmm3*/); plain RET, caller pops"
 status    = "confirmed"
-found_by  = "Ghidra (called by the host ground update 0x504dc0); live: hit.y 236.509 under the host at 236.54, normal.y 1"
+found_by  = "Ghidra (called by the host ground update 0x504dc0); live: (2450,-3950) 215.800 = t2bk terrain; roofs/rocks above the ground elsewhere (269.4, normal.y 0.225)"
 note      = "re/notes/movement.md; terrain + ornaments (buildings, rocks)"
 
 [functions.water_height]
 address   = 0xbd03e0
 signature = "float __thiscall WaterHeight(void* water /*[world+0xc]*/, Vec3* pos); RET 4, float in xmm0"
-status    = "hypothesis"
-note      = "returned 0 on dry land; not yet read over water"
+status    = "confirmed"
+note      = "live: 0 on dry land, 216.0 over the sea at (2450, -3950)"
 
 [constants.ecmsg]
 status = "confirmed"

@@ -13,13 +13,17 @@ Phase 0.5 (2026-12-18). Investigation: 5 parallel agents + critic; live checks o
 - **Ground probe**: `VertRayTrace` 0x4674a0 — `ecx = &pos`, `edx = &hit`, one stack arg
   `&normal`, `xmm3 = length` (the client uses 1000), plain RET (caller pops), result in AL.
   Terrain plus ornament collision (buildings, rocks). Live under the host: hit.y 236.509 (host
-  236.54), normal.y 1.0. Only valid near the character (loaded terrain blocks). Payload verb
-  `probe x y z` → state result `"<hit> <hit.y> <normal.y> <water>"`.
+  236.54), normal.y 1.0. Checked against the t2bk heights at five points 50–250 m away: the
+  bare beach (2450, -3950) gives 215.800 = terrain to the mm; in town the ray stops on roofs and
+  rocks first (254.3, 269.4 with normal.y 0.225) — it traces down from the given y. Beyond the
+  loaded area it reports a hit at y 0. Payload verb `probe x y z` → state result
+  `"<hit> <hit.y> <normal.y> <water>"`.
+- **Water height** 0xbd03e0: 0 on land, **216.0** over the sea here. The swimming character's
+  y (214.5) sits ~1.5 m below the surface.
 - `host + 0xdd0` ground height (236.51 live, = probe), `+ 0x6e8` move env 0 on land.
 
 ## Static (Ghidra), not yet live
 
-- Water height 0xbd03e0 (`thiscall(water = [world + 0xc], &pos)`, float in xmm0): 0 on land.
 - `host + 0xa88` blocked counter: GroundMove 0x4e42a0 sets 5 when the host moved < 0.5 m in 1 s.
 - Slope: contact normal.y < 0.5 → move mode 4 (slide), which blocks jumping (crystal-spike pit).
 - Client navigator (`auto_move_xyz` → `CECHPWorkMove` type 5): `CECIntelligentRoute` singleton
@@ -38,4 +42,4 @@ Phase 0.5 (2026-12-18). Investigation: 5 parallel agents + critic; live checks o
   w, h, 1.0f}`, i32 block index per 16 x 16 block (−1 = 0), u32 count, i16 blocks; rows south
   first), `.cfg` (layer list), `.mlu` (cluster graph). Only `-l0` layers exist. Movemaps cover 8
   regions of the world and 10 instances; elsewhere only terrain heights.
-- Sea level in r8_9-c6_6: y = 214.5 (all swimming samples).
+- Sea level in r8_9-c6_6: water surface 216.0 (live probe); swimming characters sit at y ≈ 214.5.
