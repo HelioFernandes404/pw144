@@ -12,6 +12,7 @@
 #include "game/map_mines.h"
 #include "game/market.h"
 #include "game/mobs.h"
+#include "game/movemap.h"
 #include "game/quests.h"
 #include "game/reader.h"
 #include "game/weapons.h"
@@ -237,6 +238,10 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   if (levelMode) {
     auto mobData = game::loadMobData(acc.original);
     questConfig.catalog = game::loadTaskFile(acc.original / "data" / "tasks.data");
+    auto moves = std::make_shared<game::MoveMap>(acc.original / "maps" / "world" / "movemap");
+    questConfig.reachable = [moves](const features::QuestPoint& a, const features::QuestPoint& b) {
+      return moves->connected(a.x, a.z, b.x, b.z).value_or(true);  // unknown ground: let walking decide
+    };
     for (const auto& s : mobData.spawns) {
       if (s.map != "world") continue;
       questConfig.npcSpawns[s.tid].push_back({s.x, s.y, s.z});  // NPCs and monsters share coord_data

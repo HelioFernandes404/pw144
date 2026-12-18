@@ -110,3 +110,13 @@ between. Walking cannot reach them; the route needs a transport NPC (service not
 - Level band: template `+0x14e` / `+0x152` (file offsets 0x14a / 0x14e).
 - Auto Quest end to end: delivered 20126, accept of 20093 refused (prerequisite), accepted 20127
   and hunted its monster 25101.
+
+## Movemap islands (Auto Quest reachability)
+
+`maps\world\movemap\r<a>_<b>-c<c>_<d>-l0.prmap`: the name gives the 1024 m blocks it covers
+(rows a..b, columns c..d): west edge `x = c * 1024 - 4096`, north edge `z = 5632 - a * 1024`
+(r8_9-c6_6 → x 2048, z -2560, as measured). Bits are **LSB first** (fewer, coherent components:
+335 vs 461 with MSB). 4-connected labelling of r8_9-c6_6 gives the Heliox's island (299 057
+cells: village, 25101/25102/25106 spawns) and the Ancião/Astuto island (334 454 cells). NPC spots
+may sit on unwalkable cells (the Ancião's has none within 6 m), so lookups snap within 15 m.
+Points in another region file count as another landmass. `game::MoveMap` (core/game/movemap.h).

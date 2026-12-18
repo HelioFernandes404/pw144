@@ -1,5 +1,8 @@
 #include "fakes.h"
 #include "features/questing.h"
+#include "game/movemap.h"
+
+#include <cstring>
 
 #include <catch_amalgamated.hpp>
 
@@ -199,4 +202,42 @@ TEST_CASE("quest: skips survive a restart through skips()/restoreSkips()") {
   r2.eng.restoreSkips(saved);
   r2.tick();
   CHECK(r2.bus.named("quest.target_chosen")[0].fields["task"] == 20093);
+}
+
+TEST_CASE("quest: givers and spawns the character cannot walk to are ignored") {
+  auto c = Rig::cfg();
+  c.reachable = [](const features::QuestPoint&, const features::QuestPoint& b) { return b.x != 100; };  // 24979 off-island
+  platform::FakeClock clock;
+  observability::RecordingBus bus;
+  test::FakeExecutor exec;
+  features::QuestEngine eng(c, exec, bus, clock);
+  features::QuestView v;
+  v.host = game::HostState{1, 2, {0, 0, 0}};
+  v.character = game::Character{0x8d4c0, 12, 0, 0, 0, 0, 0, 0, 0};
+  v.active = std::vector<game::ActiveQuest>{};
+  v.finished = std::set<std::uint32_t>{};
+  eng.start();
+  eng.tick(v);
+  CHECK(bus.named("quest.target_chosen")[0].fields["task"] == 20093);
+}
+
+TEST_CASE("movemap: islands are labelled from the bit grid, LSB first, row 0 north") {
+  // 16 x 3 cells: row 0 = cells 0-2 and 5-7 walkable (two islands), row 1 = cell 2 links nothing new.
+  std::vector<std::byte> f(28 + 2 * 3, std::byte{0});
+  auto put = [&](std::size_t off, std::uint32_t v) { std::memcpy(f.data() + off, &v, 4); };
+  put(0, 1);
+  put(8, 2);                      // row bytes
+  put(12, 3);                     // rows
+  put(16, 16);                    // width
+  f[28] = std::byte{0b11100111};  // row 0: cells 0,1,2,5,6,7
+  f[30] = std::byte{0b00000100};  // row 1: cell 2
+  auto m = game::parseMoveRegion(f, 100, -10);
+  REQUIRE(m);
+  auto a = m->islandAt(100.5f, -10.5f, 0), b = m->islandAt(106.5f, -10.5f, 0);
+  CHECK(a != 0);
+  CHECK(b != 0);
+  CHECK(a != b);
+  CHECK(m->islandAt(102.5f, -11.5f, 0) == a);  // row 1, cell 2 joins island a
+  CHECK(m->islandAt(110.5f, -12.5f, 0) == 0);
+  CHECK(m->islandAt(103.5f, -10.5f, 1) == a);  // snaps to the nearest walkable cell
 }

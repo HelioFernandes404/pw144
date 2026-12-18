@@ -113,9 +113,15 @@ void QuestEngine::refuse(std::uint32_t task, const std::string& reason) {
 std::optional<QuestPoint> QuestEngine::nearestSpawn(std::uint32_t tid, const platform::Vec3& from,
                                                     const std::unordered_map<std::uint32_t, std::vector<QuestPoint>>& m) const {
   auto it = m.find(tid);
-  if (it == m.end() || it->second.empty()) return std::nullopt;
-  return *std::min_element(it->second.begin(), it->second.end(),
-                           [&](const QuestPoint& a, const QuestPoint& b) { return dist(from, a) < dist(from, b); });
+  if (it == m.end()) return std::nullopt;
+  std::optional<QuestPoint> best;
+  QuestPoint here{from.x, from.y, from.z};
+  for (const auto& p : it->second) {
+    if (best && dist(from, p) >= dist(from, *best)) continue;
+    if (c_.reachable && !c_.reachable(here, p)) continue;
+    best = p;
+  }
+  return best;
 }
 
 void QuestEngine::begin(std::uint32_t task, std::uint32_t npc, Service s, const QuestView& v) {

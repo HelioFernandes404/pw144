@@ -18,6 +18,7 @@
 #include "platform/clock.h"
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -49,7 +50,9 @@ struct QuestConfig {
   std::int64_t huntStallMs = 10 * 60'000;         // hunting with no kill/drop progress this long: give up for a while
   std::int64_t stuckMs = 30'000;                  // no 3 m of progress toward the NPC in this long: stuck
   std::int64_t unreachableSkipMs = 6 * 3600'000;  // another island, cliffs: retry much later
-  int maxQuestLevelAbove = 0;                     // accept only levelMin <= level + this
+  // Whether the character can walk from a to b (same island); unset: everything is reachable.
+  std::function<bool(const QuestPoint& a, const QuestPoint& b)> reachable;
+  int maxQuestLevelAbove = 0;  // accept only levelMin <= level + this
 };
 
 struct QuestView {
