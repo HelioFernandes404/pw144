@@ -12,6 +12,15 @@ namespace ev = tcg::events;
 namespace {
 double dist(const platform::Vec3& a, const QuestPoint& p) { return std::hypot(a.x - p.x, a.z - p.z); }
 
+// Untranslated (CJK) or "N/A" names: event, exchange and disabled tasks of the Chinese data.
+bool placeholderName(const std::string& n) {
+  if (n.find("N/A") != std::string::npos) return true;
+  return std::any_of(n.begin(), n.end(), [](char c) {
+    auto b = static_cast<unsigned char>(c);
+    return b >= 0xE4 && b <= 0xE9;  // UTF-8 lead bytes of U+4E00..U+9FFF
+  });
+}
+
 const game::ActiveQuest* findActive(const std::vector<game::ActiveQuest>& list, std::uint32_t id) {
   auto it = std::find_if(list.begin(), list.end(), [&](const game::ActiveQuest& q) { return q.id == id; });
   return it == list.end() ? nullptr : &*it;
@@ -222,7 +231,7 @@ void QuestEngine::plan(const QuestView& v) {
   const game::TaskInfo* pick = nullptr;
   double pickDist = 0;
   for (const auto& t : c_.catalog) {
-    if (!c_.methods.contains(t.method) || !t.giverNpc || skipped(t.id)) continue;
+    if (!c_.methods.contains(t.method) || !t.giverNpc || skipped(t.id) || placeholderName(t.name)) continue;
     if (t.method == 1 && t.monsterCount <= 0) continue;
     if (t.levelMin > me.level + c_.maxQuestLevelAbove || (t.levelMax > 0 && me.level > t.levelMax)) continue;
     if (v.finished->contains(t.id) || findActive(*v.active, t.id)) continue;

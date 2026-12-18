@@ -254,3 +254,24 @@ TEST_CASE("quest: a hunted task the server finishes by itself counts as delivere
   CHECK(r.bus.named("quest.delivered").size() == 1);
   CHECK_FALSE(r.eng.hunt());
 }
+
+TEST_CASE("quest: tasks with untranslated or N/A names are never accepted") {
+  auto c = Rig::cfg();
+  c.catalog.insert(c.catalog.begin(), task(27917, 24964, 24964, 3, 1, 150, 0));
+  c.catalog.front().name = "\xe7\xa9\xbf\xe4\xba\x91";  // 穿云
+  c.catalog.insert(c.catalog.begin(), task(24416, 24964, 24964, 3, 1, 150, 0));
+  c.catalog.front().name = "N/A^ff0000x";
+  c.methods = {1, 3};
+  platform::FakeClock clock;
+  observability::RecordingBus bus;
+  test::FakeExecutor exec;
+  features::QuestEngine eng(c, exec, bus, clock);
+  features::QuestView v;
+  v.host = game::HostState{1, 2, {0, 0, 0}};
+  v.character = game::Character{0x8d4c0, 12, 0, 0, 0, 0, 0, 0, 0};
+  v.active = std::vector<game::ActiveQuest>{};
+  v.finished = std::set<std::uint32_t>{};
+  eng.start();
+  eng.tick(v);
+  CHECK(bus.named("quest.target_chosen")[0].fields["task"] == 20126);  // not the nearer 24964 ones
+}
