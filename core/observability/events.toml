@@ -273,3 +273,13 @@ fields = [["id", "uint"], ["tid", "uint"], ["reason", "string"]]
 component = "leveling"
 description = "Another player has stayed inside the Hunting Ground for a while."
 fields = [["player_id", "uint"], ["distance_m", "float"], ["seconds", "int"]]
+
+[events."leveling.flee_started"]
+component = "leveling"
+description = "HP critical, no HP potion and mobs on us: running away from the Hunting Ground to meditate."
+fields = [["hp", "int"], ["max_hp", "int"], ["attackers", "int"]]
+
+[events."leveling.flee_ended"]
+component = "leveling"
+description = "The flight ended (no mob on us any more, or the time ran out); meditation follows."
+fields = [["hp", "int"], ["duration_ms", "int"], ["reason", "string"]]

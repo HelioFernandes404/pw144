@@ -22,6 +22,7 @@ const char* LevelingEngine::phaseName(Phase p) {
     case Phase::Resting: return "resting";
     case Phase::Returning: return "returning";
     case Phase::Looting: return "looting";
+    case Phase::Fleeing: return "fleeing";
   }
   return "?";
 }
@@ -215,10 +216,34 @@ void LevelingEngine::tick(const LevelingView& v) {
 
   const game::Monster* attacker = nullptr;
   double attackerD = 1e9;
+  int attackers = 0;
+  platform::Vec3 attackersAt{};
   for (const auto& m : *v.monsters) {
-    if (m.target != me.id || (m.maxHp > 0 && m.hp <= 0) || skipped(m.id)) continue;
+    if (m.target != me.id || (m.maxHp > 0 && m.hp <= 0)) continue;
+    ++attackers;
+    attackersAt.x += m.position.x;
+    attackersAt.z += m.position.z;
+    if (skipped(m.id)) continue;
     double d = game::distance2d(m.position, v.host->position);
     if (d < attackerD) attacker = &m, attackerD = d;
+  }
+  if (attackers) {
+    attackersAt.x /= static_cast<float>(attackers);
+    attackersAt.z /= static_cast<float>(attackers);
+  }
+  bool critical = vit.maxHp > 0 && vit.hp * 100.0 <= c_.fleeHpPct * vit.maxHp;
+  if (phase_ != Phase::Fleeing && critical && attackers > 0 && !hasHpPotion(v)) return startFlee(v, attackers, attackersAt);
+  if (phase_ == Phase::Fleeing) {
+    bool safe = attackers == 0;
+    if (safe || now - fleeStartMs_ > c_.fleeMaxMs) {
+      bus_.emit(ev::LevelingFleeEnded{vit.hp, now - fleeStartMs_, safe ? "safe" : "timeout"});
+      return startRest(vit);
+    }
+    if (now - lastMoveMs_ >= c_.moveReissueMs) {
+      lastMoveMs_ = now;
+      exec_.moveTo(fleeDest_);
+    }
+    return;
   }
 
   switch (phase_) {
@@ -269,20 +294,50 @@ void LevelingEngine::tick(const LevelingView& v) {
     phase_ = Phase::Looting;
     return;
   }
-  if ((c_.restHpPct > 0 && vit.hp * 100.0 < c_.restHpPct * vit.maxHp) ||
-      (c_.restMpPct > 0 && vit.maxMp > 0 && vit.mp * 100.0 < c_.restMpPct * vit.maxMp)) {
-    phase_ = Phase::Resting;
-    restStartMs_ = now;
-    lastSitMs_ = now - c_.sitRetryMs;  // sit on the next tick
-    bus_.emit(ev::LevelingRestStarted{vit.hp, vit.mp});
-    return;
-  }
+  if ((c_.restHpPct > 0 && vit.hp * 100.0 <= c_.restHpPct * vit.maxHp) ||
+      (c_.restMpPct > 0 && vit.maxMp > 0 && vit.mp * 100.0 < c_.restMpPct * vit.maxMp))
+    return startRest(vit);
   if (dist2d(v.host->position, c_.x, c_.z) > c_.radiusM) {
     phase_ = Phase::Returning;
     lastMoveMs_ = now - c_.moveReissueMs;
     return;
   }
   if (auto b = best(v, me)) engage(*b->mob, me, *v.host, false);
+}
+
+bool LevelingEngine::hasHpPotion(const LevelingView& v) const {
+  if (!v.items) return false;
+  return std::any_of(v.items->begin(), v.items->end(), [&](const game::InventoryItem& it) {
+    return std::find(c_.hpPotions.begin(), c_.hpPotions.end(), it.tid) != c_.hpPotions.end();
+  });
+}
+
+void LevelingEngine::startFlee(const LevelingView& v, int attackers, const platform::Vec3& from) {
+  auto now = clock_.monoMs();
+  const auto& me = v.host->position;
+  double dx = me.x - from.x, dz = me.z - from.z;
+  double len = std::hypot(dx, dz);
+  if (len < 0.5) {  // on top of them: run away from the ground center instead
+    dx = me.x - c_.x;
+    dz = me.z - c_.z;
+    len = std::hypot(dx, dz);
+    if (len < 0.5) dx = 1, dz = 0, len = 1;
+  }
+  fleeDest_ = {static_cast<float>(me.x + dx / len * c_.fleeDistM), me.y, static_cast<float>(me.z + dz / len * c_.fleeDistM)};
+  fleeStartMs_ = lastMoveMs_ = now;
+  target_ = 0;
+  phase_ = Phase::Fleeing;
+  bus_.emit(ev::LevelingFleeStarted{v.vitals->hp, v.vitals->maxHp, attackers});
+  if (v.vitals->sitting) exec_.sit(false);
+  exec_.moveTo(fleeDest_);
+}
+
+void LevelingEngine::startRest(const game::Vitals& vit) {
+  auto now = clock_.monoMs();
+  phase_ = Phase::Resting;
+  restStartMs_ = now;
+  lastSitMs_ = now - c_.sitRetryMs;  // sit on the next tick
+  bus_.emit(ev::LevelingRestStarted{vit.hp, vit.mp});
 }
 
 void LevelingEngine::watchCrowd(const LevelingView& v) {

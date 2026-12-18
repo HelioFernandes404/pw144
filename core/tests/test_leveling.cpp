@@ -301,3 +301,32 @@ TEST_CASE("stuck on a target (no damage, not closer) for 15 s: unreachable, skip
   r.tick(120'000);
   CHECK(r.exec.count("select") == 1);  // still ignored after 2 min
 }
+
+TEST_CASE("HP <= 20%, mobs on us, no HP potion: flee away from them, then meditate") {
+  Rig r;
+  r.v.items->clear();
+  r.v.vitals->hp = 50;  // 18% of 281
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, -2, 0)};
+  (*r.v.monsters)[0].target = kMe;
+  r.tick();
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Fleeing);
+  CHECK(r.exec.last() == "moveto 60 0");  // away from the mob at x = -2
+  REQUIRE(r.bus.named("leveling.flee_started").size() == 1);
+  r.tick(3100);
+  CHECK(r.exec.count("moveto") == 2);
+  (*r.v.monsters)[0].target = M::kNoTarget;  // gave up the chase
+  r.tick();
+  CHECK(r.bus.named("leveling.flee_ended")[0].fields["reason"] == "safe");
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
+  r.tick();
+  CHECK(r.exec.last() == "sit");
+}
+
+TEST_CASE("at 30% HP with mobs on us and potions in the bag: keeps fighting, never picks a new mob") {
+  Rig r;
+  r.v.vitals->hp = 80;  // 28% of 281
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  CHECK(r.exec.count("select") == 0);  // not attacked: meditate instead of a new fight
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
+}

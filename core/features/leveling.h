@@ -35,6 +35,10 @@ struct LevelingConfig {
   // Potions first (potionHpPct). At or below restHpPct, once no mob attacks us, meditate until
   // restUntilPct. Running out of potions never stops Auto Leveling: meditation covers it.
   double restHpPct = 30, restMpPct = 0, restUntilPct = 90;
+  // HP at or below fleeHpPct, mobs on us and no HP potion: run fleeDistM away from them, then
+  // meditate (non-aggressive mobs give up the chase).
+  double fleeHpPct = 20, fleeDistM = 60;
+  std::int64_t fleeMaxMs = 30'000;
   int maxLevelAbove = 3;
   // HP, MP (Espírito) and hybrid (Recuperação) potions of every size (elements.data types
   // 1794/1795, 1802/1803, 1794/6514).
@@ -73,7 +77,7 @@ struct LevelingView {
 
 class LevelingEngine {
  public:
-  enum class Phase { Stopped, Paused, Seeking, Fighting, Resting, Returning, Looting };
+  enum class Phase { Stopped, Paused, Seeking, Fighting, Resting, Returning, Looting, Fleeing };
 
   LevelingEngine(LevelingConfig config, std::unordered_map<std::uint32_t, game::MonsterTemplate> templates,
                  ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock);
@@ -101,6 +105,9 @@ class LevelingEngine {
   void fight(const LevelingView& v, const game::Character& me);
   void skip(std::uint32_t id, std::uint32_t tid, const std::string& reason, std::int64_t forMs = 0);
   void watchCrowd(const LevelingView& v);
+  bool hasHpPotion(const LevelingView& v) const;
+  void startFlee(const LevelingView& v, int attackers, const platform::Vec3& from);
+  void startRest(const game::Vitals& vit);
   bool skipped(std::uint32_t id) const;
   bool usePotion(const LevelingView& v);
   std::optional<Candidate> best(const LevelingView& v, const game::Character& me) const;
@@ -147,6 +154,8 @@ class LevelingEngine {
   std::map<std::uint32_t, bool> crowdReported_;
   int playersNear_ = 0;
   bool outOfPotions_ = false;
+  std::int64_t fleeStartMs_ = 0;
+  platform::Vec3 fleeDest_{};
 };
 
 }  // namespace tcg::features
