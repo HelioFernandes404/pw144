@@ -71,3 +71,15 @@ TEST_CASE("payload executor rejects a wrong protocol") {
   settle();
   CHECK_FALSE(exec.poll());
 }
+
+TEST_CASE("payload executor: state carries the last command's text result (probe)") {
+  auto st = tcg::features::PayloadExecutor::parseState("1\t0\t42\t\t1 236.509 1.000 0.000");
+  REQUIRE(st);
+  CHECK(st->first);
+  CHECK(st->second.lastDone == 42);
+  CHECK(st->second.lastError.empty());
+  CHECK(st->second.lastResult == "1 236.509 1.000 0.000");
+  auto old = tcg::features::PayloadExecutor::parseState("1\t0\t7\tjump: not in world");
+  REQUIRE(old);
+  CHECK(old->second.lastResult.empty());
+}

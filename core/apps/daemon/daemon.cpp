@@ -360,7 +360,9 @@ int run(const Options& o, const std::atomic<bool>& stop) {
               {"memory_ok", memoryOk},
               {"executor", payload ? "payload" : "bridge"},
               {"executor_alive", execState.has_value()},
-              {"executor_last", execState ? json{{"seq", execState->lastDone}, {"error", execState->lastError}} : json()},
+              {"executor_last",
+               execState ? json{{"seq", execState->lastDone}, {"error", execState->lastError}, {"result", execState->lastResult}}
+                         : json()},
               {"solver", solver.available() ? solver.name() : ""}};
     if (view.host) j["position"] = {view.host->position.x, view.host->position.y, view.host->position.z};
     if (view.action) j["action"] = static_cast<int>(view.action->kind);

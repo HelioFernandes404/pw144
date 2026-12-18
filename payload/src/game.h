@@ -33,6 +33,9 @@ bool setStatusPoints(int vit, int intel, int str, int agi, std::string& error);
 bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error);
 bool dialogCommand(const char* dialog, const char* command, std::string& error);
 bool dialogVisible(const char* dialog);
+// Native jump (ECMSG 0x121, as the space bar posts it) and a downward ground/water probe at (x, y, z).
+bool jump(std::string& error);
+bool probe(float x, float y, float z, std::string& result, std::string& error);
 // C2S 1120: ask the server for the map Mine list of a world rect (re/notes/map-materials.md).
 bool requestMapMines(int xMin, int zMin, int xMax, int zMax, std::string& error);
 

@@ -140,6 +140,11 @@ selected_target = { offset = 0x59c, type = "u32",   status = "confirmed", note =
 skills         = { offset = 0x1424, type = "ptr",   status = "confirmed", note = "CECSkill* array; live [167 Portal da Cidade, 1111 Ataque Continuo]" }
 skill_count    = { offset = 0x1428, type = "i32",   status = "confirmed" }
 task_interface = { offset = 0x1400, type = "ptr",   status = "confirmed", note = "CECTaskInterface; live vtable 0xe2db50; re/notes/quests.md" }
+move_mode      = { offset = 0x6e4,  type = "i32",   status = "confirmed", note = "0 on ground, 3 airborne (live during a jump); 4 slide (static, re/notes/movement.md)" }
+move_env       = { offset = 0x6e8,  type = "i32",   status = "confirmed", note = "0 ground (live); 1 water, 2 air (static)" }
+ground_height  = { offset = 0xdd0,  type = "f32",   status = "confirmed", note = "live 236.51 = VertRayTrace hit under the host" }
+water_height   = { offset = 0xdd4,  type = "f32",   status = "hypothesis", note = "0 on dry land (live); static: water object height" }
+blocked_count  = { offset = 0xa88,  type = "i32",   status = "hypothesis", note = "set to 5 by GroundMove 0x4e42a0 when < 0.5 m in 1 s (static)" }
 
 [structs.task_interface]
 vtable = 0xe2db50                     # CECTaskInterface
@@ -386,6 +391,24 @@ address   = 0x8253d0
 signature = "void __thiscall SendMessage(void* target /*ecx = [[ebx+28]+104]+8*/, Msg* msg)"
 status    = "confirmed"
 note      = "re/notes/navigator-moveto.md"
+
+[functions.vert_ray_trace]
+address   = 0x4674a0
+signature = "bool VertRayTrace(Vec3* pos /*ecx*/, Vec3* hit /*edx*/, Vec3* normal /*stack*/, float length /*xmm3*/); plain RET, caller pops"
+status    = "confirmed"
+found_by  = "Ghidra (called by the host ground update 0x504dc0); live: hit.y 236.509 under the host at 236.54, normal.y 1"
+note      = "re/notes/movement.md; terrain + ornaments (buildings, rocks)"
+
+[functions.water_height]
+address   = 0xbd03e0
+signature = "float __thiscall WaterHeight(void* water /*[world+0xc]*/, Vec3* pos); RET 4, float in xmm0"
+status    = "hypothesis"
+note      = "returned 0 on dry land; not yet read over water"
+
+[constants.ecmsg]
+status = "confirmed"
+jump   = 0x121
+note   = "posted to send_move_message as a 9-dword ECMSG {0x121, 0...}: live jump +5.0 m, move_mode 3 while airborne. A 7-dword message crashed the client (the queue copies 0x24 bytes)."
 
 [functions.lua_playerapi_moveto_body]
 address  = 0x84e3ba

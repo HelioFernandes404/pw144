@@ -4,6 +4,7 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 #include "game/navigator_blob.h"
@@ -355,6 +356,74 @@ bool marketSearch(int mode, const std::vector<std::uint32_t>& tids, std::string&
   (void)clobA;
   (void)clobC;
   (void)clobD;
+  return true;
+}
+
+// Game run: [[0x10a7bcc] + 0x1c]; world = [run + 0x14]; host message queue = [run + 0x68] + 8
+// (re/notes/movement.md).
+namespace {
+constexpr std::uint32_t kRunOffset = 0x1c, kRunWorld = 0x14, kRunMsgQueue = 0x68, kWorldWater = 0xc;
+constexpr std::uint32_t kPostMessage = 0x8253d0;   // thiscall(queue, const ECMSG*), RET 4
+constexpr std::uint32_t kVertRayTrace = 0x4674a0;  // ecx = &pos, edx = &hit, push &normal, xmm3 = length; caller pops
+constexpr std::uint32_t kWaterHeight = 0xbd03e0;   // thiscall(water, const vec3*), RET 4, float in xmm0
+constexpr std::uint32_t kMsgJump = 0x121;
+std::uint32_t gameRun() {
+  std::uint32_t game = u32(off::globals::game);
+  return game ? u32(game + kRunOffset) : 0;
+}
+}  // namespace
+
+bool jump(std::string& error) {
+  if (!verified || !host()) return (error = "not in world"), false;
+  std::uint32_t run = gameRun();
+  std::uint32_t queue = run ? u32(run + kRunMsgQueue) : 0;
+  if (!queue) return (error = "no message queue"), false;
+  std::uint32_t msg[9] = {kMsgJump, 0, 0, 0, 0, 0, 0, 0, 0};  // as the space bar (0x462200) posts it; the queue copies 0x24 bytes
+  using Post = void(__attribute__((thiscall))*)(void* q, const void* m);
+  reinterpret_cast<Post>(kPostMessage)(reinterpret_cast<void*>(queue + 8), msg);
+  return true;
+}
+
+bool probe(float x, float y, float z, std::string& result, std::string& error) {
+  if (!verified || !host()) return (error = "not in world"), false;
+  std::uint32_t run = gameRun();
+  std::uint32_t world = run ? u32(run + kRunWorld) : 0;
+  if (!world) return (error = "no world"), false;
+  float pos[3] = {x, y, z}, hit[3] = {0, 0, 0}, normal[3] = {0, 0, 0};
+  float length = 1000.0f;
+  std::uint32_t fn = kVertRayTrace, ok = 0, clobC, clobD;
+  __asm__ volatile(
+      "movl %%esp, %%esi\n\t"
+      "movss (%%edi), %%xmm3\n\t"
+      "pushl %%ebx\n\t"
+      "call *%%eax\n\t"
+      "movl %%esi, %%esp\n\t"
+      : "=a"(ok), "=c"(clobC), "=d"(clobD)
+      : "0"(fn), "1"(pos), "2"(hit), "b"(normal), "D"(&length)
+      : "esi", "memory", "cc");  // target has no SSE codegen: xmm regs are not ours to lose
+  (void)clobC;
+  (void)clobD;
+  float water = 0;
+  std::uint32_t waterObj = u32(world + kWorldWater);
+  if (waterObj) {
+    std::uint32_t wfn = kWaterHeight, wc, wd, wa;
+    __asm__ volatile(
+        "movl %%esp, %%esi\n\t"
+        "pushl %%edx\n\t"
+        "call *%%eax\n\t"
+        "movl %%esi, %%esp\n\t"
+        "movss %%xmm0, (%%edi)\n\t"
+        : "=a"(wa), "=c"(wc), "=d"(wd)
+        : "0"(wfn), "1"(waterObj), "2"(pos), "D"(&water)
+        : "esi", "memory", "cc");  // target has no SSE codegen: xmm regs are not ours to lose
+    (void)wa;
+    (void)wc;
+    (void)wd;
+  }
+  char buf[160];
+  std::snprintf(buf, sizeof buf, "%d %.3f %.3f %.3f", static_cast<int>(ok & 0xff), static_cast<double>(hit[1]),
+                static_cast<double>(normal[1]), static_cast<double>(water));
+  result = buf;
   return true;
 }
 

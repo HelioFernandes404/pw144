@@ -30,6 +30,7 @@ volatile LONG gChallengeVisible = 0;
 volatile LONG gReady = 0;  // build verified on the UI thread
 std::uint64_t gLastSeq = 0;
 std::string gLastError;
+std::string gLastResult;  // text result of the last command that has one (probe)
 HWND gWindow = nullptr;
 WNDPROC gOriginal = nullptr;
 
@@ -98,7 +99,15 @@ void runOne() {
     ok = tcg::payload::transmit(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
   else if (verb == "revive")
     ok = tcg::payload::reviveInTown(error);
-  else if (verb == "stop")
+  else if (verb == "jump")
+    ok = tcg::payload::jump(error);
+  else if (verb == "probe" && f.size() >= 5) {
+    std::string r;
+    ok = tcg::payload::probe(std::strtof(arg(2), nullptr), std::strtof(arg(3), nullptr), std::strtof(arg(4), nullptr), r, error);
+    lock();
+    gLastResult = r;
+    unlock();
+  } else if (verb == "stop")
     ok = tcg::payload::stopMove(error);
   else if (verb == "settext" && f.size() >= 4)
     ok = tcg::payload::setItemText(arg(2), arg(3), arg(4), error);
@@ -213,9 +222,10 @@ void session(SOCKET s) {
       nextState = now + 500;
       if (gWindow) PostMessageA(gWindow, kProbeMessage, 0, 0);
       lock();
-      char state[512];
-      std::snprintf(state, sizeof state, "%ld\t%ld\t%llu\t%s", gReady, gChallengeVisible,
-                    static_cast<unsigned long long>(gLastSeq), gLastError.substr(0, 400).c_str());
+      char state[768];
+      std::snprintf(state, sizeof state, "%ld\t%ld\t%llu\t%s\t%s", gReady, gChallengeVisible,
+                    static_cast<unsigned long long>(gLastSeq), gLastError.substr(0, 400).c_str(),
+                    gLastResult.substr(0, 200).c_str());
       unlock();
       if (!sendFrame(s, kState, state)) return;
     }

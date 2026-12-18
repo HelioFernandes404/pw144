@@ -1,0 +1,41 @@
+# Movement: terrain data, client navigator, jump, ground probe
+
+Phase 0.5 (2026-12-18). Investigation: 5 parallel agents + critic; live checks on the Heliox.
+
+## Live-confirmed
+
+- **Jump**: post ECMSG `{u32 0x121, 0 x 8}` (36 bytes) with `send_move_message` 0x8253d0
+  (`thiscall(queue = [run + 0x68] + 8, msg)`, RET 4), as the space-bar handler 0x462200 does
+  (`run = [[0x10a7bcc] + 0x1c]`). Live: y 236.54 → apex 241.53 → back in ~1.6 s; `host + 0x6e4`
+  (move mode) = 3 while airborne. The handler allows 2 jumps (count at host + 0xe88) and refuses
+  while sliding (mode 4), sitting or dead. **A 7-dword message crashed the client**: the queue
+  copies 0x24 bytes, so the last two dwords must be zero. Payload verb `jump`.
+- **Ground probe**: `VertRayTrace` 0x4674a0 — `ecx = &pos`, `edx = &hit`, one stack arg
+  `&normal`, `xmm3 = length` (the client uses 1000), plain RET (caller pops), result in AL.
+  Terrain plus ornament collision (buildings, rocks). Live under the host: hit.y 236.509 (host
+  236.54), normal.y 1.0. Only valid near the character (loaded terrain blocks). Payload verb
+  `probe x y z` → state result `"<hit> <hit.y> <normal.y> <water>"`.
+- `host + 0xdd0` ground height (236.51 live, = probe), `+ 0x6e8` move env 0 on land.
+
+## Static (Ghidra), not yet live
+
+- Water height 0xbd03e0 (`thiscall(water = [world + 0xc], &pos)`, float in xmm0): 0 on land.
+- `host + 0xa88` blocked counter: GroundMove 0x4e42a0 sets 5 when the host moved < 0.5 m in 1 s.
+- Slope: contact normal.y < 0.5 → move mode 4 (slide), which blocks jumping (crystal-spike pit).
+- Client navigator (`auto_move_xyz` → `CECHPWorkMove` type 5): `CECIntelligentRoute` singleton
+  0x108b2a0, `Search` 0x522110 runs a hierarchical A* (`.mlu` clusters + CGAStar) **inside one
+  movemap region**; on any failure (start/goal off the walkable grid, other island) or in water
+  (`0x51c6f0`) the work falls back to type 0 = **straight line**. This is how the character walked
+  off the "Penhasco Quebra Onda" cliff and swam. No stuck detection, no re-plan.
+
+## Map files (all maps: world and instances)
+
+- `world.trn2` + `world_N.t2bk` (TBKB v6): terrain heights for **every** map; 33 x 33 f32 vertex
+  heights per 64 m block (2 m grid), 4 zlib streams per block, stream 0 = heights, row 0 north.
+  Fit: median error 0.01 m over 4,929 recorded positions.
+- `movemap/*.prmap` (walkable, 1 bit / 1 m, row 0 **south**), `*.pdhmap` (`CBlockImage<short>`,
+  walkable surface height above terrain in 1/64 m: header `{1, size, blkCols, blkRows, log2 16,
+  w, h, 1.0f}`, i32 block index per 16 x 16 block (−1 = 0), u32 count, i16 blocks; rows south
+  first), `.cfg` (layer list), `.mlu` (cluster graph). Only `-l0` layers exist. Movemaps cover 8
+  regions of the world and 10 instances; elsewhere only terrain heights.
+- Sea level in r8_9-c6_6: y = 214.5 (all swimming samples).

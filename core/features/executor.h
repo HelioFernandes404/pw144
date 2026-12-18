@@ -14,6 +14,7 @@ struct ExecutorState {
   bool challengeVisible = false;  // Challenge dialog open in the Client
   std::uint64_t lastDone = 0;     // last command sequence executed
   std::string lastError;
+  std::string lastResult;  // text result of the last command that returns one (probe)
 };
 
 class ActionExecutor {

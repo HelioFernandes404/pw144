@@ -19,6 +19,7 @@ std::optional<std::pair<bool, ExecutorState>> PayloadExecutor::parseState(const 
     s.challengeVisible = f[1] == "1";
     s.lastDone = std::stoull(f[2]);
     if (f.size() > 3) s.lastError = f[3];
+    if (f.size() > 4) s.lastResult = f[4];
     return std::make_pair(f[0] == "1", s);
   } catch (...) {
     return std::nullopt;
