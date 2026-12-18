@@ -27,6 +27,7 @@ struct FakeExecutor : features::ActionExecutor {
   bool selectTarget(std::uint32_t id) override { return combat && (log.push_back("select " + std::to_string(id)), true); }
   bool normalAttack() override { return combat && (log.push_back("attack"), true); }
   bool castSkill(int s) override { return combat && (log.push_back("cast " + std::to_string(s)), true); }
+  bool jump() override { return combat && (log.push_back("jump"), true); }
   bool useItem(int slot) override { return combat && (log.push_back("useitem " + std::to_string(slot)), true); }
   bool sit(bool down) override { return combat && (log.push_back(down ? "sit" : "stand"), true); }
   bool addStatusPoints(int vit, int intel, int str, int agi) override {

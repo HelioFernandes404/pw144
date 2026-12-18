@@ -6,6 +6,7 @@
 #include "features/host_monitor.h"
 #include "features/hunting_grounds.h"
 #include "features/leveling.h"
+#include "features/navigator.h"
 #include "features/payload_executor.h"
 #include "features/questing.h"
 #include "features/session.h"
@@ -15,6 +16,7 @@
 #include "game/movemap.h"
 #include "game/quests.h"
 #include "game/reader.h"
+#include "game/terrain.h"
 #include "game/weapons.h"
 #include "observability/event_log.h"
 #include "platform/desktop.h"
@@ -188,6 +190,103 @@ class SocketSolver final : public features::SolverLink {
   std::string name_;
 };
 
+// An advisor AI process on the socket (ADR 0009).
+struct AiLink {
+  std::string role;
+  std::vector<std::string> command;
+  int client = -1;
+  std::string name;
+  int pid = 0;
+  std::int64_t spawnMs = -1'000'000;
+  bool available() const { return client >= 0; }
+};
+
+// What the Navigator advisor sees: structured facts and a text map around the character, north up,
+// 4 m cells: '.' walkable, '#' wall/steep, '~' water, 'H' hazard, '@' character, 'G' goal ('g' on
+// the edge toward a goal outside the map), '?' unknown.
+json navSituationJson(const features::NavSituation& s, game::MoveMap* moves, game::Terrain* terrain, float water) {
+  constexpr int kHalf = 20;
+  constexpr float kCell = 4;
+  const auto& p = s.position;
+  float gdx = s.destination.x - p.x, gdz = s.destination.z - p.z;
+  float gl = std::max(std::abs(gdx), std::abs(gdz));
+  int gc = kHalf, gr = kHalf;
+  bool goalIn = gl <= kHalf * kCell;
+  float k = goalIn ? 1.0F / kCell : static_cast<float>(kHalf) / std::max(gl, 1.0F);
+  gc += static_cast<int>(std::lround(gdx * k));
+  gr -= static_cast<int>(std::lround(gdz * k));
+  json rows = json::array();
+  for (int r = -kHalf; r <= kHalf; ++r) {
+    std::string row;
+    for (int c = -kHalf; c <= kHalf; ++c) {
+      float x = p.x + static_cast<float>(c) * kCell, z = p.z - static_cast<float>(r) * kCell;
+      char ch = '?';
+      auto h = terrain ? terrain->height(x, z) : std::nullopt;
+      if (h && *h < water - 0.3F)
+        ch = '~';
+      else if (auto w = moves ? moves->walkable(x, z) : std::nullopt)
+        ch = *w ? '.' : '#';
+      else if (h) {
+        float steep = 0;
+        for (auto [dx, dz] : {std::pair{kCell, 0.0F}, {-kCell, 0.0F}, {0.0F, kCell}, {0.0F, -kCell}})
+          if (auto n = terrain->height(x + dx, z + dz)) steep = std::max(steep, std::abs(*n - *h));
+        ch = steep > 2.8F ? '#' : '.';
+      }
+      for (const auto& hz : s.hazards)
+        if (std::hypot(hz.x - x, hz.z - z) < hz.r) ch = 'H';
+      if (r == 0 && c == 0)
+        ch = '@';
+      else if (r + kHalf == gr && c + kHalf == gc)
+        ch = goalIn ? 'G' : 'g';
+      row += ch;
+    }
+    rows.push_back(row);
+  }
+  json hz = json::array();
+  for (const auto& h : s.hazards) hz.push_back({h.x, h.z, h.r});
+  auto ground = terrain ? terrain->height(p.x, p.z) : std::nullopt;
+  return {{"purpose", s.purpose},
+          {"position", {p.x, p.y, p.z}},
+          {"ground_height", ground ? json(*ground) : json(nullptr)},
+          {"water_level", water},
+          {"destination", {s.destination.x, s.destination.z}},
+          {"attempts", s.attempts},
+          {"signal", s.signal},
+          {"recall_ready", s.recallReady},
+          {"hazards", hz},
+          {"map", {{"cell_m", kCell}, {"north_up", true}, {"rows", rows}}}};
+}
+
+std::filesystem::path hazardsPath(const config::AccountConfig& acc) {
+  return acc.runDir.parent_path() / "shared" / "hazards-world.json";
+}
+
+std::vector<game::Hazard> loadHazards(const std::filesystem::path& path) {
+  std::vector<game::Hazard> out;
+  if (std::ifstream in(path); in) {
+    auto j = json::parse(in, nullptr, false);
+    if (j.is_array())
+      for (const auto& h : j)
+        if (h.is_array() && h.size() == 3) out.push_back({h[0].get<float>(), h[1].get<float>(), h[2].get<float>()});
+  }
+  return out;
+}
+
+// Merges ours into the shared file (other Accounts write it too).
+void saveHazards(const std::filesystem::path& path, const std::vector<game::Hazard>& ours) {
+  auto all = loadHazards(path);
+  for (const auto& h : ours)
+    if (std::none_of(all.begin(), all.end(), [&](const game::Hazard& o) { return std::hypot(o.x - h.x, o.z - h.z) < 1; }))
+      all.push_back(h);
+  json j = json::array();
+  for (const auto& h : all) j.push_back({h.x, h.z, h.r});
+  std::filesystem::create_directories(path.parent_path());
+  auto tmp = path;
+  tmp += ".tmp";
+  std::ofstream(tmp) << j.dump();
+  std::filesystem::rename(tmp, path);
+}
+
 std::vector<std::string> splitLines(const std::string& chunk, std::string& carry) {
   std::vector<std::string> out;
   carry += chunk;
@@ -235,10 +334,28 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   std::unordered_map<std::uint32_t, game::MonsterTemplate> templates;
   auto levelingConfig = acc.leveling;
   features::QuestConfig questConfig;
+  std::shared_ptr<game::MoveMap> moves;
+  std::shared_ptr<game::Terrain> terrain;
+  std::unordered_map<std::uint32_t, game::MonsterTemplate> monsterInfo;
+  constexpr float kWaterLevel = 216;  // sea surface around the start islands (live probe); per map later
+  features::NavConfig navConfig;
   if (levelMode) {
     auto mobData = game::loadMobData(acc.original);
     questConfig.catalog = game::loadTaskFile(acc.original / "data" / "tasks.data");
-    auto moves = std::make_shared<game::MoveMap>(acc.original / "maps" / "world" / "movemap");
+    moves = std::make_shared<game::MoveMap>(acc.original / "maps" / "world" / "movemap");
+    terrain = std::make_shared<game::Terrain>(acc.original / "maps" / "world");
+    // Movemap (buildings included) when both ends share an island, else the terrain (swims to beaches).
+    navConfig.plan = [moves, terrain](float ax, float az, float bx, float bz, const std::vector<game::Hazard>& avoid) {
+      std::vector<features::NavLeg> legs;
+      if (moves->connected(ax, az, bx, bz).value_or(false))
+        for (auto [x, z] : moves->route(ax, az, bx, bz, avoid)) legs.push_back({x, z, false});
+      if (legs.empty()) {
+        game::TerrainRouteOptions opt;
+        opt.waterLevel = kWaterLevel;
+        for (const auto& l : terrain->route(ax, az, bx, bz, opt, avoid)) legs.push_back({l.x, l.z, l.swim});
+      }
+      return legs;
+    };
     // Same island on the movemap. Outside the movemap regions (about 1/3 of the world has one)
     // nothing is known yet: let walking decide (docs/design/phase-0.5-navigation.md).
     questConfig.reachable = [moves](const features::QuestPoint& a, const features::QuestPoint& b) {
@@ -252,7 +369,11 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       questConfig.npcSpawns[s.tid].push_back({s.x, s.y, s.z});  // NPCs and monsters share coord_data
       questConfig.mobSpawns[s.tid].push_back({s.x, s.y, s.z});
     }
-    levelingConfig.route = [moves](float ax, float az, float bx, float bz) { return moves->route(ax, az, bx, bz); };
+    levelingConfig.route = [plan = navConfig.plan](float ax, float az, float bx, float bz) {
+      std::vector<std::pair<float, float>> out;
+      for (const auto& l : plan(ax, az, bx, bz, {})) out.emplace_back(l.x, l.z);
+      return out;
+    };
     features::GroundFilter gf;  // candidates around the configured ground (one island)
     gf.xMin = acc.leveling.x - levelingConfig.groundMaxDistM - 200;
     gf.xMax = acc.leveling.x + levelingConfig.groundMaxDistM + 200;
@@ -262,12 +383,25 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       if (!g.aggressive && !g.elite && !g.single)
         levelingConfig.grounds.push_back({g.x, g.z, g.radius, g.level, static_cast<int>(g.points.size()), g.name});
     questConfig.monsterRank = game::rankMonsters(mobData.monsters);
+    for (auto& t : mobData.monsters) monsterInfo.emplace(t.tid, t);
     for (auto& t : mobData.monsters) questConfig.monsterLevel[t.tid] = t.level;
     for (auto& t : mobData.monsters) templates.emplace(t.tid, t);
     levelingConfig.weapons = game::loadDaggers(acc.original);
     levelingConfig.skillTable = game::loadSkillTable(acc.skillTable);
   }
   features::LevelingEngine leveling(levelingConfig, std::move(templates), exec, bus, clock);
+  features::Navigator nav(navConfig, exec, bus, clock);
+  nav.setHazards(loadHazards(hazardsPath(acc)));
+  if (levelMode) questConfig.nav = &nav;
+  std::vector<AiLink> ai;
+  for (const auto& w : o.aiWorkers) ai.push_back(AiLink{w.role, w.command, -1, {}, 0, -1'000'000});
+  auto aiLink = [&](const std::string& role) -> AiLink* {
+    for (auto& l : ai)
+      if (l.role == role) return &l;
+    return nullptr;
+  };
+  int adviceId = 0, planId = 0;
+  std::string lastPlanSig;
   const auto trapsPath = acc.runDir / "traps.json";
   if (std::ifstream in(trapsPath); in) {
     auto j = json::parse(in, nullptr, false);
@@ -277,6 +411,16 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   }
   std::size_t trapCount = leveling.traps().size();
   features::QuestEngine quest(std::move(questConfig), exec, bus, clock);
+  const auto ranks = levelMode ? quest.monsterRanks() : std::unordered_map<std::uint32_t, game::MonsterRank>{};
+  auto rankName = [&](std::uint32_t tid) -> std::string {
+    auto it = ranks.find(tid);
+    if (it == ranks.end()) return "unknown";
+    return it->second == game::MonsterRank::Boss ? "boss" : it->second == game::MonsterRank::Elite ? "elite" : "normal";
+  };
+  // Distance from the character to the nearest coord_data spawn of an NPC or monster (-1: none).
+  auto questSpawnDistance = [&](std::uint32_t tid, const platform::Vec3& from) -> double {
+    return quest.spawnDistance(tid, from);
+  };
   const auto questSkipsPath = acc.runDir / "quest-skips.json";
   if (std::ifstream in(questSkipsPath); in) quest.restoreSkips(json::parse(in, nullptr, false));
   int questRefusals = 0;
@@ -416,6 +560,10 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         if (req.value("role", "") == "challenge-solver") {
           solver.attach(msg.client, req.value("name", "solver"));
           bus.emit(ev::SolverConnected{kSocketProtocol, solver.name()});
+        } else if (auto* l = aiLink(req.value("role", ""))) {
+          l->client = msg.client;
+          l->name = req.value("name", l->role);
+          bus.emit(ev::AiConnected{l->role, l->name});
         }
         server.send(msg.client, reply.dump());
       } else if (type == "status") {
@@ -494,7 +642,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                                      {"monsters", mons}});
           }
           if (finished) out["finished"] = *finished;
-          features::QuestView qv{view.host, character, active, finished, std::nullopt, std::nullopt};
+          features::QuestView qv{view.host, character, active, finished, std::nullopt, std::nullopt, std::nullopt};
           out["candidates"] = json::array();
           for (const auto* t : quest.candidates(qv))
             out["candidates"].push_back({{"id", t->id},
@@ -572,6 +720,24 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                            req.value("latency_ms", std::int64_t{0}));
       } else if (type == "challenge.error" && msg.client == solver.client()) {
         challenge.onError(req.value("challenge_id", ""), req.value("attempt", 0), req.value("model", ""), req.value("error", ""));
+      } else if (auto* nl = aiLink("navigator-advisor"); type == "nav.advice" && nl && msg.client == nl->client) {
+        if (req.value("id", 0) == adviceId && view.host) {
+          features::NavAdvice a{req.value("action", ""), req.value("x", 0.0F), req.value("z", 0.0F), req.value("r", 0.0F),
+                                req.value("ms", std::int64_t{0})};
+          std::optional<game::Motion> motion;
+          if (memory && memory->ok()) motion = game::GameReader(*memory).motion(*view.host);
+          std::string why;
+          nav.applyAdvice(a, {view.host->position, motion}, why);
+        }
+      } else if (auto* ql = aiLink("quest-planner"); type == "quest.plan" && ql && msg.client == ql->client) {
+        if (req.value("id", 0) == planId) {
+          std::vector<std::uint32_t> order;
+          for (const auto& id : req.value("order", json::array()))
+            if (id.is_number_unsigned()) order.push_back(id.get<std::uint32_t>());
+          quest.setPlan(order);
+          bus.emit(ev::QuestPlanReceived{planId, static_cast<int>(order.size()), order.empty() ? 0U : order.front(),
+                                         req.value("why", std::string{}).substr(0, 300)});
+        }
       } else if (type == "event") {
         // Solver/app events go to the single log, but only if declared in events.toml.
         auto name = req.value("event", "");
@@ -584,8 +750,24 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         server.send(msg.client, json{{"type", "error"}, {"error", "unknown type " + type}}.dump());
       }
     }
-    for (int c : server.takeClosed())
+    for (int c : server.takeClosed()) {
       if (solver.detach(c)) bus.emit(ev::SolverDisconnected{solver.name()});
+      for (auto& l : ai)
+        if (l.client == c) {
+          l.client = -1;
+          bus.emit(ev::AiDisconnected{l.role});
+          if (l.role == "quest-planner") quest.setPlan({}), lastPlanSig.clear();  // back to the nearest task
+        }
+    }
+    for (auto& l : ai)
+      if (!l.available() && clock.monoMs() - l.spawnMs > 30'000 && (l.pid == 0 || !platform::alive(l.pid))) {
+        try {
+          l.pid = platform::spawn({l.command, {}, o.solverCwd, (acc.runDir / (l.role + ".out")).string(), true});
+        } catch (const std::exception& e) {
+          std::cerr << l.role << " spawn failed: " << e.what() << "\n";
+        }
+        l.spawnMs = clock.monoMs();
+      }
 
     // -------- solver supervision
     if (!o.solverCommand.empty() && !solver.available() && clock.monoMs() - solverSpawnMs > 30'000 &&
@@ -682,9 +864,66 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                              game::readActiveQuests(*memory, view.host->host),
                              game::readFinishedQuests(*memory, view.host->host),
                              reader.serviceNpcs(*view.host),
-                             reader.items(*view.host)};
+                             reader.items(*view.host),
+                             reader.motion(*view.host)};
       if (auto t = reader.taskItems(*view.host); t && qv.items) qv.items->insert(qv.items->end(), t->begin(), t->end());
+      auto* nl = aiLink("navigator-advisor");
+      nav.setAdvisor(nl && nl->available());
       quest.tick(qv);
+      if (nav.takeAdviceRequest() && nl && nl->available())
+        server.send(nl->client, json{{"type", "nav.advise"},
+                                     {"id", ++adviceId},
+                                     {"situation", navSituationJson(nav.situation({view.host->position, qv.motion}), moves.get(),
+                                                                    terrain.get(), kWaterLevel)}}
+                                    .dump());
+      if (nav.takeHazardsChanged()) saveHazards(hazardsPath(acc), nav.hazards());
+      // Quest Planner: asked again whenever the candidate list changes (ADR 0009).
+      if (auto* ql = aiLink("quest-planner");
+          ql && ql->available() && quest.factsLoaded() && character && qv.active && qv.finished) {
+        auto cands = quest.candidates(qv);
+        std::string sig = std::to_string(character->level) + ":";
+        for (const auto* t : cands) sig += std::to_string(t->id) + ",";
+        for (const auto& q : *qv.active) sig += "a" + std::to_string(q.id);
+        if (sig != lastPlanSig && !cands.empty()) {
+          lastPlanSig = sig;
+          json list = json::array();
+          for (const auto* t : cands) {
+            json mons = json::array();
+            for (auto tid : t->monsterTids) {
+              auto it = monsterInfo.find(tid);
+              auto spawn = questSpawnDistance(tid, view.host->position);
+              mons.push_back({{"tid", tid},
+                              {"name", it != monsterInfo.end() ? it->second.name : ""},
+                              {"level", it != monsterInfo.end() ? it->second.level : 0},
+                              {"hp", it != monsterInfo.end() ? it->second.hp : 0},
+                              {"exp", it != monsterInfo.end() ? it->second.exp : 0},
+                              {"rank", rankName(tid)},
+                              {"spawn_distance_m", spawn}});
+            }
+            list.push_back({{"id", t->id},
+                            {"name", t->name},
+                            {"method", t->method == 1   ? "kill"
+                                       : t->method == 3 ? "talk"
+                                                        : std::to_string(t->method)},
+                            {"level", {t->levelMin, t->levelMax}},
+                            {"exp", t->exp},
+                            {"gold", t->gold},
+                            {"giver_distance_m", questSpawnDistance(t->giverNpc, view.host->position)},
+                            {"deliver_distance_m", questSpawnDistance(t->deliverNpc, view.host->position)},
+                            {"monsters", mons}});
+          }
+          json active = json::array();
+          for (const auto& q : *qv.active) active.push_back({{"id", q.id}, {"name", q.name}});
+          server.send(ql->client, json{{"type", "quest.plan_request"},
+                                       {"id", ++planId},
+                                       {"character", {{"level", character->level}, {"class", "mercenary"}}},
+                                       {"candidates", list},
+                                       {"active", active},
+                                       {"refusals", quest.refusalHistory()}}
+                                      .dump());
+          bus.emit(ev::QuestPlanRequested{planId, static_cast<int>(cands.size()), character->level});
+        }
+      }
       if (quest.refusals() != questRefusals) {
         questRefusals = quest.refusals();
         std::ofstream(questSkipsPath) << quest.skips().dump();
@@ -757,6 +996,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   gathering.stop();
   leveling.stop();
   if (solverPid > 0) platform::terminate(solverPid);
+  for (auto& l : ai)
+    if (l.pid > 0) platform::terminate(l.pid);
   bus.emit(ev::DaemonStopped{stop ? "signal" : "time_limit"});
   return 0;
 }

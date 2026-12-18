@@ -25,6 +25,14 @@ std::optional<HostState> GameReader::host() const {
   return HostState{*host, *world, *pos};
 }
 
+std::optional<Motion> GameReader::motion(const HostState& h) const {
+  auto mode = m_.get<std::int32_t>(h.host + off::host::move_mode);
+  auto env = m_.get<std::int32_t>(h.host + off::host::move_env);
+  auto ground = m_.get<float>(h.host + off::host::ground_height);
+  if (!mode || !env || !ground) return std::nullopt;
+  return Motion{*mode, *env, *ground};
+}
+
 std::optional<ActionState> GameReader::action(const HostState& h) const {
   auto am = m_.u32(h.host + off::host::action_manager);
   if (!am || !*am || m_.u32(*am) != off::action_manager::vtable) return std::nullopt;

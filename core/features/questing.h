@@ -12,6 +12,7 @@
 // NPCs in memory, send NPC hello, then accept / return. The outcome is read back from the active
 // and finished lists; a refused task is skipped for refuseSkipMs.
 #include "features/executor.h"
+#include "features/navigator.h"
 #include "game/mobs.h"
 #include "game/quests.h"
 #include "game/reader.h"
@@ -61,6 +62,10 @@ struct QuestConfig {
   std::unordered_map<std::uint32_t, game::MonsterRank> monsterRank;
   std::unordered_map<std::uint32_t, int> monsterLevel;
   int eliteMaxAbove = 2;
+  // Trips longer than navMinM go through the Navigator (legs, recovery, advisor); unset: straight.
+  Navigator* nav = nullptr;
+  double navMinM = 30;
+  std::int64_t navTimeoutMs = 20 * 60'000;
 };
 
 struct QuestView {
@@ -70,6 +75,7 @@ struct QuestView {
   std::optional<std::set<std::uint32_t>> finished;
   std::optional<std::vector<game::ServiceNpc>> npcs;
   std::optional<std::vector<game::InventoryItem>> items;
+  std::optional<game::Motion> motion;
 };
 
 // What Auto Leveling must do for the current kill task.
@@ -110,6 +116,11 @@ class QuestEngine {
   // Quest Planner ranking: accept in this order (ids not eligible are passed over). Empty: nearest.
   void setPlan(std::vector<std::uint32_t> order) { plan_ = std::move(order); }
   const std::vector<std::uint32_t>& planOrder() const { return plan_; }
+  const std::unordered_map<std::uint32_t, game::MonsterRank>& monsterRanks() const { return c_.monsterRank; }
+  // Nearest spawn of an NPC or monster tid reachable from `from`, in metres; -1 when none.
+  double spawnDistance(std::uint32_t tid, const platform::Vec3& from) const;
+  // Refusals per task so far ({"task": count}), for the Quest Planner.
+  nlohmann::json refusalHistory() const;
   // Why a catalog task is not eligible by kind ("" = eligible).
   std::string kindFilter(const game::TaskInfo& t, int level) const;
 
@@ -128,6 +139,7 @@ class QuestEngine {
                                          const std::unordered_map<std::uint32_t, std::vector<QuestPoint>>& m) const;
   bool skipped(std::uint32_t task) const;
   bool factsLoaded_ = false;
+  bool navUsed_ = false;
   std::vector<std::uint32_t> plan_;
 
   QuestConfig c_;

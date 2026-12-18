@@ -57,6 +57,8 @@ void QuestEngine::stop(const std::string& reason) {
   if (phase_ == Phase::Stopped) return;
   phase_ = Phase::Stopped;
   hunt_.reset();
+  if (c_.nav && navUsed_) c_.nav->cancel();
+  navUsed_ = false;
   bus_.emit(ev::QuestStopped{reason, accepted_, delivered_});
 }
 
@@ -119,6 +121,8 @@ void QuestEngine::closeDialog() {
 
 void QuestEngine::refuse(std::uint32_t task, const std::string& reason) {
   if (phase_ == Phase::Hello || phase_ == Phase::Serving) closeDialog();
+  if (c_.nav && navUsed_) c_.nav->cancel();
+  navUsed_ = false;
   bool far = reason == "unreachable" || reason == "stuck" || reason == "hunt_stalled";
   // Repeated refusals of the same task (time-of-day or unknown prerequisites) back off: x2 each, up to 24 h.
   int n = std::min(++refusalsOf_[task], 5);
@@ -155,6 +159,8 @@ void QuestEngine::begin(std::uint32_t task, std::uint32_t npc, Service s, const 
   phase_ = Phase::Walking;
   phaseMs_ = clock_.monoMs();
   lastMoveMs_ = 0;
+  if (c_.nav && navUsed_) c_.nav->cancel();
+  navUsed_ = false;
   progressMs_ = phaseMs_;
   bestDist_ = dist(v.host->position, *p);
   hunt_.reset();
@@ -182,6 +188,18 @@ std::string QuestEngine::kindFilter(const game::TaskInfo& t, int level) const {
   }
   if (factsLoaded_ && t.exp <= 0) return "no_exp";
   return "";
+}
+
+double QuestEngine::spawnDistance(std::uint32_t tid, const platform::Vec3& from) const {
+  auto p = nearestSpawn(tid, from, c_.npcSpawns);
+  if (!p) p = nearestSpawn(tid, from, c_.mobSpawns);
+  return p ? dist(from, *p) : -1.0;
+}
+
+nlohmann::json QuestEngine::refusalHistory() const {
+  nlohmann::json j = nlohmann::json::object();
+  for (const auto& [task, n] : refusalsOf_) j[std::to_string(task)] = n;
+  return j;
 }
 
 std::vector<const game::TaskInfo*> QuestEngine::candidates(const QuestView& v) const {
@@ -307,6 +325,20 @@ void QuestEngine::walk(const QuestView& v) {
     phase_ = Phase::Hello;
     phaseMs_ = now;
     return;
+  }
+  if (c_.nav && (navUsed_ || dist(v.host->position, dest_) > c_.navMinM)) {
+    // Long trip: the Navigator walks it (legs, recovery ladder, advisor); the last metres are ours.
+    auto& nav = *c_.nav;
+    if (!navUsed_) {
+      nav.go(dest_.x, dest_.z, "quest", v.host->position);
+      navUsed_ = true;
+    }
+    auto st = nav.tick({v.host->position, v.motion});
+    if (st == Navigator::Status::Failed || now - phaseMs_ > c_.navTimeoutMs) return refuse(task_, "unreachable");
+    if (st != Navigator::Status::Arrived) return;
+    navUsed_ = false;
+    phaseMs_ = progressMs_ = now;
+    bestDist_ = dist(v.host->position, dest_);
   }
   if (now - phaseMs_ > c_.walkTimeoutMs) return refuse(task_, "unreachable");
   if (double d = dist(v.host->position, dest_); d < bestDist_ - 3) {

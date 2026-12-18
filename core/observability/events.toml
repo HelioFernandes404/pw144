@@ -354,3 +354,68 @@ fields = [["tasks", "int"], ["found", "int"]]
 component = "quest"
 description = "No task to accept, hunt or deliver right now."
 fields = [["reason", "string"]]
+
+[events."nav.started"]
+component = "nav"
+description = "The Navigator planned a trip: legs from the movemap or the terrain, or a straight line when neither knows the ground."
+fields = [["purpose", "string"], ["x", "float"], ["z", "float"], ["legs", "int"], ["planner", "string"]]
+
+[events."nav.stuck"]
+component = "nav"
+description = "No progress on the current leg (or a fall, slide or unplanned swim): the next recovery step is taken."
+fields = [["purpose", "string"], ["step", "string"], ["signal", "string"], ["x", "float"], ["z", "float"]]
+
+[events."nav.hazard_added"]
+component = "nav"
+description = "A place to keep out of was learned (shared by every Account on this map)."
+fields = [["x", "float"], ["z", "float"], ["r", "float"], ["reason", "string"]]
+
+[events."nav.arrived"]
+component = "nav"
+description = "The trip reached its destination."
+fields = [["purpose", "string"], ["ms", "int"], ["recoveries", "int"]]
+
+[events."nav.failed"]
+component = "nav"
+description = "Every recovery step failed: the caller picks another goal or asks the Navigator advisor."
+fields = [["purpose", "string"], ["reason", "string"], ["x", "float"], ["z", "float"]]
+
+[events."nav.recall"]
+component = "nav"
+description = "Portal da Cidade cast to get out: teleported, or still here (cooldown or interrupted)."
+fields = [["result", "string"]]
+
+[events."nav.advice_requested"]
+component = "nav"
+description = "The Navigator advisor AI was asked what to do (last resort)."
+fields = [["purpose", "string"], ["x", "float"], ["z", "float"], ["attempts", "int"]]
+
+[events."nav.advice_applied"]
+component = "nav"
+description = "An action from the Navigator advisor's closed menu was validated and executed."
+fields = [["action", "string"], ["x", "float"], ["z", "float"], ["valid", "bool"], ["reason", "string"]]
+
+[events."ai.connected"]
+component = "ai"
+description = "An advisor AI process (navigator-advisor, quest-planner) connected to the Daemon."
+fields = [["role", "string"], ["name", "string"]]
+
+[events."ai.disconnected"]
+component = "ai"
+description = "An advisor AI process went away; the Daemon falls back to its own rules."
+fields = [["role", "string"]]
+
+[events."ai.call"]
+component = "ai"
+description = "One model call by an advisor AI, with its token use and cost (tcg stats sums them)."
+fields = [["agent", "string"], ["model", "string"], ["ms", "int"], ["input_tokens", "int"], ["output_tokens", "int"], ["cost_usd", "float"], ["ok", "bool"]]
+
+[events."quest.plan_requested"]
+component = "quest"
+description = "The task list changed: the Quest Planner was asked to rank the candidates."
+fields = [["id", "int"], ["candidates", "int"], ["level", "int"]]
+
+[events."quest.plan_received"]
+component = "quest"
+description = "The Quest Planner's ranking arrived and is used for the next accepts."
+fields = [["id", "int"], ["count", "int"], ["first", "uint"], ["why", "string"]]

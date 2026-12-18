@@ -35,6 +35,7 @@ class ActionExecutor {
   virtual bool selectTarget(std::uint32_t /*id*/) { return false; }
   virtual bool normalAttack() { return false; }
   virtual bool castSkill(int /*skill*/) { return false; }
+  virtual bool jump() { return false; }  // native jump (ECMSG 0x121, re/notes/movement.md)
   virtual bool useItem(int /*slot*/) { return false; }
   virtual bool sit(bool /*down*/) { return false; }
   // Spend attribute points (C2S 0x16); the server checks the unspent count.

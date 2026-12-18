@@ -46,6 +46,8 @@ class MoveMap {
   std::vector<std::pair<float, float>> route(float ax, float az, float bx, float bz, const std::vector<Hazard>& avoid = {});
   // Whether (x, z) lies in a region file (the movemap knows the ground there).
   bool covers(float x, float z) { return region(x, z) != nullptr; }
+  // Whether the 1 m cell at (x, z) is walkable; nullopt outside the regions.
+  std::optional<bool> walkable(float x, float z);
 
  private:
   struct File {

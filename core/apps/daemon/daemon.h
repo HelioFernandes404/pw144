@@ -19,6 +19,12 @@ struct Options {
   // Challenge solver started and kept alive by the Daemon (empty = run it yourself).
   std::vector<std::string> solverCommand;
   std::string solverCwd;
+  // Advisor AIs (ADR 0009), also kept alive by the Daemon: role -> command.
+  struct AiWorker {
+    std::string role;
+    std::vector<std::string> command;
+  };
+  std::vector<AiWorker> aiWorkers;
 };
 
 int run(const Options& options, const std::atomic<bool>& stopFlag);

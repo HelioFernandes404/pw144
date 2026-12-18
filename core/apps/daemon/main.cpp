@@ -67,6 +67,10 @@ int main(int argc, char** argv) {
                        "--account", std::to_string(o.account.id),
                        "--root",    root.string()};
     o.solverCwd = (root / "ai").string();
+    for (auto [role, pkg] : {std::pair{"navigator-advisor", "navigator"}, std::pair{"quest-planner", "quest-planner"}})
+      o.aiWorkers.push_back({role,
+                             {"node", (root / "ai/packages" / pkg / "src/main.ts").string(), "--account",
+                              std::to_string(o.account.id), "--root", root.string()}});
   }
   std::signal(SIGINT, onSignal);
   std::signal(SIGTERM, onSignal);

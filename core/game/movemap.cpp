@@ -206,6 +206,12 @@ std::optional<bool> MoveMap::connected(float ax, float az, float bx, float bz) {
   return false;
 }
 
+std::optional<bool> MoveMap::walkable(float x, float z) {
+  const auto* r = region(x, z);
+  if (!r) return std::nullopt;
+  return r->islandAt(x, z, 0) != 0;
+}
+
 std::vector<std::pair<float, float>> MoveMap::route(float ax, float az, float bx, float bz, const std::vector<Hazard>& avoid) {
   const auto* ra = region(ax, az);
   if (!ra || !ra->contains(bx, bz)) return {};
