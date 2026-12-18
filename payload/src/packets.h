@@ -22,4 +22,31 @@ inline bool buildStatusPoints(int vit, int intel, int str, int agi, int unspent,
   return true;
 }
 
+// C2S 0x23 NPC hello {u16 0x23, u32 npc id} (0x51ef00; re/notes/quests.md). Opens the NPC
+// service session the accept/return services below need.
+inline std::array<unsigned char, 6> buildNpcHello(std::uint32_t npcId) {
+  std::array<unsigned char, 6> b{0x23, 0};
+  std::memcpy(b.data() + 2, &npcId, 4);
+  return b;
+}
+
+// C2S 0x25 NPC service {u16 0x25, u32 type, u32 len, u32 data[n]}.
+template <std::size_t N>
+inline std::array<unsigned char, 10 + 4 * N> buildNpcService(std::uint32_t type, const std::array<std::uint32_t, N>& data) {
+  std::array<unsigned char, 10 + 4 * N> b{0x25, 0};
+  const std::uint32_t len = 4 * N;
+  std::memcpy(b.data() + 2, &type, 4);
+  std::memcpy(b.data() + 6, &len, 4);
+  std::memcpy(b.data() + 10, data.data(), len);
+  return b;
+}
+
+// Accept task: service 7 {task, storage 0, refresh item 0} (0x681b10).
+inline std::array<unsigned char, 22> buildTaskAccept(std::uint32_t task) { return buildNpcService<3>(7, {task, 0, 0}); }
+
+// Return (deliver) task: service 6 {task, award choice} (0x5aad10).
+inline std::array<unsigned char, 18> buildTaskReturn(std::uint32_t task, std::uint32_t choice) {
+  return buildNpcService<2>(6, {task, choice});
+}
+
 }  // namespace tcg::payload

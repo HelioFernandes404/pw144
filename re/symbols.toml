@@ -126,6 +126,7 @@ max_hp         = { offset = 0x518,  type = "i32",   status = "confirmed" }
 max_mp         = { offset = 0x51c,  type = "i32",   status = "confirmed" }
 state          = { offset = 0x764,  type = "u32",   status = "confirmed", note = "bit 7 = dead (live: set at death, cleared by the C2S 0x04 revive); bit 5 = sitting (live)" }
 pack           = { offset = 0xf98,  type = "ptr",   status = "confirmed", note = "CECInventory* main pack; live capacity 32; slot 3 potion count 10 -> 9 after UseItem(0, 3)" }
+task_pack      = { offset = 0xfa0,  type = "ptr",   status = "confirmed", note = "quest item pack (same CECInventory); live 5 x 20675 Calca de Barbaro after 5 kills; read by 0x91e510" }
 equip_pack     = { offset = 0xf9c,  type = "ptr",   status = "confirmed", note = "equipment pack; slot 0 = weapon (tid 25767, re/notes/weapon-requirements.md)" }
 id             = { offset = 0x4b8,  type = "u32",   status = "confirmed", note = "live 0x8d4c0; npc.target becomes it when a mob attacks us" }
 level          = { offset = 0x4c4,  type = "i32",   status = "confirmed", note = "live 8" }
@@ -138,6 +139,30 @@ agi            = { offset = 0x514,  type = "i32",   status = "confirmed" }
 selected_target = { offset = 0x59c, type = "u32",   status = "confirmed", note = "set by host_select_target; cleared by the Client when the mob dies" }
 skills         = { offset = 0x1424, type = "ptr",   status = "confirmed", note = "CECSkill* array; live [167 Portal da Cidade, 1111 Ataque Continuo]" }
 skill_count    = { offset = 0x1428, type = "i32",   status = "confirmed" }
+task_interface = { offset = 0x1400, type = "ptr",   status = "confirmed", note = "CECTaskInterface; live vtable 0xe2db50; re/notes/quests.md" }
+
+[structs.task_interface]
+vtable = 0xe2db50                     # CECTaskInterface
+status = "confirmed"
+note   = "re/notes/quests.md"
+[structs.task_interface.fields]
+active_list   = { offset = 0x08, type = "ptr", status = "confirmed", note = "ActiveTaskList, 0x15e8 bytes; live count 4" }
+finished_list = { offset = 0x0c, type = "ptr", status = "confirmed", note = "FinishedTaskList, 0x4000 bytes; live count 17, ids ascending" }
+
+[structs.task_template]
+vtable = 0xe2e0ac                     # ATaskTempl, 0x830 bytes; fixed block = tasks.data record at +4
+status = "confirmed"
+note   = "re/notes/quests.md; file offset of a fixed field = template offset - 4"
+[structs.task_template.fields]
+id             = { offset = 0x004, type = "u32", status = "confirmed", note = "live 20475" }
+name           = { offset = 0x008, type = "u16", status = "confirmed", note = "wchar[30], decoded in memory, XOR'ed with the id in the file" }
+giver_npc      = { offset = 0x0f2, type = "u32", status = "confirmed", note = "file: 5269 of 11063 top tasks set; 407 -> 2181" }
+deliver_npc    = { offset = 0x0f6, type = "u32", status = "confirmed", note = "live 20489 -> 25122 Anciao" }
+level_min      = { offset = 0x14e, type = "u32", status = "confirmed", note = "live 20475 -> 5" }
+level_max      = { offset = 0x152, type = "u32", status = "confirmed", note = "live 20475 -> 150" }
+method         = { offset = 0x343, type = "u32", status = "confirmed", note = "1 kill (1345 with monsters), 3 talk (live), 0 parent" }
+monster_count  = { offset = 0x353, type = "u32", status = "confirmed", note = "file: > 0 on 1345 of 1362 kill tasks" }
+monsters       = { offset = 0x357, type = "ptr", status = "confirmed", note = "array of 0x1e-byte entries; 0x91da20" }
 
 [structs.world]
 status = "confirmed"
@@ -202,6 +227,11 @@ id = { offset = 0x4b8, type = "u32", status = "confirmed", note = "= the node ke
 [structs.npc]
 vtable = 0xdef3ac                     # CECMonster; CECNPCServer (service NPC) is 0xdefa58
 status = "confirmed"
+[structs.npc_server]
+vtable = 0xdefa58                     # CECNPCServer: service NPC (quest giver, shop); id/tid as structs.npc
+status = "confirmed"
+note   = "live: 10 at the lv12 village, tids 24973-24979 = coord_data NPCs; re/notes/quests.md"
+
 [structs.npc.fields]
 id         = { offset = 0x118, type = "u32", status = "confirmed" }
 tid        = { offset = 0x11c, type = "u32", status = "confirmed" }
@@ -285,6 +315,26 @@ tid          = 0x10
 price        = 0x14
 units        = 0x18
 name         = 0x1c    # wchar_t* shop name
+[constants.task]
+status          = "confirmed"
+active_entries  = 0x08    # ActiveTaskList: u8 count at +0, entries from +8
+active_size     = 0x20
+active_id       = 0x00    # u16
+active_parent   = 0x02    # u8, 0xff none
+active_next     = 0x04    # u8 next sibling
+active_child    = 0x05    # u8 first child
+active_template = 0x0d    # ATaskTempl*, unaligned
+active_kills    = 0x15    # u16 per wanted monster
+finished_entries = 0x04   # FinishedTaskList: u16 count at +0, {u16 id, u16 flag} from +4
+finished_size   = 0x04
+method_kill     = 1
+method_talk     = 3
+monster_size    = 0x1e    # {u32 tid, u32 count, u32 drop item, u32 drop count, u8 common, ...}
+nsev_task_return = 6      # C2S 0x25 service {u32 type, u32 len, data}
+nsev_task_accept = 7
+opcode_npc_hello = 0x23
+opcode_npc_serve = 0x25
+
 [constants.map_mines]
 status      = "confirmed"
 entry_size  = 0xc

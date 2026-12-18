@@ -228,7 +228,8 @@ int main(int argc, char** argv) {
   auto a = parse(argc, argv);
   if (a.positional.empty()) {
     std::cerr << "usage: tcg "
-                 "status|stats|relog|route-start|route-stop|level-start|level-stop|market|prepare-client|read-state|dump|dump-"
+                 "status|stats|relog|route-start|route-stop|level-start|level-stop|market|quests|quest-start|quest-stop|prepare-"
+                 "client|read-state|dump|dump-"
                  "info|pck ...\n";
     return 2;
   }
@@ -310,6 +311,9 @@ int main(int argc, char** argv) {
       std::replace(line.begin(), line.end(), ' ', '\t');
       return print(ask(account(a), {{"type", "payload.cmd"}, {"line", line}}));
     }
+    if (cmd == "quest-start") return print(ask(account(a), {{"type", "quest.start"}}));
+    if (cmd == "quest-stop") return print(ask(account(a), {{"type", "quest.stop"}}));
+    if (cmd == "quests") return print(ask(account(a), {{"type", "quest.list"}}));
     if (cmd == "peek")
       return print(ask(account(a), {{"type", "mem.read"},
                                     {"addr", std::stoul(a.flag("addr", "0"), nullptr, 0)},

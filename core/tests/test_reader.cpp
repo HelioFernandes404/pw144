@@ -89,6 +89,11 @@ TEST_CASE("GameReader reads vitals and inventory space") {
   CHECK((*items)[0].slot == 1);
   CHECK((*items)[0].tid == 8617);
   CHECK((*items)[0].count == 10);
+  CHECK_FALSE(r.taskItems(*r.host()));                                              // no task pack yet
+  w.mem.put<std::uint32_t>(WorldFixture::kHost + offsets::host::task_pack, kPack);  // same layout
+  auto quest = r.taskItems(*r.host());
+  REQUIRE(quest);
+  CHECK(quest->size() == 1);
   w.mem.put<std::int32_t>(WorldFixture::kHost + offsets::host::cur_hp, 250);
   w.mem.put<std::uint32_t>(WorldFixture::kHost + 0x764, 0x20);
   auto sat = r.vitals(*r.host());

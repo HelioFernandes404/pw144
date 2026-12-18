@@ -22,6 +22,10 @@ bool useItem(int slot, std::string& error);
 // C2S 0x16: spend attribute points (validated against host unspent points first).
 bool sit(bool down, std::string& error);
 bool reviveInTown(std::string& error);
+// Quests (re/notes/quests.md): NPC hello, then accept / return a task at that NPC.
+bool npcHello(std::uint32_t npcId, std::string& error);
+bool taskAccept(std::uint32_t task, std::string& error);
+bool taskReturn(std::uint32_t task, std::uint32_t choice, std::string& error);
 bool marketSearch(int mode, const std::vector<std::uint32_t>& tids,
                   std::string& error);  // C2S 0x04, only while dead  // meditate (C2S 0x2e) / stand (0x2f)
 bool setStatusPoints(int vit, int intel, int str, int agi, std::string& error);

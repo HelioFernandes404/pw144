@@ -72,6 +72,14 @@ _Avoid_: game, jogo, exe
 The mode in which an Account levels its character by killing mobs, choosing where to hunt by its level and using potions, skills and attribute points on its own.
 _Avoid_: Auto Cultivo, cultivo, grind, farm, hunt, update
 
+**Auto Quest**:
+The mode in which an Account takes tasks from NPCs, carries out their objectives and returns them for the reward, one after another, on its own.
+_Avoid_: auto missão, quest bot, questing
+
+**Task**:
+A quest as the game defines it: given by one NPC, with objectives, returned at an NPC for a reward; it may hold sub-tasks.
+_Avoid_: quest, missão (in code and docs)
+
 **Hunting Ground**:
 An area where Auto Leveling kills mobs, derived from where mobs of a level band spawn.
 _Avoid_: área de mobs, spot, farm area, map zone

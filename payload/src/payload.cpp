@@ -87,7 +87,14 @@ void runOne() {
     std::vector<std::uint32_t> tids;
     for (std::size_t i = 3; i < f.size(); ++i) tids.push_back(static_cast<std::uint32_t>(std::strtoul(arg(i), nullptr, 10)));
     ok = tcg::payload::marketSearch(std::atoi(arg(2)), tids, error);
-  } else if (verb == "revive")
+  } else if (verb == "npchello" && f.size() >= 3)
+    ok = tcg::payload::npcHello(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
+  else if (verb == "taskaccept" && f.size() >= 3)
+    ok = tcg::payload::taskAccept(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
+  else if (verb == "taskreturn" && f.size() >= 4)
+    ok = tcg::payload::taskReturn(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)),
+                                  static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)), error);
+  else if (verb == "revive")
     ok = tcg::payload::reviveInTown(error);
   else if (verb == "stop")
     ok = tcg::payload::stopMove(error);

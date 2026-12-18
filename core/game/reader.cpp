@@ -194,7 +194,15 @@ std::optional<InventorySpace> GameReader::inventory(const HostState& host) const
 }
 
 std::optional<std::vector<InventoryItem>> GameReader::items(const HostState& host) const {
-  auto pack = m_.u32(host.host + hv::pack);
+  return packItems(host.host + hv::pack);
+}
+
+std::optional<std::vector<InventoryItem>> GameReader::taskItems(const HostState& host) const {
+  return packItems(host.host + offsets::host::task_pack);
+}
+
+std::optional<std::vector<InventoryItem>> GameReader::packItems(std::uint32_t packPtr) const {
+  auto pack = m_.u32(packPtr);
   if (!pack || !*pack || m_.u32(*pack) != hv::pack_vtable) return std::nullopt;
   auto items = m_.u32(*pack + hv::pack_items);
   auto size = m_.get<std::int32_t>(*pack + hv::pack_size);
@@ -288,6 +296,35 @@ std::optional<std::vector<Monster>> GameReader::monsters(const HostState& h) con
       if (!id || !tid || !level || !hp || !maxHp || !target || !flags || !pos || *id != *key) continue;
       if (std::isnan(pos->x) || std::isnan(pos->z)) continue;  // dying object
       out.push_back(Monster{*id, *tid, *level, *hp, *maxHp, *target, (*flags & 0x80u) == 0, *pos});
+    }
+  }
+  return out;
+}
+
+std::optional<std::vector<ServiceNpc>> GameReader::serviceNpcs(const HostState& h) const {
+  auto man = m_.u32(h.world + off::world::npc_manager);
+  if (!man || !*man || m_.u32(*man) != off::npc_manager::vtable) return std::nullopt;
+  auto buckets = m_.u32(*man + off::npc_manager::buckets);
+  auto count = m_.u32(*man + off::npc_manager::bucket_count);
+  if (!buckets || !count || *count < 1 || *count > 4096) return std::nullopt;
+  std::vector<std::uint32_t> heads(*count);
+  if (!m_.read(*buckets, std::as_writable_bytes(std::span(heads)))) return std::nullopt;
+  std::vector<ServiceNpc> out;
+  std::unordered_set<std::uint32_t> seen;
+  for (auto node : heads) {
+    while (node) {
+      if (!seen.insert(node).second || seen.size() > 8192) return std::nullopt;
+      auto next = m_.u32(node + off::hash_node::next);
+      auto obj = m_.u32(node + off::hash_node::object);
+      auto key = m_.u32(node + off::hash_node::key);
+      if (!next || !obj || !key) return std::nullopt;
+      node = *next;
+      if (!*obj || m_.u32(*obj) != off::npc_server::vtable) continue;
+      auto id = m_.u32(*obj + off::npc::id);
+      auto tid = m_.u32(*obj + off::npc::tid);
+      auto pos = m_.vec3(*obj + off::world_object::position);
+      if (!id || !tid || !pos || *id != *key) continue;
+      out.push_back(ServiceNpc{*id, *tid, *pos});
     }
   }
   return out;

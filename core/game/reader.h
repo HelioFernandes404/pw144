@@ -54,6 +54,11 @@ struct InventorySpace {
   int free = 0;
 };
 
+struct ServiceNpc {
+  std::uint32_t id = 0, tid = 0;
+  Vec3 position;
+};
+
 struct InventoryItem {
   int slot = 0;
   std::uint32_t tid = 0;
@@ -101,12 +106,17 @@ class GameReader {
   std::optional<std::vector<GroundItem>> groundItems(const HostState& host) const;
   // Occupied slots of the main pack.
   std::optional<std::vector<InventoryItem>> items(const HostState& host) const;
+  // Quest items (the separate task pack); slots are that pack's.
+  std::optional<std::vector<InventoryItem>> taskItems(const HostState& host) const;
   std::optional<Character> character(const HostState& host) const;
   std::optional<std::vector<Skill>> skills(const HostState& host) const;
   // Monsters (CECMonster) in the NPC manager; service NPCs are skipped.
   std::optional<std::vector<Monster>> monsters(const HostState& host) const;
+  // Service NPCs (CECNPCServer) in the NPC manager: quest givers, shops, transport.
+  std::optional<std::vector<ServiceNpc>> serviceNpcs(const HostState& host) const;
 
  private:
+  std::optional<std::vector<InventoryItem>> packItems(std::uint32_t packPtr) const;
   const platform::Memory& m_;
 };
 

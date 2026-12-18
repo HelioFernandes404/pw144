@@ -231,6 +231,32 @@ bool reviveInTown(std::string& error) {
   return true;
 }
 
+namespace {
+bool sendRaw(const unsigned char* pkt, int len, std::string& error) {
+  if (!verified || !host()) return (error = "not in world"), false;
+  std::uint32_t game = u32(off::globals::game);
+  std::uint32_t net = game ? u32(game + kGameNet) : 0;
+  if (!net) return (error = "no net session"), false;
+  reinterpret_cast<SendGameData>(kSendGameData)(reinterpret_cast<void*>(net), pkt, len);
+  return true;
+}
+}  // namespace
+
+bool npcHello(std::uint32_t npcId, std::string& error) {
+  auto p = buildNpcHello(npcId);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool taskAccept(std::uint32_t task, std::string& error) {
+  auto p = buildTaskAccept(task);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool taskReturn(std::uint32_t task, std::uint32_t choice, std::string& error) {
+  auto p = buildTaskReturn(task, choice);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
 bool stopMove(std::string& error) { return dialogCommand("Win_AutoMove", "Stop", error); }
 
 bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error) {

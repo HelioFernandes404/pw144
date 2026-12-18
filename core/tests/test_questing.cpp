@@ -1,0 +1,157 @@
+#include "fakes.h"
+#include "features/questing.h"
+
+#include <catch_amalgamated.hpp>
+
+using namespace tcg;
+
+namespace {
+game::TaskInfo task(std::uint32_t id, std::uint32_t giver, std::uint32_t deliver, int method, int lmin, int lmax, int monsters) {
+  game::TaskInfo t;
+  t.id = id;
+  t.name = "t" + std::to_string(id);
+  t.giverNpc = giver;
+  t.deliverNpc = deliver;
+  t.method = method;
+  t.levelMin = lmin;
+  t.levelMax = lmax;
+  t.monsterCount = monsters;
+  return t;
+}
+
+struct Rig {
+  platform::FakeClock clock;
+  observability::RecordingBus bus;
+  test::FakeExecutor exec;
+  features::QuestEngine eng;
+  features::QuestView v;
+
+  static features::QuestConfig cfg() {
+    features::QuestConfig c;
+    c.catalog = {task(20126, 24979, 24979, 1, 12, 24, 1), task(20093, 24977, 24977, 1, 10, 19, 2),
+                 task(20127, 24978, 24978, 1, 13, 24, 1),   // level too high
+                 task(20087, 24964, 24968, 2, 8, 18, 0),    // collect: not handled
+                 task(20999, 99999, 99999, 1, 1, 150, 1)};  // giver too far
+    c.npcSpawns = {
+        {24979, {{100, 0, 0}}}, {24977, {{200, 0, 0}}}, {24978, {{50, 0, 0}}}, {24964, {{10, 0, 0}}}, {99999, {{5000, 0, 0}}}};
+    c.mobSpawns = {{25102, {{300, 0, 300}, {400, 0, 0}}}};
+    return c;
+  }
+  Rig() : eng(cfg(), exec, bus, clock) {
+    v.host = game::HostState{1, 2, {0, 0, 0}};
+    v.character = game::Character{0x8d4c0, 12, 0, 0, 0, 0, 0, 0, 0};
+    v.active = std::vector<game::ActiveQuest>{};
+    v.finished = std::set<std::uint32_t>{};
+    v.npcs = std::vector<game::ServiceNpc>{{0x8010cd73, 24979, {101, 0, 0}}, {0x8010cd71, 24977, {200, 0, 1}}};
+    v.items = std::vector<game::InventoryItem>{};
+    eng.start();
+  }
+  void tick(std::int64_t ms = 250) {
+    clock.advance(ms);
+    eng.tick(v);
+  }
+  void arrive(float x, float z) { v.host->position = {x, 0, z}; }
+};
+
+game::ActiveQuest killQuest(std::uint32_t id, std::uint32_t npc, int killed, int wanted) {
+  game::ActiveQuest q;
+  q.id = id;
+  q.name = "kill";
+  q.deliverNpc = npc;
+  q.method = 1;
+  q.monsters = {{25102, wanted, killed, 0, 0}};
+  return q;
+}
+}  // namespace
+
+TEST_CASE("quest: accepts the nearest fitting task at its giver, then confirms it from the active list") {
+  Rig r;
+  r.tick();
+  REQUIRE(r.eng.phase() == features::QuestEngine::Phase::Walking);
+  auto chosen = r.bus.named("quest.target_chosen");
+  REQUIRE(chosen.size() == 1);
+  CHECK(chosen[0].fields["task"] == 20126);  // 20093's giver is farther, 20127 too high, 20087 collect
+  CHECK(chosen[0].fields["action"] == "accept");
+  r.tick();
+  CHECK(r.exec.last() == "moveto 100 0");
+  r.arrive(99, 0);
+  r.tick();
+  CHECK(r.exec.last() == "hello " + std::to_string(0x8010cd73));
+  r.tick(1000);
+  CHECK(r.exec.last() == "accept 20126");
+  r.v.active->push_back(killQuest(20126, 24979, 0, 5));
+  r.tick();
+  CHECK(r.bus.named("quest.accepted").size() == 1);
+  CHECK(r.exec.last() == "command Win_NPC IDCANCEL");  // the NPC dialog blocks moving
+}
+
+TEST_CASE("quest: an incomplete kill task becomes a hunt on the nearest spawn of its monster") {
+  Rig r;
+  r.v.active->push_back(killQuest(20126, 24979, 2, 5));
+  r.tick();
+  REQUIRE(r.eng.phase() == features::QuestEngine::Phase::Hunting);
+  auto h = r.eng.hunt();
+  REQUIRE(h);
+  CHECK(h->task == 20126);
+  CHECK(h->tids == std::set<std::uint32_t>{25102});
+  CHECK(h->x == 400);  // (400, 0) is nearer than (300, 300)
+  CHECK(r.bus.named("quest.hunting").size() == 1);
+  r.tick();
+  CHECK(r.bus.named("quest.hunting").size() == 1);  // same hunt: no new event
+  r.arrive(300, 290);                               // nearer to the other spawn now
+  r.tick();
+  CHECK(r.eng.hunt()->x == 400);  // the ground stays put
+  CHECK(r.bus.named("quest.hunting").size() == 1);
+}
+
+TEST_CASE("quest: a complete kill task is delivered at its NPC and confirmed when it leaves the list") {
+  Rig r;
+  r.v.active->push_back(killQuest(20126, 24979, 5, 5));
+  r.tick();
+  CHECK_FALSE(r.eng.hunt());
+  CHECK(r.bus.named("quest.target_chosen")[0].fields["action"] == "deliver");
+  r.arrive(100, 0);
+  r.tick();
+  r.tick(1000);
+  CHECK(r.exec.last() == "return 20126 0");
+  r.v.active->clear();
+  r.v.finished->insert(20126);
+  r.tick();
+  CHECK(r.bus.named("quest.delivered").size() == 1);
+}
+
+TEST_CASE("quest: drop-item objectives count the inventory; zero means one") {
+  auto q = killQuest(20126, 24979, 0, 0);
+  q.monsters[0].dropItem = 20675;
+  std::vector<game::InventoryItem> none, one{{4, 20675, 1}};
+  CHECK_FALSE(features::QuestEngine::complete(q, &none));
+  CHECK(features::QuestEngine::complete(q, &one));
+  game::ActiveQuest talk;
+  talk.method = 3;
+  CHECK(features::QuestEngine::complete(talk, nullptr));
+}
+
+TEST_CASE("quest: a refused accept is skipped and the next task is tried") {
+  Rig r;
+  r.tick();
+  r.arrive(100, 0);
+  r.tick();
+  r.tick(1000);
+  r.tick(7000);  // no reply
+  REQUIRE(r.bus.named("quest.refused").size() == 1);
+  CHECK(r.bus.named("quest.refused")[0].fields["reason"] == "accept_refused");
+  r.tick();
+  CHECK(r.bus.named("quest.target_chosen").back().fields["task"] == 20093);
+}
+
+TEST_CASE("quest: NPC missing at its spot and walking timeout are refusals") {
+  Rig r;
+  r.v.npcs->clear();
+  r.tick();
+  r.arrive(100, 0);
+  r.tick();
+  CHECK(r.bus.named("quest.refused")[0].fields["reason"] == "npc_not_found");
+  r.tick();  // 20093 now; never arrives
+  r.tick(5 * 60'000);
+  CHECK(r.bus.named("quest.refused")[1].fields["reason"] == "unreachable");
+}

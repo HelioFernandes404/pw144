@@ -7,10 +7,12 @@
 #include "features/hunting_grounds.h"
 #include "features/leveling.h"
 #include "features/payload_executor.h"
+#include "features/questing.h"
 #include "features/session.h"
 #include "game/map_mines.h"
 #include "game/market.h"
 #include "game/mobs.h"
+#include "game/quests.h"
 #include "game/reader.h"
 #include "game/weapons.h"
 #include "observability/event_log.h"
@@ -230,8 +232,15 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   const bool levelMode = acc.mode == config::AccountConfig::Mode::Level;
   std::unordered_map<std::uint32_t, game::MonsterTemplate> templates;
   auto levelingConfig = acc.leveling;
+  features::QuestConfig questConfig;
   if (levelMode) {
     auto mobData = game::loadMobData(acc.original);
+    questConfig.catalog = game::loadTaskFile(acc.original / "data" / "tasks.data");
+    for (const auto& s : mobData.spawns) {
+      if (s.map != "world") continue;
+      questConfig.npcSpawns[s.tid].push_back({s.x, s.y, s.z});  // NPCs and monsters share coord_data
+      questConfig.mobSpawns[s.tid].push_back({s.x, s.y, s.z});
+    }
     features::GroundFilter gf;  // candidates around the configured ground (one island)
     gf.xMin = acc.leveling.x - levelingConfig.groundMaxDistM - 200;
     gf.xMax = acc.leveling.x + levelingConfig.groundMaxDistM + 200;
@@ -245,6 +254,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     levelingConfig.skillTable = game::loadSkillTable(acc.skillTable);
   }
   features::LevelingEngine leveling(levelingConfig, std::move(templates), exec, bus, clock);
+  features::QuestEngine quest(std::move(questConfig), exec, bus, clock);
+  std::optional<features::HuntRequest> questHunt;
   features::ChallengeCoordinator challenge(acc.challenge, exec, solver, bus, clock, !o.observe);
 
   // Incident triggers (ADR 0007).
@@ -312,6 +323,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   std::int64_t nextSnapshotMs = 0, nextPruneMs = clock.monoMs() + 3600'000, memoryWarnMs = 0;
   bool routeWanted = !levelMode && o.startRoute && !o.observe;
   bool levelWanted = levelMode && o.startRoute && !o.observe;
+  bool questWanted = false;
   bool memoryOk = false;
   int solverPid = 0;
   std::int64_t solverSpawnMs = 0;
@@ -324,6 +336,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
               {"gathering", gathering.status()},
               {"activity", levelMode ? "level" : "gather"},
               {"leveling", leveling.status()},
+              {"quest", quest.status()},
               {"host", hostMonitor.status()},
               {"challenge", challenge.status()},
               {"memory_ok", memoryOk},
@@ -426,12 +439,41 @@ int run(const Options& o, const std::atomic<bool>& stop) {
           out.update({{"mode", r->mode}, {"state", r->state}, {"seq", r->seq}, {"offers", list}});
         }
         server.send(msg.client, out.dump());
+      } else if (type == "quest.list") {  // active tasks with objectives, finished ids
+        json out{{"type", "quest.list"}};
+        auto active = memory && view.host ? game::readActiveQuests(*memory, view.host->host) : std::nullopt;
+        auto finished = memory && view.host ? game::readFinishedQuests(*memory, view.host->host) : std::nullopt;
+        if (!active) {
+          out["error"] = "unreadable";
+        } else {
+          out["active"] = json::array();
+          for (auto& q : *active) {
+            json mons = json::array();
+            for (auto& mw : q.monsters)
+              mons.push_back({{"tid", mw.tid},
+                              {"wanted", mw.wanted},
+                              {"killed", mw.killed},
+                              {"drop_item", mw.dropItem},
+                              {"drop_wanted", mw.dropWanted}});
+            out["active"].push_back({{"id", q.id},
+                                     {"name", q.name},
+                                     {"parent", q.parent},
+                                     {"child", q.child},
+                                     {"method", q.method},
+                                     {"giver_npc", q.giverNpc},
+                                     {"deliver_npc", q.deliverNpc},
+                                     {"level", {q.levelMin, q.levelMax}},
+                                     {"monsters", mons}});
+          }
+          if (finished) out["finished"] = *finished;
+        }
+        server.send(msg.client, out.dump());
       } else if (type == "move.to") {  // debug: only with the Route stopped (tcg route-stop)
         bool ok = !routeWanted && view.host.has_value();
         if (ok) exec.moveTo({req.value("x", 0.0F), req.value("y", view.host->position.y), req.value("z", 0.0F)});
         server.send(msg.client, json{{"type", "move.to"}, {"sent", ok}}.dump());
       } else if (type == "payload.cmd") {  // debug: raw Payload verb, Route stopped only
-        bool sent = !routeWanted && !levelWanted && exec.raw(req.value("line", std::string{}));
+        bool sent = !routeWanted && !levelWanted && !questWanted && exec.raw(req.value("line", std::string{}));
         server.send(msg.client, json{{"type", "payload.cmd"}, {"sent", sent}}.dump());
       } else if (type == "mem.read") {  // debug: raw read for live RE (tcg peek)
         auto addr = req.value("addr", std::uint32_t{0});
@@ -455,6 +497,19 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       } else if (type == "relog") {
         session.requestRelog("cli");
         server.send(msg.client, json{{"type", "ok"}}.dump());
+      } else if (type == "quest.start" || type == "quest.stop") {  // Auto Quest drives Auto Leveling
+        questWanted = type == "quest.start" && levelMode && !o.observe;
+        if (questWanted) {
+          levelWanted = false;
+          leveling.stop("quest_started");
+        } else {
+          quest.stop();
+          leveling.stop("quest_stopped");
+          leveling.setTargets({});
+          questHunt.reset();
+        }
+        server.send(msg.client,
+                    json{{"type", levelMode ? "ok" : "error"}, {"error", levelMode ? "" : "mode is not level"}}.dump());
       } else if (type == "level.start" || type == "level.stop") {
         levelWanted = type == "level.start" && levelMode && !o.observe;
         if (levelWanted && req.value("here", false) && view.host) {
@@ -568,7 +623,31 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     if (hostMonitor.takeRelogRequest()) session.requestRelog("still dead after revive attempts");
     gathering.setPaused(!ready || challenge.active() || hostMonitor.blocksRoute());
     gathering.tick(view);
-    if (levelWanted && ready && leveling.phase() == features::LevelingEngine::Phase::Stopped)
+    if (questWanted && ready && quest.phase() == features::QuestEngine::Phase::Stopped) quest.start();
+    quest.setPaused(!ready || challenge.active());
+    if (questWanted && quest.phase() != features::QuestEngine::Phase::Stopped && memory && memory->ok() && view.host) {
+      game::GameReader reader(*memory);
+      features::QuestView qv{view.host,
+                             character,
+                             game::readActiveQuests(*memory, view.host->host),
+                             game::readFinishedQuests(*memory, view.host->host),
+                             reader.serviceNpcs(*view.host),
+                             reader.items(*view.host)};
+      if (auto t = reader.taskItems(*view.host); t && qv.items) qv.items->insert(qv.items->end(), t->begin(), t->end());
+      quest.tick(qv);
+      auto h = quest.hunt();
+      if (h && (!questHunt || !(*questHunt == *h))) {
+        leveling.stop("quest_target");
+        leveling.setTargets(h->tids);
+        leveling.setGround(h->x, h->z);
+        questHunt = h;
+      } else if (!h && questHunt) {
+        leveling.stop("quest_objective_done");
+        leveling.setTargets({});
+        questHunt.reset();
+      }
+    }
+    if ((levelWanted || questHunt) && ready && leveling.phase() == features::LevelingEngine::Phase::Stopped)
       leveling.start(character ? character->level : 0);
     leveling.setPaused(!ready || challenge.active());
     if (levelMode && leveling.phase() != features::LevelingEngine::Phase::Stopped && memory && memory->ok() && view.host) {

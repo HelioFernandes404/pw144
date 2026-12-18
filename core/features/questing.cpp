@@ -1,0 +1,243 @@
+#include "features/questing.h"
+
+#include "observability/events.h"  // generated
+
+#include <algorithm>
+#include <cmath>
+
+namespace tcg::features {
+
+namespace ev = tcg::events;
+
+namespace {
+double dist(const platform::Vec3& a, const QuestPoint& p) { return std::hypot(a.x - p.x, a.z - p.z); }
+
+const game::ActiveQuest* findActive(const std::vector<game::ActiveQuest>& list, std::uint32_t id) {
+  auto it = std::find_if(list.begin(), list.end(), [&](const game::ActiveQuest& q) { return q.id == id; });
+  return it == list.end() ? nullptr : &*it;
+}
+}  // namespace
+
+const char* QuestEngine::phaseName(Phase p) {
+  switch (p) {
+    case Phase::Stopped: return "stopped";
+    case Phase::Planning: return "planning";
+    case Phase::Walking: return "walking";
+    case Phase::Hello: return "hello";
+    case Phase::Serving: return "serving";
+    case Phase::Hunting: return "hunting";
+    case Phase::Idle: return "idle";
+  }
+  return "?";
+}
+
+QuestEngine::QuestEngine(QuestConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
+    : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock) {}
+
+void QuestEngine::start() {
+  if (phase_ != Phase::Stopped) return;
+  phase_ = Phase::Planning;
+  accepted_ = delivered_ = refused_ = 0;
+  hunt_.reset();
+  idleReason_.clear();
+  bus_.emit(ev::QuestStarted{0, static_cast<std::int64_t>(c_.catalog.size())});
+}
+
+void QuestEngine::stop(const std::string& reason) {
+  if (phase_ == Phase::Stopped) return;
+  phase_ = Phase::Stopped;
+  hunt_.reset();
+  bus_.emit(ev::QuestStopped{reason, accepted_, delivered_});
+}
+
+nlohmann::json QuestEngine::status() const {
+  nlohmann::json j{{"phase", phaseName(phase_)}, {"task", task_},           {"npc_tid", npcTid_},
+                   {"accepted", accepted_},      {"delivered", delivered_}, {"refused", refused_}};
+  if (hunt_) j["hunt"] = {{"task", hunt_->task}, {"x", hunt_->x}, {"z", hunt_->z}, {"tids", hunt_->tids}};
+  if (phase_ == Phase::Idle) j["idle"] = idleReason_;
+  return j;
+}
+
+bool QuestEngine::complete(const game::ActiveQuest& q, const std::vector<game::InventoryItem>* items) {
+  if (q.method == 3) return true;  // talk: done by talking to the deliver NPC
+  if (q.method != 1 || q.monsters.empty()) return false;
+  for (const auto& m : q.monsters) {
+    if (m.dropItem) {
+      if (!items) return false;
+      int have = 0;
+      for (const auto& it : *items)
+        if (it.tid == m.dropItem) have += it.count;
+      if (have < std::max(m.dropWanted, 1)) return false;
+    } else if (m.wanted <= 0 || m.killed < m.wanted) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool QuestEngine::skipped(std::uint32_t task) const {
+  auto it = skipUntil_.find(task);
+  return it != skipUntil_.end() && it->second > clock_.monoMs();
+}
+
+void QuestEngine::closeDialog() {
+  // The NPC hello opens Win_NPC; while it is open the character does not move.
+  exec_.dialogCommand(kNpcDialog, "IDCANCEL");
+}
+
+void QuestEngine::refuse(std::uint32_t task, const std::string& reason) {
+  if (phase_ == Phase::Hello || phase_ == Phase::Serving) closeDialog();
+  skipUntil_[task] = clock_.monoMs() + c_.refuseSkipMs;
+  ++refused_;
+  bus_.emit(ev::QuestRefused{task, reason});
+  phase_ = Phase::Planning;
+}
+
+std::optional<QuestPoint> QuestEngine::nearestSpawn(std::uint32_t tid, const platform::Vec3& from,
+                                                    const std::unordered_map<std::uint32_t, std::vector<QuestPoint>>& m) const {
+  auto it = m.find(tid);
+  if (it == m.end() || it->second.empty()) return std::nullopt;
+  return *std::min_element(it->second.begin(), it->second.end(),
+                           [&](const QuestPoint& a, const QuestPoint& b) { return dist(from, a) < dist(from, b); });
+}
+
+void QuestEngine::begin(std::uint32_t task, std::uint32_t npc, Service s, const QuestView& v) {
+  auto p = nearestSpawn(npc, v.host->position, c_.npcSpawns);
+  task_ = task;
+  npcTid_ = npc;
+  npcId_ = 0;
+  service_ = s;
+  dest_ = *p;
+  phase_ = Phase::Walking;
+  phaseMs_ = clock_.monoMs();
+  lastMoveMs_ = 0;
+  hunt_.reset();
+  std::string name;
+  if (auto* q = findActive(*v.active, task)) name = q->name;
+  for (const auto& t : c_.catalog)
+    if (name.empty() && t.id == task) name = t.name;
+  name_ = name;
+  bus_.emit(ev::QuestTargetChosen{task, name, s == Service::Accept ? "accept" : "deliver", npc, p->x, p->z,
+                                  dist(v.host->position, *p)});
+}
+
+void QuestEngine::plan(const QuestView& v) {
+  const auto& me = *v.character;
+  const auto& here = v.host->position;
+  auto reach = [&](std::uint32_t npc) {
+    auto p = nearestSpawn(npc, here, c_.npcSpawns);
+    return p && dist(here, *p) <= c_.giverMaxDistM;
+  };
+  // 1. deliver
+  for (const auto& q : *v.active) {
+    if (q.child >= 0 || !q.deliverNpc || skipped(q.id) || !reach(q.deliverNpc)) continue;
+    if (!complete(q, v.items ? &*v.items : nullptr)) continue;
+    return begin(q.id, q.deliverNpc, Service::Return, v);
+  }
+  // 2. hunt
+  for (const auto& q : *v.active) {
+    if (q.method != 1 || q.monsters.empty() || skipped(q.id) || complete(q, v.items ? &*v.items : nullptr)) continue;
+    std::optional<QuestPoint> best;
+    HuntRequest h{q.id, 0, 0, c_.huntRadiusM, {}};
+    for (const auto& m : q.monsters) {
+      h.tids.insert(m.tid);
+      auto p = nearestSpawn(m.tid, here, c_.mobSpawns);
+      if (p && (!best || dist(here, *p) < dist(here, *best))) best = p;
+    }
+    if (!best || dist(here, *best) > c_.giverMaxDistM) continue;
+    h.x = best->x;
+    h.z = best->z;
+    if (hunt_ && hunt_->task == h.task && hunt_->tids == h.tids) h = *hunt_;  // keep the ground while hunting it
+    if (!hunt_ || !(*hunt_ == h)) {
+      std::string tids;
+      for (auto t : h.tids) tids += (tids.empty() ? "" : ",") + std::to_string(t);
+      bus_.emit(ev::QuestHunting{q.id, tids, h.x, h.z});
+    }
+    hunt_ = h;
+    phase_ = Phase::Hunting;
+    return;
+  }
+  hunt_.reset();
+  // 3. accept
+  const game::TaskInfo* pick = nullptr;
+  double pickDist = 0;
+  for (const auto& t : c_.catalog) {
+    if (!c_.methods.contains(t.method) || !t.giverNpc || skipped(t.id)) continue;
+    if (t.method == 1 && t.monsterCount <= 0) continue;
+    if (t.levelMin > me.level + c_.maxQuestLevelAbove || (t.levelMax > 0 && me.level > t.levelMax)) continue;
+    if (v.finished->contains(t.id) || findActive(*v.active, t.id)) continue;
+    auto p = nearestSpawn(t.giverNpc, here, c_.npcSpawns);
+    if (!p) continue;
+    double d = dist(here, *p);
+    if (d > c_.giverMaxDistM) continue;
+    if (!pick || d < pickDist) pick = &t, pickDist = d;
+  }
+  if (pick) return begin(pick->id, pick->giverNpc, Service::Accept, v);
+  std::string reason = "no task to accept, hunt or deliver nearby";
+  if (phase_ != Phase::Idle || idleReason_ != reason) bus_.emit(ev::QuestIdle{reason});
+  idleReason_ = reason;
+  phase_ = Phase::Idle;
+}
+
+void QuestEngine::walk(const QuestView& v) {
+  auto now = clock_.monoMs();
+  if (dist(v.host->position, dest_) <= c_.npcRangeM) {
+    const game::ServiceNpc* npc = nullptr;
+    if (v.npcs)
+      for (const auto& n : *v.npcs)
+        if (n.tid == npcTid_ &&
+            (!npc || game::distance2d(n.position, v.host->position) < game::distance2d(npc->position, v.host->position)))
+          npc = &n;
+    if (!npc || game::distance2d(npc->position, v.host->position) > 15) return refuse(task_, "npc_not_found");
+    npcId_ = npc->id;
+    if (!exec_.npcHello(npcId_)) return refuse(task_, "hello_failed");
+    phase_ = Phase::Hello;
+    phaseMs_ = now;
+    return;
+  }
+  if (now - phaseMs_ > c_.walkTimeoutMs) return refuse(task_, "unreachable");
+  if (now - lastMoveMs_ >= c_.moveReissueMs) {
+    exec_.moveTo({dest_.x, dest_.y, dest_.z});
+    lastMoveMs_ = now;
+  }
+}
+
+void QuestEngine::serve(const QuestView& v) {
+  auto now = clock_.monoMs();
+  if (phase_ == Phase::Hello) {
+    if (now - phaseMs_ < c_.helloGapMs) return;
+    bool ok = service_ == Service::Accept ? exec_.taskAccept(task_) : exec_.taskReturn(task_, 0);
+    if (!ok) return refuse(task_, "send_failed");
+    phase_ = Phase::Serving;
+    sentMs_ = now;
+    return;
+  }
+  bool active = findActive(*v.active, task_) != nullptr;
+  const std::string& name = name_;
+  if (service_ == Service::Accept && active) {
+    ++accepted_;
+    bus_.emit(ev::QuestAccepted{task_, name, npcTid_});
+    closeDialog();
+    phase_ = Phase::Planning;
+  } else if (service_ == Service::Return && !active) {
+    ++delivered_;
+    bus_.emit(ev::QuestDelivered{task_, name, npcTid_});
+    closeDialog();
+    phase_ = Phase::Planning;
+  } else if (now - sentMs_ > c_.replyTimeoutMs) {
+    refuse(task_, service_ == Service::Accept ? "accept_refused" : "return_refused");
+  }
+}
+
+void QuestEngine::tick(const QuestView& v) {
+  if (phase_ == Phase::Stopped || paused_) return;
+  if (!v.host || !v.character || !v.active || !v.finished) return;
+  switch (phase_) {
+    case Phase::Walking: return walk(v);
+    case Phase::Hello:
+    case Phase::Serving: return serve(v);
+    default: return plan(v);
+  }
+}
+
+}  // namespace tcg::features

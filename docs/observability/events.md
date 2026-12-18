@@ -455,6 +455,87 @@ Respawn time of a gathered Mine, from the first map list entry after the Gatheri
 | `name` | string |
 | `respawn_s` | int |
 
+## `quest.accepted`
+
+A task was accepted at its giver NPC (it appeared in the active list). Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `task` | uint |
+| `name` | string |
+| `npc_tid` | uint |
+
+## `quest.delivered`
+
+A task was returned at its deliver NPC (it left the active list). Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `task` | uint |
+| `name` | string |
+| `npc_tid` | uint |
+
+## `quest.hunting`
+
+Auto Leveling runs for a kill task: only its monsters, on their spawn area. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `task` | uint |
+| `tids` | string |
+| `x` | float |
+| `z` | float |
+
+## `quest.idle`
+
+No task to accept, hunt or deliver right now. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `reason` | string |
+
+## `quest.refused`
+
+Accepting or delivering a task failed; the task is skipped for a while. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `task` | uint |
+| `reason` | string |
+
+## `quest.started`
+
+Auto Quest started. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `active` | int |
+| `catalog` | int |
+
+## `quest.stopped`
+
+Auto Quest stopped. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `reason` | string |
+| `accepted` | int |
+| `delivered` | int |
+
+## `quest.target_chosen`
+
+Auto Quest walks to an NPC to accept or deliver a task. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `task` | uint |
+| `name` | string |
+| `action` | string |
+| `npc_tid` | uint |
+| `x` | float |
+| `z` | float |
+| `distance_m` | float |
+
 ## `route.fallback`
 
 The server's map list became unavailable or came back; patrol mode on or off. Component: `gathering`.

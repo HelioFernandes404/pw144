@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -128,6 +129,9 @@ class LevelingEngine {
   void setPaused(bool paused);
   // Moves the Hunting Ground (e.g. to where the character stands); only while stopped.
   void setGround(double x, double z);
+  // Auto Quest: fight only these mob tids (empty = any); no automatic ground change while set.
+  // Only while stopped.
+  void setTargets(std::set<std::uint32_t> tids);
   void tick(const LevelingView& view);
 
   Phase phase() const { return phase_; }
@@ -161,6 +165,7 @@ class LevelingEngine {
   void loot(const LevelingView& v);
 
   LevelingConfig c_;
+  std::set<std::uint32_t> onlyTids_;
   std::unordered_map<std::uint32_t, game::MonsterTemplate> templates_;
   ActionExecutor& exec_;
   observability::EventBus& bus_;

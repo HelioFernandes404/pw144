@@ -319,6 +319,63 @@ export interface MapRespawnObserved {
   respawn_s: number;
 }
 
+/** A task was accepted at its giver NPC (it appeared in the active list). */
+export interface QuestAccepted {
+  task: number;
+  name: string;
+  npc_tid: number;
+}
+
+/** A task was returned at its deliver NPC (it left the active list). */
+export interface QuestDelivered {
+  task: number;
+  name: string;
+  npc_tid: number;
+}
+
+/** Auto Leveling runs for a kill task: only its monsters, on their spawn area. */
+export interface QuestHunting {
+  task: number;
+  tids: string;
+  x: number;
+  z: number;
+}
+
+/** No task to accept, hunt or deliver right now. */
+export interface QuestIdle {
+  reason: string;
+}
+
+/** Accepting or delivering a task failed; the task is skipped for a while. */
+export interface QuestRefused {
+  task: number;
+  reason: string;
+}
+
+/** Auto Quest started. */
+export interface QuestStarted {
+  active: number;
+  catalog: number;
+}
+
+/** Auto Quest stopped. */
+export interface QuestStopped {
+  reason: string;
+  accepted: number;
+  delivered: number;
+}
+
+/** Auto Quest walks to an NPC to accept or deliver a task. */
+export interface QuestTargetChosen {
+  task: number;
+  name: string;
+  action: string;
+  npc_tid: number;
+  x: number;
+  z: number;
+  distance_m: number;
+}
+
 /** The server's map list became unavailable or came back; patrol mode on or off. */
 export interface RouteFallback {
   session_id: string;
@@ -459,6 +516,14 @@ export interface EventMap {
   "leveling.target_chosen": LevelingTargetChosen;
   "leveling.target_skipped": LevelingTargetSkipped;
   "map.respawn_observed": MapRespawnObserved;
+  "quest.accepted": QuestAccepted;
+  "quest.delivered": QuestDelivered;
+  "quest.hunting": QuestHunting;
+  "quest.idle": QuestIdle;
+  "quest.refused": QuestRefused;
+  "quest.started": QuestStarted;
+  "quest.stopped": QuestStopped;
+  "quest.target_chosen": QuestTargetChosen;
   "route.fallback": RouteFallback;
   "route.mine_gone": RouteMineGone;
   "route.session_ended": RouteSessionEnded;
@@ -522,6 +587,14 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "leveling.target_chosen": "leveling",
   "leveling.target_skipped": "leveling",
   "map.respawn_observed": "gathering",
+  "quest.accepted": "quest",
+  "quest.delivered": "quest",
+  "quest.hunting": "quest",
+  "quest.idle": "quest",
+  "quest.refused": "quest",
+  "quest.started": "quest",
+  "quest.stopped": "quest",
+  "quest.target_chosen": "quest",
   "route.fallback": "gathering",
   "route.mine_gone": "gathering",
   "route.session_ended": "gathering",

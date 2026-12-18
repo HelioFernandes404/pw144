@@ -64,6 +64,10 @@ void LevelingEngine::setGround(double x, double z) {
   c_.z = z;
 }
 
+void LevelingEngine::setTargets(std::set<std::uint32_t> tids) {
+  if (phase_ == Phase::Stopped) onlyTids_ = std::move(tids);
+}
+
 std::string LevelingEngine::nameOf(std::uint32_t tid) const {
   auto it = templates_.find(tid);
   return it == templates_.end() ? std::string() : it->second.name;
@@ -108,6 +112,7 @@ std::optional<LevelingEngine::Candidate> LevelingEngine::best(const LevelingView
   std::optional<Candidate> out;
   for (const auto& m : *v.monsters) {
     if (!m.selectable || skipped(m.id)) continue;
+    if (!onlyTids_.empty() && !onlyTids_.contains(m.tid)) continue;
     if (m.maxHp > 0 && m.hp <= 0) continue;            // dead
     if (m.hasTarget() && m.target != me.id) continue;  // someone else's fight
     int band = c_.maxLevelAbove - (clock_.monoMs() < penaltyUntilMs_ ? 1 : 0);
@@ -335,7 +340,7 @@ void LevelingEngine::tick(const LevelingView& v) {
 }
 
 bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& me) {
-  if (!c_.autoGround || c_.grounds.empty() || groundCheckedLevel_ == me.level) return false;
+  if (!onlyTids_.empty() || !c_.autoGround || c_.grounds.empty() || groundCheckedLevel_ == me.level) return false;
   groundCheckedLevel_ = me.level;
   // Level of the current ground: the candidate nearest its center.
   const LevelingConfig::GroundCandidate* here = nullptr;

@@ -1,0 +1,118 @@
+#pragma once
+// Auto Quest (GLOSSARY: Auto Quest; re/notes/quests.md).
+//
+// Each tick, in this order:
+//   1. Deliver: an active task whose objectives are met (talk tasks always; kill tasks when every
+//      wanted monster's kills, or its drop item count, are reached) is returned at its deliver NPC.
+//   2. Hunt: an incomplete kill task asks the Daemon to run Auto Leveling on that monster's spawn
+//      area, fighting only its tid (HuntRequest).
+//   3. Accept: the nearest task of the catalog whose giver NPC is within reach, whose level band
+//      fits, and that is neither active nor finished, is accepted at its giver.
+// Talking to an NPC = walk within npcRangeM of its spawn (coord_data), find it among the service
+// NPCs in memory, send NPC hello, then accept / return. The outcome is read back from the active
+// and finished lists; a refused task is skipped for refuseSkipMs.
+#include "features/executor.h"
+#include "game/quests.h"
+#include "game/reader.h"
+#include "observability/event_bus.h"
+#include "platform/clock.h"
+
+#include <cstdint>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace tcg::features {
+
+inline constexpr const char* kNpcDialog = "Win_NPC";
+
+struct QuestPoint {
+  float x = 0, y = 0, z = 0;
+};
+
+struct QuestConfig {
+  std::vector<game::TaskInfo> catalog;                                   // data\tasks.data
+  std::unordered_map<std::uint32_t, std::vector<QuestPoint>> npcSpawns;  // NPC tid -> coord_data points
+  std::unordered_map<std::uint32_t, std::vector<QuestPoint>> mobSpawns;  // monster tid -> points
+  std::set<int> methods{1, 3};                                           // kill, talk
+  double giverMaxDistM = 900;  // only givers this close to the character (same island in practice)
+  double huntRadiusM = 60;
+  double npcRangeM = 5;  // NPC services need the character next to the NPC
+  std::int64_t moveReissueMs = 3000;
+  std::int64_t walkTimeoutMs = 4 * 60'000;
+  std::int64_t replyTimeoutMs = 6000;
+  std::int64_t helloGapMs = 800;  // hello, then the service
+  std::int64_t refuseSkipMs = 30 * 60'000;
+  int maxQuestLevelAbove = 0;  // accept only levelMin <= level + this
+};
+
+struct QuestView {
+  std::optional<game::HostState> host;
+  std::optional<game::Character> character;
+  std::optional<std::vector<game::ActiveQuest>> active;
+  std::optional<std::set<std::uint32_t>> finished;
+  std::optional<std::vector<game::ServiceNpc>> npcs;
+  std::optional<std::vector<game::InventoryItem>> items;
+};
+
+// What Auto Leveling must do for the current kill task.
+struct HuntRequest {
+  std::uint32_t task = 0;
+  double x = 0, z = 0, radiusM = 0;
+  std::set<std::uint32_t> tids;
+  bool operator==(const HuntRequest&) const = default;
+};
+
+class QuestEngine {
+ public:
+  enum class Phase { Stopped, Planning, Walking, Hello, Serving, Hunting, Idle };
+
+  QuestEngine(QuestConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock);
+
+  void start();
+  void stop(const std::string& reason = "stopped");
+  void setPaused(bool paused) { paused_ = paused; }
+  void tick(const QuestView& view);
+
+  // The kill task being hunted, when Auto Leveling should run for it.
+  std::optional<HuntRequest> hunt() const { return phase_ == Phase::Hunting ? hunt_ : std::nullopt; }
+  Phase phase() const { return phase_; }
+  static const char* phaseName(Phase p);
+  nlohmann::json status() const;
+
+  // Objectives met (exposed for tests).
+  static bool complete(const game::ActiveQuest& q, const std::vector<game::InventoryItem>* items);
+
+ private:
+  enum class Service { Accept, Return };
+  void plan(const QuestView& v);
+  void walk(const QuestView& v);
+  void serve(const QuestView& v);
+  void begin(std::uint32_t task, std::uint32_t npc, Service s, const QuestView& v);
+  void refuse(std::uint32_t task, const std::string& reason);
+  void closeDialog();
+  std::optional<QuestPoint> nearestSpawn(std::uint32_t tid, const platform::Vec3& from,
+                                         const std::unordered_map<std::uint32_t, std::vector<QuestPoint>>& m) const;
+  bool skipped(std::uint32_t task) const;
+
+  QuestConfig c_;
+  ActionExecutor& exec_;
+  observability::EventBus& bus_;
+  const platform::Clock& clock_;
+
+  Phase phase_ = Phase::Stopped;
+  bool paused_ = false;
+  std::optional<HuntRequest> hunt_;
+  std::uint32_t task_ = 0, npcTid_ = 0, npcId_ = 0;
+  Service service_ = Service::Accept;
+  QuestPoint dest_{};
+  std::int64_t phaseMs_ = 0, lastMoveMs_ = 0, sentMs_ = 0;
+  std::map<std::uint32_t, std::int64_t> skipUntil_;
+  int accepted_ = 0, delivered_ = 0, refused_ = 0;
+  std::string idleReason_, name_;
+};
+
+}  // namespace tcg::features

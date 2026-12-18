@@ -94,3 +94,19 @@ Tubarão". The tracker's own link uses `CECTracedTaskNPC` / `CECHPWorkTrace` (no
 row 0 = north edge (z = -2560), column 0 = x 2048. Region r8–9 c6 holds **two islands**: the
 Heliox's hunting island (north) and the one with the Ancião and Astuto de Hades (south), with sea
 between. Walking cannot reach them; the route needs a transport NPC (service not yet mapped).
+
+## Live results (2026-12-18)
+
+- Payload verbs `npchello <nid>`, `taskaccept <task>`, `taskreturn <task> <choice>` send the
+  packets above. Hello + accept of 20126 at 24979 (nid 0x8010cd73, ~5 m away) added it to the
+  active list; from ~80 m the server answered "Serviço não disponível".
+- The hello opens `Win_NPC`; while it is open the character does not move. `OnCommand(Win_NPC,
+  "IDCANCEL")` closes it and walking works again.
+- Kill-task drop items go to the **task pack** `host + 0xfa0` (same CECInventory layout as the main
+  pack, read by `tasks->vtbl[0x4c]` = `0x91e510`). 20126 lists drop item 20675 with count 0; with 5
+  in the task pack the return succeeded (+ level 12 → 13).
+- Wanted-monster entry confirmed: `{u32 tid 25102, u32 count, u32 drop item 20675, u32 drop
+  count, u8 common, f32 probability 1.0, …}`.
+- Level band: template `+0x14e` / `+0x152` (file offsets 0x14a / 0x14e).
+- Auto Quest end to end: delivered 20126, accept of 20093 refused (prerequisite), accepted 20127
+  and hunted its monster 25101.

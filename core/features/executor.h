@@ -42,6 +42,11 @@ class ActionExecutor {
   virtual bool marketSearch(int /*mode*/, const std::vector<std::uint32_t>& /*tids*/) { return false; }
   // Walk to an item on the ground and pick it up (Pickup mode 0).
   virtual bool pickup(std::uint32_t /*itemId*/) { return false; }
+  // Quests (re/notes/quests.md): NPC hello opens the service session; accept / return a task
+  // at that NPC. False when unsupported.
+  virtual bool npcHello(std::uint32_t /*npcId*/) { return false; }
+  virtual bool taskAccept(std::uint32_t /*task*/) { return false; }
+  virtual bool taskReturn(std::uint32_t /*task*/, std::uint32_t /*choice*/) { return false; }
   // Debug: a raw executor command (Payload verb line). False when unsupported.
   virtual bool raw(const std::string& /*verbAndArgs*/) { return false; }
 };

@@ -308,3 +308,44 @@ fields = [["level", "int"], ["unspent", "int"]]
 component = "leveling"
 description = "Auto Leveling moved to another Hunting Ground: the current one is too low for the character's level."
 fields = [["level", "int"], ["ground_level", "int"], ["name", "string"], ["x", "float"], ["z", "float"], ["radius_m", "float"], ["distance_m", "float"]]
+
+# ------------------------------------------------------------------ quest (Auto Quest)
+[events."quest.started"]
+component = "quest"
+description = "Auto Quest started."
+fields = [["active", "int"], ["catalog", "int"]]
+
+[events."quest.stopped"]
+component = "quest"
+description = "Auto Quest stopped."
+fields = [["reason", "string"], ["accepted", "int"], ["delivered", "int"]]
+
+[events."quest.target_chosen"]
+component = "quest"
+description = "Auto Quest walks to an NPC to accept or deliver a task."
+fields = [["task", "uint"], ["name", "string"], ["action", "string"], ["npc_tid", "uint"], ["x", "float"], ["z", "float"], ["distance_m", "float"]]
+
+[events."quest.accepted"]
+component = "quest"
+description = "A task was accepted at its giver NPC (it appeared in the active list)."
+fields = [["task", "uint"], ["name", "string"], ["npc_tid", "uint"]]
+
+[events."quest.delivered"]
+component = "quest"
+description = "A task was returned at its deliver NPC (it left the active list)."
+fields = [["task", "uint"], ["name", "string"], ["npc_tid", "uint"]]
+
+[events."quest.refused"]
+component = "quest"
+description = "Accepting or delivering a task failed; the task is skipped for a while."
+fields = [["task", "uint"], ["reason", "string"]]
+
+[events."quest.hunting"]
+component = "quest"
+description = "Auto Leveling runs for a kill task: only its monsters, on their spawn area."
+fields = [["task", "uint"], ["tids", "string"], ["x", "float"], ["z", "float"]]
+
+[events."quest.idle"]
+component = "quest"
+description = "No task to accept, hunt or deliver right now."
+fields = [["reason", "string"]]
