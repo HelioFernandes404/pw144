@@ -241,3 +241,15 @@ TEST_CASE("movemap: islands are labelled from the bit grid, LSB first, row 0 nor
   CHECK(m->islandAt(110.5f, -12.5f, 0) == 0);
   CHECK(m->islandAt(103.5f, -10.5f, 1) == a);  // snaps to the nearest walkable cell
 }
+
+TEST_CASE("quest: a hunted task the server finishes by itself counts as delivered") {
+  Rig r;
+  r.v.active->push_back(killQuest(20126, 24979, 0, 5));
+  r.tick();
+  REQUIRE(r.eng.hunt());
+  r.v.active->clear();
+  r.v.finished->insert(20126);
+  r.tick();
+  CHECK(r.bus.named("quest.delivered").size() == 1);
+  CHECK_FALSE(r.eng.hunt());
+}

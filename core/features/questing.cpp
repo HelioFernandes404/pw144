@@ -104,7 +104,10 @@ void QuestEngine::closeDialog() {
 void QuestEngine::refuse(std::uint32_t task, const std::string& reason) {
   if (phase_ == Phase::Hello || phase_ == Phase::Serving) closeDialog();
   bool far = reason == "unreachable" || reason == "stuck" || reason == "hunt_stalled";
-  skipUntil_[task] = clock_.monoMs() + (far ? c_.unreachableSkipMs : c_.refuseSkipMs);
+  // Repeated refusals of the same task (time-of-day or unknown prerequisites) back off: x2 each, up to 24 h.
+  int n = std::min(++refusalsOf_[task], 5);
+  auto base = far ? c_.unreachableSkipMs : c_.refuseSkipMs;
+  skipUntil_[task] = clock_.monoMs() + std::min<std::int64_t>(base << (n - 1), 24 * 3600'000LL);
   ++refused_;
   bus_.emit(ev::QuestRefused{task, reason});
   phase_ = Phase::Planning;
@@ -153,6 +156,12 @@ void QuestEngine::plan(const QuestView& v) {
     auto p = nearestSpawn(npc, here, c_.npcSpawns);
     return p && dist(here, *p) <= c_.giverMaxDistM;
   };
+  // A hunted task the server closed on its own (no deliver NPC): count it.
+  if (hunt_ && v.finished->contains(hunt_->task) && !findActive(*v.active, hunt_->task)) {
+    ++delivered_;
+    bus_.emit(ev::QuestDelivered{hunt_->task, "", 0});
+    hunt_.reset();
+  }
   // 1. deliver
   for (const auto& q : *v.active) {
     if (q.child >= 0 || !q.deliverNpc || skipped(q.id) || !reach(q.deliverNpc)) continue;

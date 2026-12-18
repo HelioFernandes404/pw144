@@ -124,6 +124,7 @@ class QuestEngine {
   int huntProgress_ = -1;
   std::int64_t huntProgressMs_ = 0;
   std::map<std::uint32_t, std::int64_t> skipUntil_;
+  std::map<std::uint32_t, int> refusalsOf_;
   int accepted_ = 0, delivered_ = 0, refused_ = 0;
   std::string idleReason_, name_;
 };
