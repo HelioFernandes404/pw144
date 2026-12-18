@@ -144,7 +144,7 @@ note   = "re/notes/matter-table.md"
 [structs.matter.fields]
 id        = { offset = 0x110, type = "u32", status = "confirmed" }
 tid       = { offset = 0x114, type = "u32", status = "confirmed" }
-mine_flag = { offset = 0x150, type = "u8",  status = "confirmed", note = "== 2 for gatherable Mines" }
+mine_flag = { offset = 0x150, type = "u8",  status = "confirmed", note = "== 2 for gatherable Mines; == 1 for items on the ground (live: dropped potions, tid = item id); 3 seen for tid 3044" }
 distance  = { offset = 0x158, type = "f32", status = "hypothesis" }
 
 [structs.npc_manager]
@@ -209,6 +209,11 @@ status = "confirmed"
 note   = "re/notes/challenge-captchamina.md"
 
 # ---------------------------------------------------------------- constants
+[constants.matter_flag]
+status      = "confirmed"
+ground_item = 1
+mine        = 2
+
 [constants.object_kind]
 status = "confirmed"
 npc    = 6
@@ -352,7 +357,7 @@ note    = "re/notes/challenge-captchamina.md"
 address   = 0x50ae70
 signature = "bool __thiscall CECHostPlayer::Pickup(int id, int mode /*0 ground item, 1 Mine*/)"
 status    = "confirmed"
-found_by  = "Ghidra disasm of the PlayerAPI.Pickup binding (0x85028c); live through Pickup(id, 1)"
+found_by  = "Ghidra disasm of the PlayerAPI.Pickup binding (0x85028c); live through Pickup(id, 1); Pickup(id, 0) walked 48 m and took a dropped potion"
 
 [functions.host_select_target]
 address   = 0x5107e0

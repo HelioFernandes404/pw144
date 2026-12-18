@@ -258,3 +258,13 @@ fields = [["hp", "int"], ["mp", "int"], ["duration_ms", "int"], ["reason", "stri
 component = "leveling"
 description = "The character reached a new level."
 fields = [["level", "int"]]
+
+[events."leveling.looted"]
+component = "leveling"
+description = "A potion dropped by a mob we killed was picked up."
+fields = [["id", "uint"], ["tid", "uint"], ["duration_ms", "int"]]
+
+[events."leveling.loot_skipped"]
+component = "leveling"
+description = "A dropped potion was given up and ignored (not picked up in time: likely another player's drop)."
+fields = [["id", "uint"], ["tid", "uint"], ["reason", "string"]]

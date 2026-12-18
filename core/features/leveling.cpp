@@ -21,6 +21,7 @@ const char* LevelingEngine::phaseName(Phase p) {
     case Phase::Fighting: return "fighting";
     case Phase::Resting: return "resting";
     case Phase::Returning: return "returning";
+    case Phase::Looting: return "looting";
   }
   return "?";
 }
@@ -35,6 +36,10 @@ void LevelingEngine::start(int level) {
   lastLevel_ = level;
   target_ = 0;
   skipUntil_.clear();
+  killSpots_.clear();
+  lootIgnored_.clear();
+  lootId_ = 0;
+  looted_ = 0;
   bus_.emit(ev::LevelingStarted{c_.x, c_.z, c_.radiusM, level});
 }
 
@@ -107,6 +112,7 @@ void LevelingEngine::engage(const game::Monster& m, const game::Character& me, c
   target_ = m.id;
   targetTid_ = m.tid;
   targetLevel_ = m.level;
+  targetPos_ = m.position;
   engagedMs_ = lastSelectMs_ = lastAttackMs_ = now;
   selects_ = 1;
   selectedOnce_ = false;
@@ -123,6 +129,7 @@ void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
   const game::Monster* m = nullptr;
   for (const auto& x : *v.monsters)
     if (x.id == target_) m = &x;
+  if (m) targetPos_ = m->position;
   // Death: the Client clears the selection and the mob's HP reads 0/0 again (the server only sends
   // HP for the selected target), so a cleared selection with an exp gain is a kill.
   bool died = !m || (m->maxHp > 0 && m->hp <= 0) || (selectedOnce_ && me.selectedTarget != target_ && me.exp > expAtEngage_);
@@ -132,6 +139,7 @@ void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
     expTotal_ += gain;
     ++kills_;
     bus_.emit(ev::LevelingKill{targetTid_, nameOf(targetTid_), targetLevel_, gain, now - engagedMs_});
+    killSpots_.push_back({targetPos_, now});
     target_ = 0;
     phase_ = Phase::Seeking;
     return;
@@ -218,11 +226,25 @@ void LevelingEngine::tick(const LevelingView& v) {
         exec_.moveTo({static_cast<float>(c_.x), v.host->position.y, static_cast<float>(c_.z)});
       }
       return;
+    case Phase::Looting:
+      if (attacker) {
+        lootId_ = 0;
+        return engage(*attacker, me, *v.host, true);
+      }
+      return loot(v);
     case Phase::Seeking: break;
     default: return;
   }
 
   if (attacker) return engage(*attacker, me, *v.host, true);
+  if (auto* item = lootCandidate(v)) {
+    lootId_ = item->id;
+    lootTid_ = item->tid;
+    lootStartMs_ = lastPickupMs_ = now;
+    exec_.pickup(item->id);
+    phase_ = Phase::Looting;
+    return;
+  }
   if (vit.hp * 100.0 < c_.restHpPct * vit.maxHp || (vit.maxMp > 0 && vit.mp * 100.0 < c_.restMpPct * vit.maxMp)) {
     phase_ = Phase::Resting;
     restStartMs_ = now;
@@ -238,12 +260,54 @@ void LevelingEngine::tick(const LevelingView& v) {
   if (auto b = best(v, me)) engage(*b->mob, me, *v.host, false);
 }
 
+const game::GroundItem* LevelingEngine::lootCandidate(const LevelingView& v) const {
+  if (!v.groundItems || killSpots_.empty()) return nullptr;
+  auto now = clock_.monoMs();
+  const game::GroundItem* best = nullptr;
+  double bestD = 1e9;
+  for (const auto& it : *v.groundItems) {
+    if (std::find(c_.lootTids.begin(), c_.lootTids.end(), it.tid) == c_.lootTids.end()) continue;
+    if (lootIgnored_.count(it.id)) continue;
+    bool nearKill = std::any_of(killSpots_.begin(), killSpots_.end(), [&](const KillSpot& k) {
+      return now - k.ms <= c_.lootWindowMs && game::distance2d(k.pos, it.position) <= c_.lootRadiusM;
+    });
+    if (!nearKill) continue;
+    double d = game::distance2d(it.position, v.host->position);
+    if (d < bestD) best = &it, bestD = d;
+  }
+  return best;
+}
+
+void LevelingEngine::loot(const LevelingView& v) {
+  auto now = clock_.monoMs();
+  if (!v.groundItems) return;
+  bool present =
+      std::any_of(v.groundItems->begin(), v.groundItems->end(), [&](const game::GroundItem& g) { return g.id == lootId_; });
+  if (!present) {
+    ++looted_;
+    bus_.emit(ev::LevelingLooted{lootId_, lootTid_, now - lootStartMs_});
+    lootId_ = 0;
+    phase_ = Phase::Seeking;
+    return;
+  }
+  if (now - lootStartMs_ > c_.lootTimeoutMs) {
+    lootIgnored_[lootId_] = now;
+    bus_.emit(ev::LevelingLootSkipped{lootId_, lootTid_, "timeout"});
+    lootId_ = 0;
+    phase_ = Phase::Seeking;
+    return;
+  }
+  bool idle = v.action && v.action->kind == game::ActionKind::Idle;
+  if (idle && now - lastPickupMs_ >= c_.pickupReissueMs) {
+    lastPickupMs_ = now;
+    exec_.pickup(lootId_);
+  }
+}
+
 nlohmann::json LevelingEngine::status() const {
-  nlohmann::json j{{"phase", phaseName(phase_)},
-                   {"paused", paused_},
-                   {"kills", kills_},
-                   {"exp", expTotal_},
-                   {"ground", {{"x", c_.x}, {"z", c_.z}, {"radius_m", c_.radiusM}}}};
+  nlohmann::json j{
+      {"phase", phaseName(phase_)}, {"paused", paused_}, {"kills", kills_},
+      {"looted", looted_},          {"exp", expTotal_},  {"ground", {{"x", c_.x}, {"z", c_.z}, {"radius_m", c_.radiusM}}}};
   if (target_) j["target"] = {{"id", target_}, {"tid", targetTid_}, {"name", nameOf(targetTid_)}};
   return j;
 }

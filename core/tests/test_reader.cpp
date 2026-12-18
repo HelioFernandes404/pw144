@@ -192,3 +192,17 @@ TEST_CASE("GameReader reads character, skills and monsters") {
   CHECK((*ms)[0].target == 0x8d4c0);
   CHECK_FALSE((*ms)[0].selectable);
 }
+
+TEST_CASE("GameReader lists items on the ground apart from Mines") {
+  using test::WorldFixture;
+  WorldFixture w;
+  w.setMines({{0xc0120001, 3044, 1, 0, 2}, {0xc011d1a9, 8648, 5, 0, 6}});
+  w.mem.put<std::uint8_t>(WorldFixture::kObjects + 0x400 + offsets::matter::mine_flag,
+                          offsets::constants::matter_flag::ground_item);
+  game::GameReader r(w.mem);
+  auto g = r.groundItems(*r.host());
+  REQUIRE(g);
+  REQUIRE(g->size() == 1);
+  CHECK((*g)[0].tid == 8648);
+  CHECK((*g)[0].position.z == 6);
+}

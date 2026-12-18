@@ -197,3 +197,49 @@ TEST_CASE("an unselectable target does not spend select attempts") {
   r.tick(1600);
   CHECK(r.exec.count("select") == 2);
 }
+
+TEST_CASE("loot: potions near our kill are picked up; far ones and other items are not") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 20, 0)};
+  r.tick();
+  r.v.character->selectedTarget = 2;
+  (*r.v.monsters)[0].hp = 100;
+  (*r.v.monsters)[0].maxHp = 297;
+  r.tick();
+  r.v.monsters->clear();
+  r.v.character->selectedTarget = 0;
+  r.v.character->exp = 1039;
+  r.v.groundItems = std::vector<game::GroundItem>{{0xc1, 8618, {21, 0, 1}},   // potion at the kill spot
+                                                  {0xc2, 335, {20, 0, 0}},    // not a potion
+                                                  {0xc3, 8648, {60, 0, 0}}};  // potion far from our kill
+  r.tick();                                                                   // kill
+  r.tick();
+  CHECK(r.exec.last() == "pickup 193");
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Looting);
+  r.v.groundItems->erase(r.v.groundItems->begin());
+  r.tick();
+  REQUIRE(r.bus.named("leveling.looted").size() == 1);
+  CHECK(r.bus.named("leveling.looted")[0].fields["tid"] == 8618);
+  r.tick();
+  CHECK(r.exec.count("pickup") == 1);
+}
+
+TEST_CASE("loot: an item that stays (another player's) is given up after the timeout") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 5, 0)};
+  r.tick();
+  r.v.character->selectedTarget = 2;
+  r.tick();
+  r.v.monsters->clear();
+  r.v.character->selectedTarget = 0;
+  r.v.character->exp = 1039;
+  r.v.groundItems = std::vector<game::GroundItem>{{0xc1, 8617, {5, 0, 0}}};
+  r.tick();
+  r.tick();
+  for (int i = 0; i < 9; ++i) r.tick(2500);
+  CHECK(r.bus.named("leveling.loot_skipped").size() == 1);
+  CHECK(r.exec.count("pickup") > 1);  // re-issued while idle
+  auto picks = r.exec.count("pickup");
+  r.tick();
+  CHECK(r.exec.count("pickup") == picks);  // ignored now
+}

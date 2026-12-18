@@ -164,6 +164,95 @@ export interface InventoryLow {
   capacity: number;
 }
 
+/** The attacked mob died; exp is the character's exp gain since the attack started. */
+export interface LevelingKill {
+  tid: number;
+  name: string;
+  level: number;
+  exp: number;
+  duration_ms: number;
+}
+
+/** The character reached a new level. */
+export interface LevelingLevelUp {
+  level: number;
+}
+
+/** A dropped potion was given up and ignored (not picked up in time: likely another player's drop). */
+export interface LevelingLootSkipped {
+  id: number;
+  tid: number;
+  reason: string;
+}
+
+/** A potion dropped by a mob we killed was picked up. */
+export interface LevelingLooted {
+  id: number;
+  tid: number;
+  duration_ms: number;
+}
+
+/** HP is low and there is no HP potion left: Auto Leveling stops. */
+export interface LevelingOutOfPotions {
+  hp: number;
+  max_hp: number;
+}
+
+/** An HP potion was used. */
+export interface LevelingPotionUsed {
+  tid: number;
+  hp: number;
+  max_hp: number;
+  left: number;
+}
+
+/** Meditation ended (recovered, or attacked). */
+export interface LevelingRestEnded {
+  hp: number;
+  mp: number;
+  duration_ms: number;
+  reason: string;
+}
+
+/** Meditating out of combat to recover HP/MP. */
+export interface LevelingRestStarted {
+  hp: number;
+  mp: number;
+}
+
+/** Auto Leveling started on a Hunting Ground. */
+export interface LevelingStarted {
+  x: number;
+  z: number;
+  radius_m: number;
+  level: number;
+}
+
+/** Auto Leveling stopped. */
+export interface LevelingStopped {
+  reason: string;
+  kills: number;
+  exp: number;
+  duration_s: number;
+}
+
+/** A mob was selected and attacked. */
+export interface LevelingTargetChosen {
+  id: number;
+  tid: number;
+  name: string;
+  level: number;
+  distance_m: number;
+  defending: boolean;
+}
+
+/** A mob was given up and ignored for a while (select refused, timeout, taken by another player). */
+export interface LevelingTargetSkipped {
+  id: number;
+  tid: number;
+  reason: string;
+}
+
 /** Respawn time of a gathered Mine, from the first map list entry after the Gathering. */
 export interface MapRespawnObserved {
   tid: number;
@@ -290,6 +379,18 @@ export interface EventMap {
   "inventory.freed": InventoryFreed;
   "inventory.full": InventoryFull;
   "inventory.low": InventoryLow;
+  "leveling.kill": LevelingKill;
+  "leveling.level_up": LevelingLevelUp;
+  "leveling.loot_skipped": LevelingLootSkipped;
+  "leveling.looted": LevelingLooted;
+  "leveling.out_of_potions": LevelingOutOfPotions;
+  "leveling.potion_used": LevelingPotionUsed;
+  "leveling.rest_ended": LevelingRestEnded;
+  "leveling.rest_started": LevelingRestStarted;
+  "leveling.started": LevelingStarted;
+  "leveling.stopped": LevelingStopped;
+  "leveling.target_chosen": LevelingTargetChosen;
+  "leveling.target_skipped": LevelingTargetSkipped;
   "map.respawn_observed": MapRespawnObserved;
   "route.fallback": RouteFallback;
   "route.mine_gone": RouteMineGone;
@@ -333,6 +434,18 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "inventory.freed": "host",
   "inventory.full": "host",
   "inventory.low": "host",
+  "leveling.kill": "leveling",
+  "leveling.level_up": "leveling",
+  "leveling.loot_skipped": "leveling",
+  "leveling.looted": "leveling",
+  "leveling.out_of_potions": "leveling",
+  "leveling.potion_used": "leveling",
+  "leveling.rest_ended": "leveling",
+  "leveling.rest_started": "leveling",
+  "leveling.started": "leveling",
+  "leveling.stopped": "leveling",
+  "leveling.target_chosen": "leveling",
+  "leveling.target_skipped": "leveling",
   "map.respawn_observed": "gathering",
   "route.fallback": "gathering",
   "route.mine_gone": "gathering",

@@ -209,6 +209,14 @@ bool sit(bool down, std::string& error) {
   return true;
 }
 
+bool pickup(int itemId, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  bool ok = reinterpret_cast<Pickup>(off::functions::host_pickup)(h, itemId, 0);  // mode 0: ground item
+  if (!ok) error = "pickup refused";
+  return ok;
+}
+
 bool stopMove(std::string& error) { return dialogCommand("Win_AutoMove", "Stop", error); }
 
 bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error) {

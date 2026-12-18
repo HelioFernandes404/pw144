@@ -106,5 +106,6 @@ bool PayloadExecutor::normalAttack() { return raw("attack"); }
 bool PayloadExecutor::castSkill(int skill) { return raw("cast\t" + std::to_string(skill)); }
 bool PayloadExecutor::useItem(int slot) { return raw("useitem\t" + std::to_string(slot)); }
 bool PayloadExecutor::sit(bool down) { return raw(down ? "sit" : "stand"); }
+bool PayloadExecutor::pickup(std::uint32_t id) { return raw("pickup\t" + std::to_string(id)); }
 
 }  // namespace tcg::features

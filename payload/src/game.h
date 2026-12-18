@@ -9,6 +9,7 @@ bool verifyBuild(std::string& why);
 
 bool moveTo(float x, float z, float y, std::string& error);
 bool gather(int mineId, std::string& error);
+bool pickup(int itemId, std::string& error);  // ground item (Pickup mode 0)
 bool stopMove(std::string& error);
 // Combat (thiscall on host): select target id, normal attack / skill on the selected target,
 // use the item in main-pack slot.
