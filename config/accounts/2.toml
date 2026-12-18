@@ -4,7 +4,7 @@ id = 2
 role = ""                       # character name (fill in)
 area = "The Classic PW"         # server group, not the server name
 keyring_app = "theclassicpw-2"   # secret-tool lookup app <keyring_app> campo usuario|senha
-mode = "level"                  # "gather" (Route) | "level" (Auto Leveling); one activity per Account
+mode = "gather"                 # "gather" (Route) | "level" (Auto Leveling); one activity per Account
 
 [client]
 original = "The Classic PW 1.4.4"   # never modified
@@ -16,17 +16,16 @@ no_tree_collision = true            # trees.pck <-> grasses.pck in the copy
 # payload_port = 47101              # default 47100 + account id
 
 [route]
-# Route Area (x, z polygon). Provisional rectangle over the west of the Floresta island; the
-# real outline is drawn with the user (phase 0.3 step 4).
-area = [[2150, -2690], [2500, -2690], [2500, -3430], [2150, -3430]]
+# Aco Temperado run (~8.2k/un at buy shops): Ferro-manganes Mines (tid 3081, Requer nivel 40)
+# around Cidade das Feras; ~11 Mines in the box (coord_data + live map list, 2026-12-18).
+area = [[2100, -1200], [2950, -1200], [2950, -1980], [2100, -1980]]
 map_refresh_s = 30
 radius_m = 30                       # fallback patrol only
-categories = ["wood", "metal", "stone", "energy", "herb"]
-# weights = { metal = 1, wood = 1 }  # optional, default 1; 0 excludes a category
+categories = ["metal"]
+mines = [3081]                      # Minerio de Ferro-manganes only
 # Fallback patrol when the server's map list is unavailable (x, z in metres).
 waypoints = [
-  [2335, -3060], [2400, -3048], [2410, -3088], [2408, -3111],
-  [2344, -3131], [2330, -3122], [2341, -2984], [2330, -2981],
+  [2604, -1578], [2790, -1660], [2904, -1607], [2656, -1909], [2265, -1350], [2411, -1221],
 ]
 
 [session]

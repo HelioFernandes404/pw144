@@ -38,6 +38,7 @@ struct PlannerConfig {
   std::vector<Point2> area;
   std::set<game::MineCategory> categories;
   std::map<game::MineCategory, double> weights;  // missing = 1
+  std::set<std::uint32_t> mineTids;              // non-empty: only these Mine types
   double walkSpeedMps = 4.5;
   double gatherSeconds = 8;
 };

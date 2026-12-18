@@ -18,6 +18,7 @@ GatheringEngine::GatheringEngine(RouteConfig config, ActionExecutor& executor, o
   planner_.area = c_.area;
   planner_.categories = c_.categories;
   planner_.weights = c_.weights;
+  planner_.mineTids = c_.mineTids;
 }
 
 const char* GatheringEngine::phaseName(Phase p) {
@@ -257,6 +258,7 @@ std::optional<game::Mine> GatheringEngine::nearbyMine(const game::HostState& hos
   auto now = clock_.monoMs();
   for (auto& m : mines) {
     if (!m.info || !c_.categories.count(m.info->category) || weightOf(planner_, m.info->category) <= 0) continue;
+    if (!c_.mineTids.empty() && !c_.mineTids.count(m.info->tid)) continue;
     if (c_.area.size() >= 3 && !insidePolygon(c_.area, {m.position.x, m.position.z})) continue;
     auto skip = skipUntil_.find(m.id);
     if (skip != skipUntil_.end() && now < skip->second) continue;
