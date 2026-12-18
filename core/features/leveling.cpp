@@ -54,6 +54,10 @@ void LevelingEngine::stop(const std::string& reason) {
   if (phase_ == Phase::Stopped) return;
   phase_ = Phase::Stopped;
   target_ = 0;
+  // Only our own trip: the quest engine may already be walking with the same Navigator.
+  if (c_.nav && navUsed_ && c_.nav->purpose() == "leveling") c_.nav->cancel();
+  navUsed_ = navSwitched_ = false;
+  navRetryAtMs_ = 0;
   bus_.emit(ev::LevelingStopped{reason, kills_, expTotal_, (clock_.monoMs() - startedMs_) / 1000});
 }
 

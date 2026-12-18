@@ -28,8 +28,8 @@ Rank them best first by EXPERIENCE PER MINUTE of the whole trip: walk to the giv
 2 m/s swimming), kill the monsters (about 15 s per normal monster of the character's level, 3x for an
 elite, more when the monster's level is above the character's), walk to the deliverer.
 Rules: never a boss; elites only up to 2 levels above the character; a task without exp only if its
-reward is clearly useful (otherwise leave it out); "talk" tasks are quick and often open a chain, so a
-cheap talk task near the character ranks high; prefer finishing a chain the character started;
+reward is clearly useful (otherwise leave it out); "talk" tasks rank by their exp like any other (the
+Daemon may not offer them while their delivery is unreliable); prefer finishing a chain the character started;
 push down tasks refused several times. You may leave tasks out.
 Reply ONLY with JSON: {"order": [task ids best first], "why": "one short sentence about the first pick"}.`;
 

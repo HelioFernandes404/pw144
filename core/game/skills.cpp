@@ -30,4 +30,14 @@ SkillTable loadSkillTable(const std::filesystem::path& file) {
   return parseSkillTable(ss.str());
 }
 
+int classOf(const std::vector<int>& learnedSkillIds, const SkillTable& table) {
+  std::unordered_map<int, int> votes;
+  for (int id : learnedSkillIds)
+    if (auto it = table.find(id); it != table.end() && it->second.cls >= 0 && it->second.cls < 255) ++votes[it->second.cls];
+  int best = -1, n = 0;
+  for (auto [c, k] : votes)
+    if (k > n || (k == n && c < best)) best = c, n = k;
+  return best;
+}
+
 }  // namespace tcg::game

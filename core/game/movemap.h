@@ -16,6 +16,7 @@ namespace tcg::game {
 // A place to keep out of (pit, wall, drop edge) learned while walking: a circle.
 struct Hazard {
   float x = 0, z = 0, r = 0;
+  std::int64_t seenS = 0;  // unix seconds it was learned (0: just now); old ones expire
 };
 
 struct MoveRegion {

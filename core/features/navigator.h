@@ -79,6 +79,7 @@ class Navigator {
   void cancel();
   Status tick(const NavView& v);
   Status status() const { return status_; }
+  const std::string& purpose() const { return purpose_; }
   bool active() const { return status_ == Status::Moving; }
   const platform::Vec3& destination() const { return dest_; }
 

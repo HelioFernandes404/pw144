@@ -51,8 +51,19 @@ export async function ask(system: string, user: string, model: string, app: stri
       for (const block of msg.message.content) if (block.type === "text") out.text = block.text;
     } else if (msg.type === "result") {
       if (msg.subtype === "success" && !msg.is_error && msg.result) out.text = msg.result;
-      const usage = (msg as { usage?: { input_tokens?: number; output_tokens?: number } }).usage;
-      out.inputTokens = usage?.input_tokens ?? 0;
+      const usage = (
+        msg as {
+          usage?: {
+            input_tokens?: number;
+            output_tokens?: number;
+            cache_read_input_tokens?: number;
+            cache_creation_input_tokens?: number;
+          };
+        }
+      ).usage;
+      // cached prompt tokens are input too (billed at their own rates; cost_usd is exact)
+      out.inputTokens =
+        (usage?.input_tokens ?? 0) + (usage?.cache_read_input_tokens ?? 0) + (usage?.cache_creation_input_tokens ?? 0);
       out.outputTokens = usage?.output_tokens ?? 0;
       out.costUsd = (msg as { total_cost_usd?: number }).total_cost_usd ?? 0;
       if (msg.is_error) throw new Error(`Agent SDK: ${msg.subtype}`);

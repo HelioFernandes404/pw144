@@ -41,7 +41,7 @@ struct LevelingConfig {
   std::vector<int> excludeSkills{167};
   std::vector<int> buffs;
   std::int64_t buffEveryMs = 0;
-  int classId = 5;              // Mercenary
+  int classId = 5;              // Mercenary; the Daemon sets it from the learned skills
   game::SkillTable skillTable;  // loaded by the Daemon (re/data/skills.jsonl)
   // MP potions (Espírito, then Recuperação) below mpPotionPct in a fight; 0 = off.
   std::vector<std::uint32_t> mpPotions{1804, 8647, 1805, 8648, 1806, 8649, 1807, 8650,
@@ -155,6 +155,7 @@ class LevelingEngine {
   }
   // While paused (Challenge open, not in world, dead) no command is sent.
   void setPaused(bool paused);
+  void setClassId(int cls) { c_.classId = cls; }
   // Moves the Hunting Ground (e.g. to where the character stands); only while stopped.
   void setGround(double x, double z);
   // Auto Quest: fight only these mob tids (empty = any); no automatic ground change while set.

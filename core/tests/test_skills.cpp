@@ -25,3 +25,13 @@ TEST_CASE("shipped re/data/skills.jsonl: Mercenary skills as dumped from element
   CHECK(t.at(167).cooldownMs == 3'600'000);  // Portal da Cidade, 1 h (matches the live skill object)
   CHECK(t.at(1114).requiredLevel == 3);
 }
+
+TEST_CASE("class of a character: the class most learned skills belong to") {
+  auto t = game::parseSkillTable(R"({"id":1,"cls":5}
+{"id":2,"cls":5}
+{"id":3,"cls":-1}
+{"id":4,"cls":1})");
+  CHECK(game::classOf({1, 2, 3, 4}, t) == 5);
+  CHECK(game::classOf({3}, t) == -1);
+  CHECK(game::classOf({}, t) == -1);
+}

@@ -327,7 +327,7 @@ TEST_CASE("movemap: the route walks around a wall") {
 TEST_CASE("quest kind filters: timed, party, boss, high elite and no-exp tasks are left out") {
   auto c = Rig::cfg();
   c.monsterRank = {{1, game::MonsterRank::Boss}, {2, game::MonsterRank::Elite}, {3, game::MonsterRank::Elite}};
-  c.monsterLevel = {{1, 12}, {2, 15}, {3, 14}};
+  c.monsterLevel = {{1, 12}, {2, 15}, {3, 14}, {77, 32}};
   platform::FakeClock clock;
   observability::RecordingBus bus;
   test::FakeExecutor exec;
@@ -353,6 +353,8 @@ TEST_CASE("quest kind filters: timed, party, boss, high elite and no-exp tasks a
   CHECK(eng.kindFilter(t, 12) == "no_exp");
   t.exp = 600;
   CHECK(eng.kindFilter(t, 12).empty());
+  t.monsterTids = {77};  // a normal monster, 20 levels up
+  CHECK(eng.kindFilter(t, 12) == "monster_level");
 }
 
 TEST_CASE("quest planner order: accepts the planner's first eligible task instead of the nearest") {
@@ -364,4 +366,20 @@ TEST_CASE("quest planner order: accepts the planner's first eligible task instea
   auto ids = r.eng.candidates(r.v);
   REQUIRE(ids.size() == 2);
   CHECK(ids[0]->id == 20126);  // nearest giver first
+}
+
+TEST_CASE("quest planner: an empty plan accepts nothing; a pending plan waits; no plan takes the nearest") {
+  Rig r;
+  r.eng.planRequested();
+  r.tick();
+  CHECK(r.bus.named("quest.target_chosen").empty());  // waiting for the planner
+  r.eng.setPlan({});
+  r.tick();
+  CHECK(r.bus.named("quest.target_chosen").empty());
+  REQUIRE_FALSE(r.bus.named("quest.idle").empty());
+  CHECK(r.bus.named("quest.idle").back().fields["reason"] == "the planner chose none of the tasks");
+  r.eng.clearPlan();
+  r.tick();
+  REQUIRE(r.bus.named("quest.target_chosen").size() == 1);
+  CHECK(r.bus.named("quest.target_chosen")[0].fields["task"] == 20126);
 }

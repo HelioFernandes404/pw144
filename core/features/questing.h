@@ -40,7 +40,9 @@ struct QuestConfig {
   std::vector<game::TaskInfo> catalog;                                   // data\tasks.data
   std::unordered_map<std::uint32_t, std::vector<QuestPoint>> npcSpawns;  // NPC tid -> coord_data points
   std::unordered_map<std::uint32_t, std::vector<QuestPoint>> mobSpawns;  // monster tid -> points
-  std::set<int> methods{1, 3};                                           // kill, talk
+  // kill only: talk returns (method 3) are refused by the server with the current return call
+  // (live 2026-12-18, 0 of 9); back on once the talk completion is reverse-engineered.
+  std::set<int> methods{1};
   double giverMaxDistM = 900;  // only givers this close to the character (same island in practice)
   double huntRadiusM = 60;
   double npcRangeM = 3;  // NPC services need the character next to the NPC (5 m was refused at times)
@@ -62,6 +64,8 @@ struct QuestConfig {
   std::unordered_map<std::uint32_t, game::MonsterRank> monsterRank;
   std::unordered_map<std::uint32_t, int> monsterLevel;
   int eliteMaxAbove = 2;
+  int monsterMaxAbove = 5;           // any wanted monster this far over the character: not for us
+  std::int64_t planWaitMs = 60'000;  // a plan was asked for: wait this long before the nearest task
   // Trips longer than navMinM go through the Navigator (legs, recovery, advisor); unset: straight.
   Navigator* nav = nullptr;
   double navMinM = 30;
@@ -114,8 +118,21 @@ class QuestEngine {
   // Tasks the character could accept now, nearest giver first (kind, level, reach filters).
   std::vector<const game::TaskInfo*> candidates(const QuestView& v) const;
   // Quest Planner ranking: accept in this order (ids not eligible are passed over). Empty: nearest.
-  void setPlan(std::vector<std::uint32_t> order) { plan_ = std::move(order); }
-  const std::vector<std::uint32_t>& planOrder() const { return plan_; }
+  // The Quest Planner's answer: only these tasks, in this order (empty: none of them). Without a
+  // plan (planner down) the nearest eligible task is taken; while one is asked for, wait a while.
+  void setPlan(std::vector<std::uint32_t> order) {
+    plan_ = std::move(order);
+    planAskedMs_ = -1;
+  }
+  void clearPlan() {
+    plan_.reset();
+    planAskedMs_ = -1;
+  }
+  void planRequested() {
+    plan_.reset();
+    planAskedMs_ = clock_.monoMs();
+  }
+  std::vector<std::uint32_t> planOrder() const { return plan_.value_or(std::vector<std::uint32_t>{}); }
   const std::unordered_map<std::uint32_t, game::MonsterRank>& monsterRanks() const { return c_.monsterRank; }
   // Nearest spawn of an NPC or monster tid reachable from `from`, in metres; -1 when none.
   double spawnDistance(std::uint32_t tid, const platform::Vec3& from) const;
@@ -140,7 +157,8 @@ class QuestEngine {
   bool skipped(std::uint32_t task) const;
   bool factsLoaded_ = false;
   bool navUsed_ = false;
-  std::vector<std::uint32_t> plan_;
+  std::optional<std::vector<std::uint32_t>> plan_;
+  std::int64_t planAskedMs_ = -1;
 
   QuestConfig c_;
   ActionExecutor& exec_;

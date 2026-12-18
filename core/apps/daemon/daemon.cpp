@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <csignal>
 #include <filesystem>
@@ -257,17 +258,38 @@ json navSituationJson(const features::NavSituation& s, game::MoveMap* moves, gam
           {"map", {{"cell_m", kCell}, {"north_up", true}, {"rows", rows}}}};
 }
 
+// Perfect World class ids (the Client's profession enum; PT-BR names on The Classic).
+std::string className(int cls) {
+  static const char* names[] = {"blademaster (Guerreiro)", "wizard (Mago)",       "psychic (Místico)",
+                                "venomancer (Feiticeira)", "barbarian (Bárbaro)", "assassin (Mercenário)",
+                                "archer (Arqueiro)",       "cleric (Sacerdote)"};
+  return cls >= 0 && cls < 8 ? names[cls] : "unknown";
+}
+
 std::filesystem::path hazardsPath(const config::AccountConfig& acc) {
   return acc.runDir.parent_path() / "shared" / "hazards-world.json";
 }
 
+// A learned hazard expires after a day: a false one (a bug, a player in the way) must not block
+// a street for every Account forever; a real one is learned again on the next trip.
+constexpr std::int64_t kHazardTtlS = 24 * 3600;
+
+std::int64_t unixNow() {
+  return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+}
+
 std::vector<game::Hazard> loadHazards(const std::filesystem::path& path) {
   std::vector<game::Hazard> out;
+  auto now = unixNow();
   if (std::ifstream in(path); in) {
     auto j = json::parse(in, nullptr, false);
     if (j.is_array())
-      for (const auto& h : j)
-        if (h.is_array() && h.size() == 3) out.push_back({h[0].get<float>(), h[1].get<float>(), h[2].get<float>()});
+      for (const auto& h : j) {
+        if (!h.is_array() || h.size() < 3) continue;
+        std::int64_t seen = h.size() >= 4 ? h[3].get<std::int64_t>() : now;
+        if (now - seen > kHazardTtlS) continue;
+        out.push_back({h[0].get<float>(), h[1].get<float>(), h[2].get<float>(), seen});
+      }
   }
   return out;
 }
@@ -275,11 +297,15 @@ std::vector<game::Hazard> loadHazards(const std::filesystem::path& path) {
 // Merges ours into the shared file (other Accounts write it too).
 void saveHazards(const std::filesystem::path& path, const std::vector<game::Hazard>& ours) {
   auto all = loadHazards(path);
-  for (const auto& h : ours)
+  auto now = unixNow();
+  for (auto h : ours) {
+    if (h.seenS == 0) h.seenS = now;
+    if (now - h.seenS > kHazardTtlS) continue;
     if (std::none_of(all.begin(), all.end(), [&](const game::Hazard& o) { return std::hypot(o.x - h.x, o.z - h.z) < 1; }))
       all.push_back(h);
+  }
   json j = json::array();
-  for (const auto& h : all) j.push_back({h.x, h.z, h.r});
+  for (const auto& h : all) j.push_back({h.x, h.z, h.r, h.seenS});
   std::filesystem::create_directories(path.parent_path());
   auto tmp = path;
   tmp += ".tmp";
@@ -404,6 +430,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   };
   int adviceId = 0, planId = 0;
   std::string lastPlanSig;
+  int classId = -1;  // from the learned skills, once
   const auto trapsPath = acc.runDir / "traps.json";
   if (std::ifstream in(trapsPath); in) {
     auto j = json::parse(in, nullptr, false);
@@ -758,7 +785,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         if (l.client == c) {
           l.client = -1;
           bus.emit(ev::AiDisconnected{l.role});
-          if (l.role == "quest-planner") quest.setPlan({}), lastPlanSig.clear();  // back to the nearest task
+          if (l.role == "quest-planner") quest.clearPlan(), lastPlanSig.clear();  // back to the nearest task
         }
     }
     for (auto& l : ai)
@@ -869,16 +896,13 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                              reader.items(*view.host),
                              reader.motion(*view.host)};
       if (auto t = reader.taskItems(*view.host); t && qv.items) qv.items->insert(qv.items->end(), t->begin(), t->end());
-      auto* nl = aiLink("navigator-advisor");
-      nav.setAdvisor(nl && nl->available());
+      if (classId < 0)
+        if (auto sk = reader.skills(*view.host)) {
+          std::vector<int> ids;
+          for (const auto& s : *sk) ids.push_back(s.id);
+          if ((classId = game::classOf(ids, levelingConfig.skillTable)) >= 0) leveling.setClassId(classId);
+        }
       quest.tick(qv);
-      if (nav.takeAdviceRequest() && nl && nl->available())
-        server.send(nl->client, json{{"type", "nav.advise"},
-                                     {"id", ++adviceId},
-                                     {"situation", navSituationJson(nav.situation({view.host->position, qv.motion}), moves.get(),
-                                                                    terrain.get(), kWaterLevel)}}
-                                    .dump());
-      if (nav.takeHazardsChanged()) saveHazards(hazardsPath(acc), nav.hazards());
       // Quest Planner: asked again whenever the candidate list changes (ADR 0009).
       if (auto* ql = aiLink("quest-planner");
           ql && ql->available() && quest.factsLoaded() && character && qv.active && qv.finished) {
@@ -918,11 +942,12 @@ int run(const Options& o, const std::atomic<bool>& stop) {
           for (const auto& q : *qv.active) active.push_back({{"id", q.id}, {"name", q.name}});
           server.send(ql->client, json{{"type", "quest.plan_request"},
                                        {"id", ++planId},
-                                       {"character", {{"level", character->level}, {"class", "mercenary"}}},
+                                       {"character", {{"level", character->level}, {"class", className(classId)}}},
                                        {"candidates", list},
                                        {"active", active},
                                        {"refusals", quest.refusalHistory()}}
                                       .dump());
+          quest.planRequested();
           bus.emit(ev::QuestPlanRequested{planId, static_cast<int>(cands.size()), character->level});
         }
       }
@@ -968,6 +993,20 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                                 reader.players(*view.host),
                                 reader.motion(*view.host)};
       leveling.tick(lv);
+    }
+    // The Navigator serves both engines: its advisor and its learned hazards, whoever drives it.
+    if (levelMode && memory && memory->ok() && view.host) {
+      auto* nl = aiLink("navigator-advisor");
+      nav.setAdvisor(nl && nl->available());
+      if (nav.takeAdviceRequest() && nl && nl->available())
+        server.send(nl->client,
+                    json{{"type", "nav.advise"},
+                         {"id", ++adviceId},
+                         {"situation",
+                          navSituationJson(nav.situation({view.host->position, game::GameReader(*memory).motion(*view.host)}),
+                                           moves.get(), terrain.get(), kWaterLevel)}}
+                        .dump());
+      if (nav.takeHazardsChanged()) saveHazards(hazardsPath(acc), nav.hazards());
     }
     if (!ready || challenge.active() || hostMonitor.blocksRoute() ||
         gathering.phase() == features::GatheringEngine::Phase::Stopped)

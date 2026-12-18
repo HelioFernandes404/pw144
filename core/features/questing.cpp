@@ -180,9 +180,10 @@ std::string QuestEngine::kindFilter(const game::TaskInfo& t, int level) const {
   if (t.teamMembers > 0) return "party";
   for (auto tid : t.monsterTids) {
     auto r = c_.monsterRank.find(tid);
+    auto lv = c_.monsterLevel.find(tid);
+    if (lv != c_.monsterLevel.end() && lv->second > level + c_.monsterMaxAbove) return "monster_level";
     if (r == c_.monsterRank.end()) continue;
     if (r->second == game::MonsterRank::Boss) return "boss";
-    auto lv = c_.monsterLevel.find(tid);
     if (r->second == game::MonsterRank::Elite && lv != c_.monsterLevel.end() && lv->second > level + c_.eliteMaxAbove)
       return "elite";
   }
@@ -286,16 +287,23 @@ void QuestEngine::plan(const QuestView& v) {
   hunt_.reset();
   // 3. accept: the planner's order when there is one, else the nearest giver
   auto cands = candidates(v);
-  const game::TaskInfo* pick = cands.empty() ? nullptr : cands.front();
-  for (auto id : plan_) {
-    auto it = std::find_if(cands.begin(), cands.end(), [id](const game::TaskInfo* t) { return t->id == id; });
-    if (it != cands.end()) {
-      pick = *it;
-      break;
+  const game::TaskInfo* pick = nullptr;
+  std::string reason = "no task to accept, hunt or deliver nearby";
+  if (plan_) {
+    for (auto id : *plan_) {
+      auto it = std::find_if(cands.begin(), cands.end(), [id](const game::TaskInfo* t) { return t->id == id; });
+      if (it != cands.end()) {
+        pick = *it;
+        break;
+      }
     }
+    if (!pick && !cands.empty()) reason = "the planner chose none of the tasks";
+  } else if (planAskedMs_ >= 0 && clock_.monoMs() - planAskedMs_ < c_.planWaitMs && !cands.empty()) {
+    return;  // the planner is thinking
+  } else if (!cands.empty()) {
+    pick = cands.front();
   }
   if (pick) return begin(pick->id, pick->giverNpc, Service::Accept, v);
-  std::string reason = "no task to accept, hunt or deliver nearby";
   if (phase_ != Phase::Idle || idleReason_ != reason) bus_.emit(ev::QuestIdle{reason});
   idleReason_ = reason;
   phase_ = Phase::Idle;
