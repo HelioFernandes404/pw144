@@ -59,6 +59,11 @@ struct QuestConfig {
   std::int64_t unreachableSkipMs = 6 * 3600'000;  // another island, cliffs: retry much later
   // Whether the character can walk from a to b (same island); unset: everything is reachable.
   std::function<bool(const QuestPoint& a, const QuestPoint& b)> reachable;
+  // Another island that a planned trip (swims included) gets to. Asked only when nothing is left to
+  // do on this one. It may be slow: the Daemon caches it.
+  std::function<bool(const QuestPoint& a, const QuestPoint& b)> crossable;
+  double waitExpPerMin = 250;  // wait for a rare monster while the task still pays this much (cap below)
+  std::int64_t huntStallMaxMs = 45 * 60'000;
   int maxQuestLevelAbove = 0;  // accept only levelMin <= level + this
   // Task kind filters (docs/design/phase-0.5-navigation.md): no timed or party tasks, no boss,
   // elites only up to eliteMaxAbove levels over the character, no task without exp (once the
@@ -117,9 +122,9 @@ class QuestEngine {
   std::vector<game::TaskInfo>& catalog() { return c_.catalog; }
   void setFactsLoaded() { factsLoaded_ = true; }
   bool factsLoaded() const { return factsLoaded_; }
-  // Tasks the character could accept now, nearest giver first (kind, level, reach filters).
+  // Tasks the character could accept now, most exp first, then nearest giver (kind, level, reach filters).
   std::vector<const game::TaskInfo*> candidates(const QuestView& v) const;
-  // Why the tasks of the character's level are not candidates: reason -> {count, a few ids}.
+  // Why the tasks of the character's level are not candidates: reason -> {count, the ids with most exp}.
   nlohmann::json rejections(const QuestView& v) const;
   // Quest Planner ranking: accept in this order (ids not eligible are passed over). Empty: nearest.
   // The Quest Planner's answer: only these tasks, in this order (empty: none of them). Without a
@@ -136,6 +141,7 @@ class QuestEngine {
     plan_.reset();
     planAskedMs_ = clock_.monoMs();
   }
+  int expOf(std::uint32_t task) const;  // 0: unknown (sub-task, facts not loaded)
   std::vector<std::uint32_t> planOrder() const { return plan_.value_or(std::vector<std::uint32_t>{}); }
   const std::unordered_map<std::uint32_t, game::MonsterRank>& monsterRanks() const { return c_.monsterRank; }
   // Nearest spawn of an NPC or monster tid reachable from `from`, in metres; -1 when none.
@@ -151,6 +157,7 @@ class QuestEngine {
  private:
   enum class Service { Accept, Return };
   void plan(const QuestView& v);
+  bool planRound(const QuestView& v, std::string& idle);
   void walk(const QuestView& v);
   void serve(const QuestView& v);
   void begin(std::uint32_t task, std::uint32_t npc, Service s, const QuestView& v);
@@ -181,7 +188,9 @@ class QuestEngine {
   std::int64_t phaseMs_ = 0, lastMoveMs_ = 0, sentMs_ = 0, progressMs_ = 0;
   double bestDist_ = 0;
   int huntProgress_ = -1;
-  std::int64_t huntProgressMs_ = 0;
+  std::int64_t huntProgressMs_ = 0, huntStartMs_ = 0;
+  bool huntArrived_ = false;
+  bool allowCross_ = false;  // this round looks at other islands too
   std::map<std::uint32_t, std::int64_t> skipUntil_;
   std::map<std::uint32_t, int> refusalsOf_;
   int accepted_ = 0, delivered_ = 0, refused_ = 0;

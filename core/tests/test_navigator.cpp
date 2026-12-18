@@ -139,3 +139,14 @@ TEST_CASE("navigator: walking around something without closing in re-plans, with
   CHECK(r.bus.named("nav.stuck").empty());
   CHECK(r.avoidSizes.size() >= 2);  // re-planned
 }
+
+TEST_CASE("navigator: a short slide is ridden out; a long one climbs the ladder one step at a time") {
+  Rig r;
+  r.nav.go(100, 0, "test", r.v.position);
+  r.tick();
+  r.v.motion = game::Motion{4, 0, 0};
+  for (int i = 0; i < 3; ++i) r.tick(1000);
+  CHECK(r.bus.named("nav.stuck").empty());
+  for (int i = 0; i < 3; ++i) r.tick(1000);
+  CHECK(r.named("nav.stuck", "signal") == std::vector<std::string>{"slide"});
+}

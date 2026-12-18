@@ -135,13 +135,21 @@ std::vector<TerrainLeg> Terrain::route(float ax, float az, float bx, float bz, c
         float hq = H(nc, nr);
         if (!std::isfinite(hq)) continue;
         bool wq = water(hq);
-        if (!wq && o.walkable)
-          if (auto ok = o.walkable(wx(nc), wz(nr)); ok && !*ok) continue;  // a wall the movemap knows
+        bool slideDown = false;
+        bool known = false;  // walking between two cells the movemap knows: a ramp, a ford, a bridge
+        if (o.walkable)
+          if (auto ok = o.walkable(wx(nc), wz(nr)); ok) {
+            bool here = o.walkable(wx(c), wz(r)).value_or(false);
+            // Off the walkable ground (slid onto a slope; only the start can be): downhill gets out.
+            slideDown = !here && !wp && hq <= hp;
+            if (!*ok && !wq && !slideDown) continue;  // a wall
+            known = *ok && here;
+          }
         float len = (dr && dc ? 1.41421356F : 1.0F) * kCell;
-        if (!wp && !wq && std::abs(hq - hp) > o.maxStepM * len / kCell) continue;  // too steep
-        if (!wp && wq && hp - o.waterLevel > o.maxDropIntoWaterM) continue;        // cliff into the sea
-        if (wp && !wq && hq > o.waterLevel + o.exitAboveM) continue;               // no beach here
-        float ng = g[p] + len * (wq ? o.swimCost : 1.0F);
+        if (!known && !slideDown && !wp && !wq && std::abs(hq - hp) > o.maxStepM * len / kCell) continue;  // too steep
+        if (!known && !slideDown && !wp && wq && hp - o.waterLevel > o.maxDropIntoWaterM) continue;        // cliff into the sea
+        if (!known && wp && !wq && hq > o.waterLevel + o.exitAboveM) continue;                             // no beach here
+        float ng = g[p] + len * (wq && !known ? o.swimCost : 1.0F);
         auto q = idx(nc, nr);
         if (ng < g[q]) {
           g[q] = ng;

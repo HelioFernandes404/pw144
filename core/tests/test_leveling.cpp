@@ -613,3 +613,19 @@ TEST_CASE("with a Navigator, a ground on another island is swapped for a reachab
   REQUIRE(bus.named("nav.started").size() == 1);
   CHECK(bus.named("nav.started")[0].fields["x"] == 700);
 }
+
+TEST_CASE("a quest's monster is taken next to another player, but never out of someone's fight") {
+  Rig r;
+  r.eng.stop();
+  r.eng.setTargets({25092});
+  r.eng.start(8);
+  auto m = r.mob(2, 25092, 7, 3, 0);
+  m.target = 0x70fb0;
+  r.v.monsters = std::vector<M>{m};
+  r.v.players = std::vector<game::OtherPlayer>{{0x70fb0, {5, 0, 0}}};
+  r.tick();
+  CHECK(r.exec.count("select") == 0);
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  CHECK(r.exec.count("select") == 1);
+}

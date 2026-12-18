@@ -218,4 +218,36 @@ std::vector<std::pair<float, float>> MoveMap::route(float ax, float az, float bx
   return ra->route(ax, az, bx, bz, 15, 15, avoid);
 }
 
+std::optional<std::size_t> MoveMap::islandSize(float x, float z) {
+  const auto* r = region(x, z);
+  if (!r) return std::nullopt;
+  if (r->sizes.empty()) {
+    for (auto& [k, p] : loaded_)
+      if (p.get() == r) {
+        for (auto id : p->island) {
+          if (id >= p->sizes.size()) p->sizes.resize(id + 1);
+          if (id) ++p->sizes[id];
+        }
+        break;
+      }
+  }
+  int c = static_cast<int>(std::floor(x - r->x0)),
+      row = r->height - 1 - static_cast<int>(std::floor(r->zTop - z));  // rows are stored south first
+  if (c < 0 || row < 0 || c >= r->width || row >= r->height) return std::nullopt;
+  auto id = r->island[static_cast<std::size_t>(row) * static_cast<std::size_t>(r->width) + static_cast<std::size_t>(c)];
+  return id < r->sizes.size() ? r->sizes[id] : 0;
+}
+
+std::optional<bool> MoveMap::land(float x, float z) {
+  constexpr std::size_t kLedge = 5000;  // m2
+  std::optional<bool> out;
+  for (float dx : {-0.5F, 0.5F})
+    for (float dz : {-0.5F, 0.5F})
+      if (auto s = islandSize(x + dx, z + dz)) {
+        if (*s >= kLedge) return true;
+        out = false;
+      }
+  return out;
+}
+
 }  // namespace tcg::game

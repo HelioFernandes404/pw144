@@ -24,13 +24,12 @@ character, the tasks it can accept now (with exp/gold rewards, kind, level range
 and deliverer, and the monsters to kill with level, HP, exp and rank), its active tasks, and how many times each
 task was refused before (a refused task usually has an unmet prerequisite: an earlier task in its chain, a
 time of day, a full bag).
-Rank them best first by EXPERIENCE PER MINUTE of the whole trip: walk to the giver (about 6 m/s on land,
-2 m/s swimming), kill the monsters (about 15 s per normal monster of the character's level, 3x for an
-elite, more when the monster's level is above the character's), walk to the deliverer.
-Rules: never a boss; elites only up to 2 levels above the character; a task without exp only if its
-reward is clearly useful (otherwise leave it out); "talk" tasks rank by their exp like any other (the
-Daemon may not offer them while their delivery is unreliable); prefer finishing a chain the character started;
-push down tasks refused several times. You may leave tasks out.
+Rank them best first by TOTAL EXPERIENCE of the reward: the task that gives the most exp comes first, even
+if it takes longer. Only between tasks with similar exp (within about 20 %) prefer the faster one.
+Safety comes before exp: never a boss; elites only up to 2 levels above the character; leave out any task
+whose monsters would likely kill the character (level or HP far above it); a task without exp only if its
+reward is clearly useful (otherwise leave it out); push down tasks refused several times. You are asked
+again after every finished task and every level up, so only the first pick matters now.
 Reply ONLY with JSON: {"order": [task ids best first], "why": "one short sentence about the first pick"}.`;
 
 export function userPrompt(req: Record<string, unknown>): string {

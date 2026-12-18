@@ -23,8 +23,9 @@ describe("parseAdvice", () => {
 
 describe("userPrompt", () => {
   it("puts the map rows after the facts", () => {
-    const p = userPrompt({ purpose: "quest", map: { rows: ["..@..", "~~~~~"] } });
+    const p = userPrompt({ purpose: "quest", map: { cell_m: 4, rows: ["..@..", "~~~~~"] } });
     expect(p).toContain('"purpose":"quest"');
+    expect(p).toContain('"cell_m":4');
     expect(p.endsWith("..@..\n~~~~~")).toBe(true);
   });
 });

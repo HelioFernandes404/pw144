@@ -189,7 +189,7 @@ Navigator::Status Navigator::tick(const NavView& v) {
     recover(v, "fell");
     return status_;
   }
-  if (v.motion && v.motion->mode == 4) {
+  if (v.motion && v.motion->mode == 4 && now - progressMs_ > c_.slideMs) {
     recover(v, "slide");
     return status_;
   }

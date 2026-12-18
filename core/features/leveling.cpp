@@ -150,7 +150,8 @@ std::optional<LevelingEngine::Candidate> LevelingEngine::best(const LevelingView
     int band = c_.maxLevelAbove - (clock_.monoMs() < penaltyUntilMs_ ? 1 : 0);
     if (m.level > me.level + band) continue;
     if (dist2d(m.position, c_.x, c_.z) > c_.radiusM) continue;
-    if (v.players && std::any_of(v.players->begin(), v.players->end(), [&](const game::OtherPlayer& p) {
+    // Courtesy, except for a quest's monster: people camp its only spawn (its own fight is still respected).
+    if (onlyTids_.empty() && v.players && std::any_of(v.players->begin(), v.players->end(), [&](const game::OtherPlayer& p) {
           return game::distance2d(p.position, m.position) < c_.playerAvoidM;
         }))
       continue;  // another player farms there

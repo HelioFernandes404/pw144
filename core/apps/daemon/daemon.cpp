@@ -371,25 +371,58 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     moves = std::make_shared<game::MoveMap>(acc.original / "maps" / "world" / "movemap");
     terrain = std::make_shared<game::Terrain>(acc.original / "maps" / "world");
     // Movemap (buildings included) when both ends share an island, else the terrain (swims to beaches).
-    navConfig.plan = [moves, terrain](float ax, float az, float bx, float bz, const std::vector<game::Hazard>& avoid) {
+    // Islands a swim was planned between: one landing serves every point of both islands.
+    struct Crossing {
+      float ax, az, bx, bz;
+      bool ok;
+    };
+    auto crossings = std::make_shared<std::vector<Crossing>>();
+    navConfig.plan = [moves, terrain, crossings](float ax, float az, float bx, float bz, const std::vector<game::Hazard>& avoid) {
       std::vector<features::NavLeg> legs;
       if (moves->connected(ax, az, bx, bz).value_or(false))
         for (auto [x, z] : moves->route(ax, az, bx, bz, avoid)) legs.push_back({x, z, false});
       if (legs.empty()) {
         game::TerrainRouteOptions opt;
         opt.waterLevel = kWaterLevel;
-        opt.walkable = [moves](float x, float z) { return moves->walkable(x, z); };
-        for (const auto& l : terrain->route(ax, az, bx, bz, opt, avoid)) legs.push_back({l.x, l.z, l.swim});
+        opt.walkable = [moves](float x, float z) { return moves->land(x, z); };
+        auto add = [&](float tx, float tz) {
+          for (float margin : {150.0F, 800.0F}) {  // a detour along the coast needs the wide search
+            opt.marginM = margin;
+            for (const auto& l : terrain->route(ax, az, tx, tz, opt, avoid)) legs.push_back({l.x, l.z, l.swim});
+            if (!legs.empty()) return;
+          }
+        };
+        add(bx, bz);
+        for (const auto& c : *crossings) {
+          if (!legs.empty()) break;
+          if (!c.ok || !moves->connected(c.bx, c.bz, bx, bz).value_or(false)) continue;
+          auto rest = moves->route(c.bx, c.bz, bx, bz, avoid);
+          if (rest.empty()) continue;
+          add(c.bx, c.bz);
+          if (!legs.empty())
+            for (auto [x, z] : rest) legs.push_back({x, z, false});
+        }
       }
       return legs;
+    };
+    questConfig.crossable = [moves, crossings, plan = navConfig.plan](const features::QuestPoint& a,
+                                                                      const features::QuestPoint& b) {
+      for (const auto& c : *crossings) {
+        if (std::hypot(a.x - c.ax, a.z - c.az) > 30 && !moves->connected(a.x, a.z, c.ax, c.az).value_or(false)) continue;
+        if (c.ok ? moves->connected(b.x, b.z, c.bx, c.bz).value_or(false) : std::hypot(b.x - c.bx, b.z - c.bz) < 100) return c.ok;
+      }
+      bool ok = !plan(a.x, a.z, b.x, b.z, {}).empty();
+      crossings->push_back({a.x, a.z, b.x, b.z, ok});
+      return ok;
     };
     // Same island on the movemap. Outside the movemap regions (about 1/3 of the world has one)
     // nothing is known yet: let walking decide (docs/design/phase-0.5-navigation.md).
     questConfig.reachable = [moves](const features::QuestPoint& a, const features::QuestPoint& b) {
-      return moves->connected(a.x, a.z, b.x, b.z).value_or(true);
+      // Off the walkable ground of a known region: only a planned trip gets out (crossable).
+      return moves->connected(a.x, a.z, b.x, b.z).value_or(!moves->covers(a.x, a.z));
     };
     levelingConfig.reachable = [moves](float ax, float az, float bx, float bz) {
-      return moves->connected(ax, az, bx, bz).value_or(true);
+      return moves->connected(ax, az, bx, bz).value_or(!moves->covers(ax, az));
     };
     for (const auto& s : mobData.spawns) {
       if (s.map != "world") continue;

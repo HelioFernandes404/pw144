@@ -23,6 +23,7 @@ struct MoveRegion {
   float x0 = 0, zTop = 0;  // west and north edges
   int width = 0, height = 0;
   std::vector<std::uint32_t> island;  // per cell: 0 = not walkable, else connected-component id
+  std::vector<std::size_t> sizes;     // cells per island id (index 0 unused); filled on first use
   // Island of the walkable cell nearest (x, z) within snapM, or 0.
   std::uint32_t islandAt(float x, float z, int snapM = 15) const;
   bool contains(float x, float z) const;
@@ -49,6 +50,12 @@ class MoveMap {
   bool covers(float x, float z) { return region(x, z) != nullptr; }
   // Whether the 1 m cell at (x, z) is walkable; nullopt outside the regions.
   std::optional<bool> walkable(float x, float z);
+  // Cells (about m2) of the island the cell at (x, z) belongs to: 0 = not walkable, nullopt outside
+  // the regions. Small ones are ledges on cliffs, not places to land.
+  std::optional<std::size_t> islandSize(float x, float z);
+  // Whether the 2 m cell centred at (x, z) holds walkable ground of a real island (not a ledge):
+  // any of its four 1 m cells, so that narrow roads are not lost. nullopt outside the regions.
+  std::optional<bool> land(float x, float z);
 
  private:
   struct File {

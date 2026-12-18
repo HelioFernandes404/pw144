@@ -32,11 +32,12 @@ struct NavConfig {
   std::int64_t moveReissueMs = 3000;
   std::int64_t progressMs = 10'000;  // no progressM closer to the leg end this long: stuck
   double progressM = 2;
-  double movingM = 6;     // moved this far in the window without closing in: a detour, not a wall
-  int maxDetours = 3;     // per leg
-  double fallDy = 5;      // dropped this much between ticks: fell off something
-  float hazardR = 5;      // a learned obstacle
-  float hazardAhead = 4;  // its centre ahead of the stuck character
+  double movingM = 6;           // moved this far in the window without closing in: a detour, not a wall
+  std::int64_t slideMs = 4000;  // sliding this long without getting closer: stuck (short slides are normal)
+  int maxDetours = 3;           // per leg
+  double fallDy = 5;            // dropped this much between ticks: fell off something
+  float hazardR = 5;            // a learned obstacle
+  float hazardAhead = 4;        // its centre ahead of the stuck character
   std::int64_t stepAsideMs = 4000;
   double stepAsideM = 8;
   bool allowRecall = true;

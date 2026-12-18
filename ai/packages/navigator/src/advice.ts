@@ -61,7 +61,7 @@ Pick ONE action:
 Reply ONLY with JSON: {"action": "...", "x": 0, "z": 0, "r": 0, "ms": 0, "why": "one short sentence"}.`;
 
 export function userPrompt(situation: Record<string, unknown>): string {
-  const map = (situation.map ?? {}) as { rows?: string[] };
-  const facts = { ...situation, map: undefined };
+  const map = (situation.map ?? {}) as { rows?: string[]; cell_m?: number };
+  const facts = { ...situation, map: undefined, cell_m: map.cell_m };
   return `Facts:\n${JSON.stringify(facts)}\n\nMap (north up):\n${(map.rows ?? []).join("\n")}`;
 }

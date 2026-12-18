@@ -142,3 +142,25 @@ TEST_CASE("terrain route: the movemap's walls win on land") {
   for (const auto& l : legs) south |= l.z < 5632.0F - 3 * 64;
   CHECK(south);
 }
+
+TEST_CASE("terrain route: a bridge the movemap knows is walked, whatever lies under it") {
+  TempTerrain tt([](int, int c) { return c == 2 ? 190.0F : 240.0F; });  // a deep channel between two plateaus
+  game::Terrain t(tt.dir);
+  game::TerrainRouteOptions o;
+  auto go = [&] { return t.route(TempTerrain::x(1), TempTerrain::z(1), TempTerrain::x(3), TempTerrain::z(1), o); };
+  CHECK(go().empty());
+  o.walkable = [](float, float z) -> std::optional<bool> { return std::abs(z - TempTerrain::z(1)) < 4; };
+  auto legs = go();
+  REQUIRE_FALSE(legs.empty());
+  for (const auto& l : legs) CHECK(std::abs(l.z - TempTerrain::z(1)) < 6);
+}
+
+TEST_CASE("terrain route: from a slope off the walkable ground, downhill gets out but never back up") {
+  TempTerrain tt([](int, int c) { return c <= 1 ? 250.0F : 220.0F; });
+  game::Terrain t(tt.dir);
+  game::TerrainRouteOptions o;
+  float edge = TempTerrain::x(2);
+  o.walkable = [&](float x, float) -> std::optional<bool> { return x > edge; };
+  CHECK_FALSE(t.route(TempTerrain::x(1), TempTerrain::z(1), TempTerrain::x(3), TempTerrain::z(1), o).empty());
+  CHECK(t.route(TempTerrain::x(3), TempTerrain::z(1), TempTerrain::x(1), TempTerrain::z(1), o).empty());
+}

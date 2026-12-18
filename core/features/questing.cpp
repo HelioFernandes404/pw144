@@ -146,6 +146,13 @@ std::optional<QuestPoint> QuestEngine::nearestSpawn(std::uint32_t tid, const pla
     if (c_.reachable && !c_.reachable(here, p)) continue;
     best = p;
   }
+  if (best || !allowCross_ || !c_.crossable) return best;
+  std::vector<QuestPoint> far;
+  for (const auto& p : it->second)
+    if (dist(from, p) <= c_.giverMaxDistM) far.push_back(p);
+  std::sort(far.begin(), far.end(), [&](const auto& a, const auto& b) { return dist(from, a) < dist(from, b); });
+  for (std::size_t i = 0; i < far.size() && i < 3; ++i)  // route searches are slow: the nearest few
+    if (c_.crossable(here, far[i])) return far[i];
   return best;
 }
 
@@ -219,7 +226,9 @@ std::vector<const game::TaskInfo*> QuestEngine::candidates(const QuestView& v) c
     double d = dist(here, *p);
     if (d <= c_.giverMaxDistM) out.emplace_back(d, &t);
   }
-  std::stable_sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  std::stable_sort(out.begin(), out.end(), [](const auto& a, const auto& b) {
+    return a.second->exp != b.second->exp ? a.second->exp > b.second->exp : a.first < b.first;
+  });
   std::vector<const game::TaskInfo*> r;
   for (auto& [d, t] : out) r.push_back(t);
   return r;
@@ -229,13 +238,17 @@ nlohmann::json QuestEngine::rejections(const QuestView& v) const {
   nlohmann::json out = nlohmann::json::object();
   if (!v.character || !v.host || !v.finished || !v.active) return out;
   const auto& me = *v.character;
+  std::vector<const game::TaskInfo*> byExp;
+  for (const auto& t : c_.catalog) byExp.push_back(&t);
+  std::stable_sort(byExp.begin(), byExp.end(), [](const auto* a, const auto* b) { return a->exp > b->exp; });
   auto add = [&](const std::string& why, std::uint32_t id) {
     auto& e = out[why];
     if (e.is_null()) e = {{"count", 0}, {"ids", nlohmann::json::array()}};
     e["count"] = e["count"].get<int>() + 1;
     if (e["ids"].size() < 8) e["ids"].push_back(id);
   };
-  for (const auto& t : c_.catalog) {
+  for (const auto* tp : byExp) {
+    const auto& t = *tp;
     if (!t.giverNpc || placeholderName(t.name)) continue;
     if (t.levelMin > me.level + c_.maxQuestLevelAbove || (t.levelMax > 0 && me.level > t.levelMax)) continue;
     if (t.levelMin + 15 < me.level) continue;  // long outgrown: noise
@@ -257,7 +270,7 @@ nlohmann::json QuestEngine::rejections(const QuestView& v) const {
     }
     auto p = nearestSpawn(t.giverNpc, v.host->position, c_.npcSpawns);
     if (!p) {
-      add("giver_unknown_or_unreachable", t.id);
+      add(c_.npcSpawns.contains(t.giverNpc) ? "giver_other_island" : "giver_unknown", t.id);
       continue;
     }
     if (dist(v.host->position, *p) > c_.giverMaxDistM)
@@ -268,7 +281,27 @@ nlohmann::json QuestEngine::rejections(const QuestView& v) const {
   return out;
 }
 
+int QuestEngine::expOf(std::uint32_t task) const {
+  for (const auto& t : c_.catalog)
+    if (t.id == task) return static_cast<int>(t.exp);
+  return 0;
+}
+
 void QuestEngine::plan(const QuestView& v) {
+  std::string reason;
+  allowCross_ = false;
+  if (planRound(v, reason)) return;
+  if (c_.crossable) {  // nothing left on this island: the others
+    allowCross_ = true;
+    if (planRound(v, reason)) return;
+  }
+  if (phase_ != Phase::Idle || idleReason_ != reason) bus_.emit(ev::QuestIdle{reason});
+  idleReason_ = reason;
+  phase_ = Phase::Idle;
+}
+
+// One round of choosing; false: nothing to do (why in `reason`).
+bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
   const auto& here = v.host->position;
   auto reach = [&](std::uint32_t npc) {
     auto p = nearestSpawn(npc, here, c_.npcSpawns);
@@ -280,14 +313,18 @@ void QuestEngine::plan(const QuestView& v) {
     bus_.emit(ev::QuestDelivered{hunt_->task, "", 0});
     hunt_.reset();
   }
+  // The most exp first, among deliveries and among hunts.
+  std::vector<game::ActiveQuest> byExp = *v.active;
+  std::stable_sort(byExp.begin(), byExp.end(), [&](const auto& a, const auto& b) { return expOf(a.id) > expOf(b.id); });
   // 1. deliver
-  for (const auto& q : *v.active) {
+  for (const auto& q : byExp) {
     if (q.child >= 0 || !q.deliverNpc || skipped(q.id) || !reach(q.deliverNpc)) continue;
     if (!complete(q, v.items ? &*v.items : nullptr)) continue;
-    return begin(q.id, q.deliverNpc, Service::Return, v);
+    begin(q.id, q.deliverNpc, Service::Return, v);
+    return true;
   }
   // 2. hunt
-  for (const auto& q : *v.active) {
+  for (const auto& q : byExp) {
     if (q.method != 1 || q.monsters.empty() || skipped(q.id) || complete(q, v.items ? &*v.items : nullptr)) continue;
     std::optional<QuestPoint> best;
     HuntRequest h{q.id, 0, 0, c_.huntRadiusM, {}};
@@ -311,14 +348,26 @@ void QuestEngine::plan(const QuestView& v) {
           if (it.tid == m.dropItem) progress += it.count;
     }
     auto now = clock_.monoMs();
+    if (!hunt_ || hunt_->task != q.id) {
+      huntStartMs_ = now;
+      huntArrived_ = false;
+    }
+    if (!huntArrived_ && dist(here, {static_cast<float>(h.x), 0, static_cast<float>(h.z)}) <= h.radiusM) {
+      huntArrived_ = true;  // the wait counts from here, not from the start of the trip
+      huntProgressMs_ = now;
+    }
+    auto wait = std::clamp(static_cast<std::int64_t>(expOf(q.id) / c_.waitExpPerMin * 60'000), c_.huntStallMs,
+                           std::max(c_.huntStallMs, c_.huntStallMaxMs));
+    bool stalled = huntArrived_ ? now - huntProgressMs_ > wait : now - huntStartMs_ > c_.navTimeoutMs;
     if (!hunt_ || hunt_->task != q.id || progress != huntProgress_) {
       huntProgress_ = progress;
       huntProgressMs_ = now;
-    } else if (now - huntProgressMs_ > c_.huntStallMs) {
+    } else if (stalled) {
       hunt_.reset();
       huntProgress_ = -1;
       task_ = q.id;
-      return refuse(q.id, "hunt_stalled");
+      refuse(q.id, huntArrived_ ? "hunt_stalled" : "unreachable");
+      return true;
     }
     if (!hunt_ || !(*hunt_ == h)) {
       std::string tids;
@@ -327,13 +376,13 @@ void QuestEngine::plan(const QuestView& v) {
     }
     hunt_ = h;
     phase_ = Phase::Hunting;
-    return;
+    return true;
   }
   hunt_.reset();
-  // 3. accept: the planner's order when there is one, else the nearest giver
+  // 3. accept: the planner's order when there is one, else the most exp
   auto cands = candidates(v);
   const game::TaskInfo* pick = nullptr;
-  std::string reason = "no task to accept, hunt or deliver nearby";
+  reason = "no task to accept, hunt or deliver nearby";
   if (plan_) {
     for (auto id : *plan_) {
       auto it = std::find_if(cands.begin(), cands.end(), [id](const game::TaskInfo* t) { return t->id == id; });
@@ -344,14 +393,13 @@ void QuestEngine::plan(const QuestView& v) {
     }
     if (!pick && !cands.empty()) reason = "the planner chose none of the tasks";
   } else if (planAskedMs_ >= 0 && clock_.monoMs() - planAskedMs_ < c_.planWaitMs && !cands.empty()) {
-    return;  // the planner is thinking
+    return true;  // the planner is thinking
   } else if (!cands.empty()) {
     pick = cands.front();
   }
-  if (pick) return begin(pick->id, pick->giverNpc, Service::Accept, v);
-  if (phase_ != Phase::Idle || idleReason_ != reason) bus_.emit(ev::QuestIdle{reason});
-  idleReason_ = reason;
-  phase_ = Phase::Idle;
+  if (!pick) return false;
+  begin(pick->id, pick->giverNpc, Service::Accept, v);
+  return true;
 }
 
 void QuestEngine::walk(const QuestView& v) {

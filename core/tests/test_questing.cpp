@@ -1,3 +1,5 @@
+#include <filesystem>
+#include <fstream>
 #include "fakes.h"
 #include "features/questing.h"
 #include "game/movemap.h"
@@ -182,6 +184,8 @@ TEST_CASE("quest: a hunt without progress for huntStallMs is dropped for a while
   r.v.active->push_back(killQuest(20126, 24979, 0, 1));
   r.tick();
   REQUIRE(r.eng.hunt());
+  r.arrive(static_cast<float>(r.eng.hunt()->x), static_cast<float>(r.eng.hunt()->z));  // the wait counts from here
+  r.tick();
   r.tick(9 * 60'000);
   r.v.active->back().monsters[0].killed = 0;
   r.tick();
@@ -405,4 +409,74 @@ TEST_CASE("quest: talks to the NPC only once standing still, and once more after
   for (int i = 0; i < 200 && r.bus.named("quest.refused").empty(); ++i) r.tick();
   CHECK(hellos() == 2);
   CHECK(r.bus.named("quest.refused").size() == 1);
+}
+
+TEST_CASE("quest: without a plan the task with the most exp wins over the nearest") {
+  auto c = Rig::cfg();
+  c.catalog[0].exp = 600;    // 20126, 100 m away
+  c.catalog[1].exp = 15000;  // 20093, 200 m away
+  Rig r(c);
+  r.tick();
+  REQUIRE(r.bus.named("quest.target_chosen").size() == 1);
+  CHECK(r.bus.named("quest.target_chosen")[0].fields["task"] == 20093);
+}
+
+TEST_CASE("quest: another island only when nothing is left here; a paying hunt waits for its rare monster") {
+  auto c = Rig::cfg();
+  c.catalog[0].exp = 600;
+  c.catalog[1].exp = 15000;  // 20093, 200 m away, across the water
+  c.reachable = [](const features::QuestPoint&, const features::QuestPoint& b) { return b.x < 150; };
+  int asked = 0;
+  c.crossable = [&](const features::QuestPoint&, const features::QuestPoint&) { return ++asked, true; };
+  Rig r(c);
+  r.tick();
+  REQUIRE(r.bus.named("quest.target_chosen").size() == 1);
+  CHECK(r.bus.named("quest.target_chosen")[0].fields["task"] == 20126);  // local first
+  CHECK(asked == 0);
+
+  Rig s(c);
+  s.v.finished->insert(20126);
+  s.tick();
+  REQUIRE(s.bus.named("quest.target_chosen").size() == 1);
+  CHECK(s.bus.named("quest.target_chosen")[0].fields["task"] == 20093);
+
+  Rig h(c);  // hunting across the water: the trip does not count as waiting, then 45 min (cap), not 10
+  h.v.finished->insert(20126);
+  h.v.active->push_back(killQuest(20093, 24977, 0, 1));
+  h.tick();
+  REQUIRE(h.eng.hunt());
+  for (int i = 0; i < 12; ++i) h.tick(60'000);
+  CHECK(h.bus.named("quest.refused").empty());
+  h.arrive(static_cast<float>(h.eng.hunt()->x), static_cast<float>(h.eng.hunt()->z));
+  for (int i = 0; i < 44; ++i) h.tick(60'000);
+  CHECK(h.bus.named("quest.refused").empty());
+  for (int i = 0; i < 3; ++i) h.tick(60'000);
+  CHECK(h.bus.named("quest.refused").size() == 1);
+}
+
+TEST_CASE("movemap: land() reads rows south first and leaves ledges out") {
+  auto dir = std::filesystem::temp_directory_path() / "tcg-movemap-land";
+  std::filesystem::create_directories(dir);
+  // 128 x 1024 cells of region r0-c0 (x from -4096, z down from 5632): the south 100 rows are an
+  // island, a 4 x 4 patch in the north is a ledge.
+  constexpr std::size_t kRows = 1024, kBytes = 128;
+  std::vector<std::byte> f(28 + kBytes * kRows, std::byte{0});
+  auto put = [&](std::size_t off, std::uint32_t v) { std::memcpy(f.data() + off, &v, 4); };
+  put(0, 1);
+  put(8, kBytes);
+  put(12, kRows);
+  put(16, kBytes * 8);
+  for (std::size_t r = 0; r < 100; ++r)
+    for (std::size_t b = 0; b < kBytes; ++b) f[28 + r * kBytes + b] = std::byte{0xFF};
+  for (std::size_t r = 1000; r < 1004; ++r) f[28 + r * kBytes] = std::byte{0x0F};
+  std::ofstream(dir / "r0_0-c0_0-l0.prmap", std::ios::binary)
+      .write(reinterpret_cast<const char*>(f.data()), static_cast<std::streamsize>(f.size()));
+  game::MoveMap m(dir);
+  float south = 5632 - 1024 + 50, ledge = 5632 - 1024 + 1002;
+  CHECK(m.land(-4000, south) == true);
+  CHECK(m.islandSize(-4000, south) == 100 * 1024);
+  CHECK(m.land(-4000, 5632 - 50) == false);  // its mirror image
+  CHECK(m.walkable(-4094, ledge) == true);
+  CHECK(m.land(-4094, ledge) == false);
+  std::filesystem::remove_all(dir);
 }

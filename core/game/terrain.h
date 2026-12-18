@@ -37,7 +37,8 @@ struct TerrainRouteOptions {
   float swimCost = 3;
   float marginM = 150;  // search box around both ends
   float waypointM = 20;
-  // Where a movemap knows the ground, its walkable bit wins on land (walls, buildings); water is
+  // Where a movemap knows the ground, its walkable bit wins on land: walls and buildings block, and
+  // a road or ramp between two walkable cells is never too steep for the height grid; water is
   // still swum. Returns nullopt where it has no data.
   std::function<std::optional<bool>(float x, float z)> walkable;
 };
