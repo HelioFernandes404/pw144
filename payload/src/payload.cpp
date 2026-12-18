@@ -94,6 +94,8 @@ void runOne() {
   else if (verb == "taskreturn" && f.size() >= 4)
     ok = tcg::payload::taskReturn(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)),
                                   static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)), error);
+  else if (verb == "transmit" && f.size() >= 3)
+    ok = tcg::payload::transmit(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
   else if (verb == "revive")
     ok = tcg::payload::reviveInTown(error);
   else if (verb == "stop")

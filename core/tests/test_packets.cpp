@@ -6,6 +6,7 @@ using tcg::payload::buildNpcHello;
 using tcg::payload::buildStatusPoints;
 using tcg::payload::buildTaskAccept;
 using tcg::payload::buildTaskReturn;
+using tcg::payload::buildTransmit;
 
 TEST_CASE("C2S 0x16 status points: layout and guards") {
   std::array<unsigned char, 18> b{};
@@ -35,4 +36,6 @@ TEST_CASE("C2S NPC hello / task accept / task return layouts") {
   CHECK(buildTaskAccept(404) == accept);
   const std::array<unsigned char, 18> ret{0x25, 0, 6, 0, 0, 0, 8, 0, 0, 0, 0x09, 0x50, 0, 0, 2, 0, 0, 0};
   CHECK(buildTaskReturn(20489, 2) == ret);
+  const std::array<unsigned char, 14> tp{0x25, 0, 5, 0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0};
+  CHECK(buildTransmit(1) == tp);
 }

@@ -49,4 +49,7 @@ inline std::array<unsigned char, 18> buildTaskReturn(std::uint32_t task, std::ui
   return buildNpcService<2>(6, {task, choice});
 }
 
+// Teleport to entry `index` of the NPC's NPC_TRANSMIT_SERVICE target list (GP_NPCSEV_TRANSMIT = 5).
+inline std::array<unsigned char, 14> buildTransmit(std::uint32_t index) { return buildNpcService<1>(5, {index}); }
+
 }  // namespace tcg::payload

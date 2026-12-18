@@ -120,3 +120,20 @@ between. Walking cannot reach them; the route needs a transport NPC (service not
 cells: village, 25101/25102/25106 spawns) and the Ancião/Astuto island (334 454 cells). NPC spots
 may sit on unwalkable cells (the Ancião's has none within 6 m), so lookups snap within 15 m.
 Points in another region file count as another landmass. `game::MoveMap` (core/game/movemap.h).
+
+## Teleport (NPC transmit service) — packet known, not usable yet
+
+- `elements.data` NPC_ESSENCE (stride 0x370): `+0x30c` = id of the NPC's transmit service
+  (Teleportador Yang Mingyu 25812 → 26176); `+0x2f8` / `+0x2fc` = task out / task in services
+  (Oficial de Transporte Changqing 24978 → 25006 / 25033, no transmit).
+- NPC_TRANSMIT_SERVICE record: `{u32 id, wchar name[32], i32 count, {u32 waypoint, i32 fee,
+  i32 level}[]}`; 26176 "Serviço de Teletransporte" = 7101 (200), 7901 (1000), 7902 (1000).
+- `CDlgWorldMap` travel (`0x7374a0`, dialog `Win_WorldMapTravel`) sends C2S
+  `{u16 0x25, u32 5, u32 4, i32 index}` (GP_NPCSEV_TRANSMIT = 5, index into that list). Constants
+  agree with the PW enum: heal 4 (`0x8000000a` in the NPC dialog), transmit 5, task return 6,
+  accept 7, learn 9. Payload verb `transmit <index>`.
+- Live (Heliox at the village, after `npchello` 0x8010cda0): indexes 0, 1 and 2 all answered
+  "Serviço não disponível". The dialog lists only waypoints the character has activated, so the
+  server likely refuses unvisited ones; the other island is not reachable this way yet.
+- `moveto` with the NPC's height (from coord_data) sent the character **flying** ("Navegador",
+  altitude 25) to that height; use the host's height for ground moves.

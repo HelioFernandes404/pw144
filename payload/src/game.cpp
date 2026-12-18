@@ -257,6 +257,11 @@ bool taskReturn(std::uint32_t task, std::uint32_t choice, std::string& error) {
   return sendRaw(p.data(), static_cast<int>(p.size()), error);
 }
 
+bool transmit(std::uint32_t index, std::string& error) {
+  auto p = buildTransmit(index);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
 bool stopMove(std::string& error) { return dialogCommand("Win_AutoMove", "Stop", error); }
 
 bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error) {
