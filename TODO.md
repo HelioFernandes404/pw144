@@ -3,6 +3,17 @@
 Agreed but not done yet. Design: [docs/design/phase-0.5-navigation.md](docs/design/phase-0.5-navigation.md),
 [ADR 0009](docs/adr/0009-two-advisor-ais.md). Updated 2026-12-18.
 
+## Paused: Auto Quest until level 30 (user decision, 2026-12-18)
+
+On foot it loses too much to cliffs, water and multi-floor villages; flying opens at level 30. It
+stays off (`tcg quest-start` is manual) and Auto Leveling goes on. To pick up then:
+
+- [ ] Flying in the Navigator (straight trips over water and cliffs).
+- [ ] **Floors:** the NPC range is 2D only. At the village of 24976/24977/24978 (floor y 249, terrain
+      216) the character fell under the floor and the server refused the accepts of 20128. Compare
+      heights before the hello. The refusal of 20441 (NPC at y 258) is unexplained.
+- [ ] Container tasks (20128, 20138) and sites: built and unit tested, never finished live.
+
 ## 1. Auto Quest loop
 
 - [x] **Talk task delivery (method 3).** The hello was sent while still walking; the engine now
