@@ -46,7 +46,9 @@ struct QuestConfig {
   std::int64_t replyTimeoutMs = 6000;
   std::int64_t helloGapMs = 800;  // hello, then the service
   std::int64_t refuseSkipMs = 30 * 60'000;
-  int maxQuestLevelAbove = 0;  // accept only levelMin <= level + this
+  std::int64_t stuckMs = 30'000;                  // no 3 m of progress toward the NPC in this long: stuck
+  std::int64_t unreachableSkipMs = 6 * 3600'000;  // another island, cliffs: retry much later
+  int maxQuestLevelAbove = 0;                     // accept only levelMin <= level + this
 };
 
 struct QuestView {
@@ -109,7 +111,8 @@ class QuestEngine {
   std::uint32_t task_ = 0, npcTid_ = 0, npcId_ = 0;
   Service service_ = Service::Accept;
   QuestPoint dest_{};
-  std::int64_t phaseMs_ = 0, lastMoveMs_ = 0, sentMs_ = 0;
+  std::int64_t phaseMs_ = 0, lastMoveMs_ = 0, sentMs_ = 0, progressMs_ = 0;
+  double bestDist_ = 0;
   std::map<std::uint32_t, std::int64_t> skipUntil_;
   int accepted_ = 0, delivered_ = 0, refused_ = 0;
   std::string idleReason_, name_;

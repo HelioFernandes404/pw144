@@ -155,3 +155,19 @@ TEST_CASE("quest: NPC missing at its spot and walking timeout are refusals") {
   r.tick(5 * 60'000);
   CHECK(r.bus.named("quest.refused")[1].fields["reason"] == "unreachable");
 }
+
+TEST_CASE("quest: no progress toward the NPC for stuckMs is a long refusal") {
+  Rig r;
+  r.tick();
+  REQUIRE(r.eng.phase() == features::QuestEngine::Phase::Walking);
+  r.arrive(20, 0);  // some progress
+  r.tick(10'000);
+  r.tick(25'000);
+  CHECK(r.bus.named("quest.refused").empty());
+  r.tick(10'000);  // 35 s without 3 m more
+  REQUIRE(r.bus.named("quest.refused").size() == 1);
+  CHECK(r.bus.named("quest.refused")[0].fields["reason"] == "stuck");
+  r.tick();
+  r.tick(60 * 60'000);  // an hour later 20126 is still skipped
+  CHECK(r.bus.named("quest.target_chosen").back().fields["task"] != 20126);
+}

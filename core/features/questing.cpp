@@ -87,7 +87,8 @@ void QuestEngine::closeDialog() {
 
 void QuestEngine::refuse(std::uint32_t task, const std::string& reason) {
   if (phase_ == Phase::Hello || phase_ == Phase::Serving) closeDialog();
-  skipUntil_[task] = clock_.monoMs() + c_.refuseSkipMs;
+  bool far = reason == "unreachable" || reason == "stuck";
+  skipUntil_[task] = clock_.monoMs() + (far ? c_.unreachableSkipMs : c_.refuseSkipMs);
   ++refused_;
   bus_.emit(ev::QuestRefused{task, reason});
   phase_ = Phase::Planning;
@@ -111,6 +112,8 @@ void QuestEngine::begin(std::uint32_t task, std::uint32_t npc, Service s, const 
   phase_ = Phase::Walking;
   phaseMs_ = clock_.monoMs();
   lastMoveMs_ = 0;
+  progressMs_ = phaseMs_;
+  bestDist_ = dist(v.host->position, *p);
   hunt_.reset();
   std::string name;
   if (auto* q = findActive(*v.active, task)) name = q->name;
@@ -196,6 +199,12 @@ void QuestEngine::walk(const QuestView& v) {
     return;
   }
   if (now - phaseMs_ > c_.walkTimeoutMs) return refuse(task_, "unreachable");
+  if (double d = dist(v.host->position, dest_); d < bestDist_ - 3) {
+    bestDist_ = d;
+    progressMs_ = now;
+  } else if (now - progressMs_ > c_.stuckMs) {
+    return refuse(task_, "stuck");
+  }
   if (now - lastMoveMs_ >= c_.moveReissueMs) {
     exec_.moveTo({dest_.x, dest_.y, dest_.z});
     lastMoveMs_ = now;
