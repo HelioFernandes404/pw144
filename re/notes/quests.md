@@ -1,0 +1,96 @@
+# Quests (tasks): templates, active list, NPC services (build 2457)
+
+Groundwork for Auto Quest. `[v]` = confirmed live on account 1 (Heliox, lv 12); `[d]` = read from
+the decompiled code only; `[hyp]` = hypothesis.
+
+## Objects
+
+```
+game    = u32(0x010a7bcc)
+host    = u32(u32(game + 0x1c) + 0x28)
+tasks   = u32(host + 0x1400)          # CECTaskInterface, vtable 0xe2db50 [v]
+active  = u32(tasks + 0x08)           # ActiveTaskList buffer, 0x15e8 bytes [v]
+finished= u32(tasks + 0x0c)           # finished-task list, 0x4000 bytes [d]
+tmplman = u32(game + 0x228)           # ATaskTemplMan; templates hashed at +0x1c [d]
+```
+
+- `CECTaskInterface::Init` `0x91d2b0` allocates the five buffers (`+8` 0x15e8, `+0xc` 0x4000,
+  `+0x10` 0x3afc, `+0x14` 0x2800, `+0x18` 0x400) and loads `data\task_npc.data` [d].
+- `tasks + 4` = host. Vtable `+0x1c` (`0x57ce60`) returns `[this+8]` (the active list) [d].
+- `ATaskTemplMan::GetTaskTemplByID(id)` `0x92d3a0` (thiscall, ecx = tmplman) [d].
+
+## Active list (`active`) [v]
+
+- `u8 count` at `+0`.
+- Entries of 0x20 bytes from `+0x8`; entry *i* at `active + 8 + 0x20*i`:
+
+| Offset | Field |
+|---|---|
+| +0x00 | u16 task id |
+| +0x02 | u8 parent index (0xff none) |
+| +0x03 | u8 previous sibling |
+| +0x04 | u8 next sibling |
+| +0x05 | u8 first child |
+| +0x06 | u8 state [hyp] |
+| +0x08 | u32 [hyp: accept time] |
+| +0x0d | u32 ATaskTempl* (unaligned) |
+| +0x15 | u16[] kill counters, one per wanted monster [d] (`0x91da20`) |
+
+Live: 4 entries — 20475 "Habilidades Produção" (child 20489 "Visitando o Ancião") and 20501
+"Guia de Cultivo Espiritual" (child 20504 "Astuto de Hades").
+
+## Templates (`ATaskTempl`, 0x830 bytes)
+
+`data\tasks.data`: header `{u32 0x93858361, u32 version 0x7c, u32 count 11063}` then `count`
+u32 file offsets. `0x92ceb0` loads each with `0x92b130` → `0x929860`, which `fread`s a packed
+0x436-byte fixed block straight into `template + 4`. **File offset of a fixed field = template
+offset − 4.** Strings are UTF-16 XOR'ed with the low 16 bits of the id; the loaded template holds
+them decoded.
+
+| Template offset | Field |
+|---|---|
+| +0x00 | vtable `0xe2e0ac` [v] |
+| +0x04 | u32 id [v] |
+| +0x08 | wchar[30] name (decoded) [v] |
+| +0xf2 | u32 giver NPC tid [hyp] (0 on sub-tasks) |
+| +0xf6 | u32 deliver NPC tid [v] (20489 → 25122 Ancião, 20504 → 24970 Astuto de Hades) |
+| +0x130 / +0x134 | count / array (0x10 each, first u32 = monster tid) of an extra monster list [d] |
+| +0x343 | u32 method [v]: 3 = talk to NPC (both "visit" sub-tasks); 0 on the parents; 0x10/0x11 special-cased in `0x91f090` |
+| +0x353 / +0x357 | monsters wanted: count / array of 0x1e bytes `{u32 monster tid, u32 count, u32 drop item, u32 drop count, u8 common item, …}` [d] |
+
+Kill progress (`0x91da20`, logs "TC144 quest targets"): if drop item is 0 the entry's u16 kill
+counter is compared with the count; otherwise the inventory count of the drop item
+(`tasks->vtbl[0x4c]` task items / `vtbl[0x50]` common items) is.
+
+## NPC services (C2S through `send_game_data` `0x8c1040`) [d]
+
+| Sender | Packet | Meaning |
+|---|---|---|
+| `0x51ef00(u32 nid)` | `{u16 0x23, u32 nid}` | NPC hello (opens the service session) |
+| `0x4e56d0(u32)` | `{u16 0x24, u32}` | NPC get content [hyp] |
+| `0x681b10(task, storage, refresh)` | `{u16 0x25, u32 7, u32 12, task, storage, refresh}` | accept task |
+| `0x5aad10(task, choice)` | `{u16 0x25, u32 6, u32 8, task, choice}` | return (deliver) task, award choice |
+| `0x91e620(buf, len)` | `{u16 0x31, u32 len, buf}` | task notify (CECTaskInterface → server) |
+
+`0x686910` is the NPC dialog command handler: service `0x80000006` sends accept with the
+dialog's task id, `0x80000007` builds the award (`0x927010`) and sends return with choice 0 when
+there are fewer than 2 choices, else opens the award dialog (`0x5aae60`, "Rdo_Award%d").
+
+## NPC positions
+
+- `configs.pck` → `configs\coord_data.txt` has `tid map x y z` rows for NPCs too (25122 Ancião:
+  world 2573.5, 254.7, -4069.3). This is the source to use.
+- `data\task_npc.data`: `{u32 size, u32 stamp, u16 1, u16 count}` + `count` × `{u32 npc tid,
+  i16 x, i16 z, i16 y, u16 ?}`; only 1572 older NPCs (no TC144 ones like 25122).
+
+## Movement caveat
+
+`auto_move_xyz` with the host's own height stalled at a cliff; with the NPC's height (from
+coord_data) it found another route but stalled again at (2662, -3451) near "Torre Escamas de
+Tubarão". The tracker's own link uses `CECTracedTaskNPC` / `CECHPWorkTrace` (not yet looked at).
+
+`maps\world\movemap\r8_9-c6_6-l0.prmap` explains it: header `{u32 1, u32 size, u32 row bytes
+0x80, u32 rows 0x800, u32 width 0x400, u32 height 0x800, f32 cell 1.0}`, then 1 bit per 1 m cell,
+row 0 = north edge (z = -2560), column 0 = x 2048. Region r8–9 c6 holds **two islands**: the
+Heliox's hunting island (north) and the one with the Ancião and Astuto de Hades (south), with sea
+between. Walking cannot reach them; the route needs a transport NPC (service not yet mapped).
