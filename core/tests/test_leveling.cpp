@@ -506,3 +506,14 @@ TEST_CASE("stepping out fails twice: Portal da Cidade, and mobs near the trap ar
   for (int i = 0; i < 3; ++i) r.tick(4000);
   CHECK(r.exec.last() == "moveto 70 0");
 }
+
+TEST_CASE("stuck walking back to the ground: steps aside, then Portal da Cidade") {
+  Rig r;
+  r.v.monsters->clear();
+  r.v.host->position = {500, 0, 0};  // far from the ground (0,0), against a wall: never moves
+  for (int i = 0; i < 60 && r.exec.count("cast 167") == 0; ++i) r.tick(4000);
+  int escapes = 0;
+  for (auto& e : r.bus.named("leveling.target_skipped")) escapes += e.fields["reason"] == "escape";
+  CHECK(escapes == 2);
+  CHECK(r.exec.count("cast 167") == 1);
+}

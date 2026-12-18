@@ -65,6 +65,14 @@ void LevelingEngine::setGround(double x, double z) {
   avoidTraps();
 }
 
+void LevelingEngine::startEscape(const platform::Vec3& p, std::int64_t now) {
+  double a = (escapes_++ % 8) * 0.7853981633974483;
+  exec_.moveTo(
+      {p.x + c_.escapeStepM * static_cast<float>(std::cos(a)), p.y, p.z + c_.escapeStepM * static_cast<float>(std::sin(a))});
+  escapeUntilMs_ = now + c_.escapeMs;
+  escapeFrom_ = p;
+}
+
 void LevelingEngine::avoidTraps() {
   // A ground centred next to a spot that walled the character in leads back into it: move the
   // centre away from each such spot until it is clear.
@@ -218,12 +226,7 @@ void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
     if (++unreachableRow_ >= c_.unreachableToEscape) {
       // Rocks, crystal spikes: every target is unreachable from here, so step out first.
       unreachableRow_ = 0;
-      double a = (escapes_++ % 8) * 0.7853981633974483;
-      const auto& p = v.host->position;
-      exec_.moveTo(
-          {p.x + c_.escapeStepM * static_cast<float>(std::cos(a)), p.y, p.z + c_.escapeStepM * static_cast<float>(std::sin(a))});
-      escapeUntilMs_ = now + c_.escapeMs;
-      escapeFrom_ = p;
+      startEscape(v.host->position, now);
       bus_.emit(ev::LevelingTargetSkipped{target_, targetTid_, "escape"});
     }
     return skip(target_, targetTid_, "unreachable", c_.unreachableSkipMs);
@@ -329,10 +332,31 @@ void LevelingEngine::tick(const LevelingView& v) {
       }
       return;
     }
-    case Phase::Returning:
-      if (attacker) return engage(*attacker, me, *v.host, true);
-      if (dist2d(v.host->position, c_.x, c_.z) <= c_.radiusM * 0.5) {
+    case Phase::Returning: {
+      if (attacker) {
+        returnProgressMs_ = 0;
+        return engage(*attacker, me, *v.host, true);
+      }
+      double d = dist2d(v.host->position, c_.x, c_.z);
+      if (d <= c_.radiusM * 0.5) {
         phase_ = Phase::Seeking;
+        returnProgressMs_ = 0;
+        returnStalls_ = 0;
+        return;
+      }
+      if (returnProgressMs_ == 0 || d < returnBest_ - 3) returnProgressMs_ = now, returnBest_ = d;
+      if (now - returnProgressMs_ > c_.returnStuckMs) {
+        // Against a wall on the way back: step aside; after a few, back to town.
+        returnProgressMs_ = 0;
+        phase_ = Phase::Seeking;
+        if (++returnStalls_ >= 3) {
+          returnStalls_ = 0;
+          exec_.castSkill(c_.recallSkill);
+          bus_.emit(ev::LevelingTargetSkipped{0, 0, "recall"});
+          return;
+        }
+        startEscape(v.host->position, now);
+        bus_.emit(ev::LevelingTargetSkipped{0, 0, "escape"});
         return;
       }
       if (now - lastMoveMs_ >= c_.moveReissueMs) {
@@ -340,6 +364,7 @@ void LevelingEngine::tick(const LevelingView& v) {
         exec_.moveTo({static_cast<float>(c_.x), v.host->position.y, static_cast<float>(c_.z)});
       }
       return;
+    }
     case Phase::Looting:
       if (attacker) {
         lootId_ = 0;
