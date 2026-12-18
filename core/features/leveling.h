@@ -72,6 +72,7 @@ struct LevelingConfig {
   int unreachableToEscape = 3;  // this many unreachable targets in a row: the character itself is stuck
   float escapeStepM = 15;       // then walk this far, a different compass direction each time
   std::int64_t escapeMs = 6000;
+  std::int64_t recallHoldMs = 15'000;   // stand still while Portal da Cidade casts (~10 s)
   std::int64_t returnStuckMs = 45'000;  // no 3 m closer to the ground in this long: stuck on the way back
   int recallSkill = 167;                // Portal da Cidade: when stepping out fails twice, go back to town
   float trapClearM = 45;                // and keep the hunting ground's centre this far from it
@@ -212,6 +213,7 @@ class LevelingEngine {
   std::int64_t returnProgressMs_ = 0;
   double returnBest_ = 0;
   int returnStalls_ = 0;
+  std::int64_t recallHoldUntilMs_ = 0;
   platform::Vec3 escapeFrom_{};
   std::vector<platform::Vec3> traps_;
   void startEscape(const platform::Vec3& p, std::int64_t now);

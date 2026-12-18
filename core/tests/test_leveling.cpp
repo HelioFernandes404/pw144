@@ -517,3 +517,14 @@ TEST_CASE("stuck walking back to the ground: steps aside, then Portal da Cidade"
   CHECK(escapes == 2);
   CHECK(r.exec.count("cast 167") == 1);
 }
+
+TEST_CASE("nothing moves the character while Portal da Cidade casts") {
+  Rig r;
+  r.v.monsters->clear();
+  r.v.host->position = {500, 0, 0};
+  for (int i = 0; i < 60 && r.exec.count("cast 167") == 0; ++i) r.tick(4000);
+  REQUIRE(r.exec.count("cast 167") == 1);
+  auto n = r.exec.log.size();
+  for (int i = 0; i < 3; ++i) r.tick(4000);  // 12 s
+  CHECK(r.exec.log.size() == n);
+}

@@ -32,6 +32,7 @@ void LevelingEngine::start(int level) {
   if (phase_ != Phase::Stopped) return;
   phase_ = Phase::Seeking;
   paused_ = false;
+  recallHoldUntilMs_ = 0;
   startedMs_ = clock_.monoMs();
   kills_ = 0;
   expTotal_ = 0;
@@ -314,6 +315,7 @@ void LevelingEngine::tick(const LevelingView& v) {
     return;
   }
 
+  if (now < recallHoldUntilMs_) return;  // Portal da Cidade is casting
   switch (phase_) {
     case Phase::Fighting: return fight(v, me);
     case Phase::Resting: {
@@ -352,6 +354,7 @@ void LevelingEngine::tick(const LevelingView& v) {
         if (++returnStalls_ >= 3) {
           returnStalls_ = 0;
           exec_.castSkill(c_.recallSkill);
+          recallHoldUntilMs_ = now + c_.recallHoldMs;  // any move cancels the cast
           bus_.emit(ev::LevelingTargetSkipped{0, 0, "recall"});
           return;
         }
@@ -386,6 +389,7 @@ void LevelingEngine::tick(const LevelingView& v) {
       traps_.push_back(p);
       avoidTraps();
       exec_.castSkill(c_.recallSkill);
+      recallHoldUntilMs_ = now + c_.recallHoldMs;  // any move cancels the cast
       bus_.emit(ev::LevelingTargetSkipped{0, 0, "recall"});
       return;
     }
