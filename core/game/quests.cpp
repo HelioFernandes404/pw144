@@ -95,6 +95,45 @@ std::optional<std::set<std::uint32_t>> readFinishedQuests(const platform::Memory
   return ids;
 }
 
+std::optional<std::uint32_t> taskTemplate(const platform::Memory& m, std::uint32_t id) {
+  auto game = m.u32(off::globals::game);
+  if (!game || !*game) return std::nullopt;
+  auto man = m.u32(*game + off::game::task_manager);
+  if (!man || !*man) return std::nullopt;
+  auto buckets = m.u32(*man + off::task_manager::buckets);
+  auto n = m.u32(*man + off::task_manager::bucket_count);
+  if (!buckets || !*buckets || !n || !*n) return std::nullopt;
+  auto node = m.u32(*buckets + 4 * (id % *n));
+  for (int hops = 0; node && *node && hops < 64; ++hops) {
+    if (m.u32(*node + k::node_id) == id) {
+      auto t = m.u32(*node + k::node_template);
+      if (t && *t && m.u32(*t) == off::task_template::vtable && m.u32(*t + tt::id) == id) return t;
+      return std::nullopt;
+    }
+    node = m.u32(*node + k::node_next);
+  }
+  return std::nullopt;
+}
+
+int fillTaskFacts(const platform::Memory& m, std::vector<TaskInfo>& tasks) {
+  int found = 0;
+  for (auto& t : tasks) {
+    auto tp = taskTemplate(m, t.id);
+    if (!tp) continue;
+    ++found;
+    if (auto aw = m.u32(*tp + tt::award_success); aw && *aw) {
+      t.exp = static_cast<int>(m.u32(*aw + k::award_exp).value_or(0));
+      t.gold = static_cast<int>(m.u32(*aw + k::award_gold).value_or(0));
+    }
+    t.monsterTids.clear();
+    auto n = m.u32(*tp + tt::monster_count).value_or(0);
+    auto arr = m.u32(*tp + tt::monsters).value_or(0);
+    for (std::uint32_t j = 0; arr && j < n && j < 8; ++j)
+      if (auto tid = m.u32(arr + j * k::monster_size); tid && *tid) t.monsterTids.push_back(*tid);
+  }
+  return found;
+}
+
 std::vector<TaskInfo> parseTaskFile(std::span<const std::byte> file) {
   constexpr std::size_t kFixed = 0x436;
   constexpr std::uint32_t kMagic = 0x93858361, kVersion = 0x7c;
@@ -123,6 +162,8 @@ std::vector<TaskInfo> parseTaskFile(std::span<const std::byte> file) {
     t.levelMin = static_cast<int>(at<std::uint32_t>(f, fo(tt::level_min)));
     t.levelMax = static_cast<int>(at<std::uint32_t>(f, fo(tt::level_max)));
     t.monsterCount = static_cast<int>(at<std::uint32_t>(f, fo(tt::monster_count)));
+    t.timeLimitS = static_cast<int>(at<std::uint32_t>(f, fo(tt::time_limit)));
+    t.teamMembers = static_cast<int>(at<std::uint32_t>(f, fo(tt::team_members)));
     out.push_back(std::move(t));
   }
   return out;

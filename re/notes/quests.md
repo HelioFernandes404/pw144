@@ -145,3 +145,25 @@ Points in another region file count as another landmass. `game::MoveMap` (core/g
   server likely refuses unvisited ones; the other island is not reachable this way yet.
 - `moveto` with the NPC's height (from coord_data) sent the character **flying** ("Navegador",
   altitude 25) to that height; use the host's height for ground moves.
+
+## Task catalog in memory, rewards and kind (2026-12-18)
+
+- **Template table**: `ATaskTemplMan* = [[0x10a7bcc] + 0x228]` (the game object; `0x91d2b0`
+  loads it with `0x92ceb0`). At +0 a hash map `{.., u32 count @4, node** buckets @0xc, u32
+  bucket_count @0x18}`; node `{next, u32 id, ATaskTempl*, hash}`, bucket = `id % bucket_count`.
+  Live: 11140 entries, 12289 buckets. Every task (top and sub) can be looked up by id, without
+  parsing the variable part of `tasks.data`.
+- **Reward**: `template + 0x408` → AWARD_DATA (0x10d bytes, `0x928bd0` reads it right after the
+  fixed block; `+0x40c` is the failure award). `+0` gold, `+4` exp — live: 20072 "Tartarugas"
+  award 840 exp, character +840; 20073 award 855, +855.
+- **Kind**:
+  - `+0x49` type (< 13), `+0x4d` time limit in seconds (0 = none; 983 tasks).
+  - `+0x2c1` count of TEAM_MEM_WANTED (0x24-byte entries, read when byte `+0x2a3` is set):
+    > 0 = party required (440 tasks). `+0x2a3` alone is "can be shared with the party": solo kill
+    tasks Heliox delivered have it set.
+  - `+0x343` method in the file: 0 container (2949), 1 kill (1362), 2 collect items (1199),
+    3 talk (721), 4 reach site (318), 5 wait/other (4472), 10, 12, 14. No escort method (8)
+    in this file.
+- **Bosses** have no flag in MONSTER_ESSENCE we could find; the planner uses the HP ratio to
+  the median HP of the same level (elements.data): ≥ 10× boss (57 monsters lv 1–40, e.g.
+  "Pahana" 36×), 2–10× elite.

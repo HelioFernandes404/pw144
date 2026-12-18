@@ -101,6 +101,15 @@ note   = "re/notes/object-graph.md"
 [structs.game.fields]
 engine         = { offset = 0x04, type = "ptr", status = "confirmed" }
 player_manager = { offset = 0x1c, type = "ptr", status = "confirmed" }
+task_manager   = { offset = 0x228, type = "ptr", status = "confirmed", note = "ATaskTemplMan; loaded by 0x92ceb0 from 0x91d790; re/notes/quests.md" }
+
+[structs.task_manager]
+status = "confirmed"
+note   = "re/notes/quests.md; hash map id -> ATaskTempl* at +0 (insert 0x4631d0), live 11140 entries"
+[structs.task_manager.fields]
+count        = { offset = 0x04, type = "u32", status = "confirmed", note = "live 11140 (top tasks + sub-tasks)" }
+buckets      = { offset = 0x0c, type = "ptr", status = "confirmed", note = "u32 node* per bucket, bucket = id % bucket_count" }
+bucket_count = { offset = 0x18, type = "u32", status = "confirmed", note = "live 12289" }
 
 [structs.engine]
 status = "confirmed"
@@ -168,6 +177,10 @@ level_max      = { offset = 0x152, type = "u32", status = "confirmed", note = "l
 method         = { offset = 0x343, type = "u32", status = "confirmed", note = "1 kill (1345 with monsters), 3 talk (live), 0 parent" }
 monster_count  = { offset = 0x353, type = "u32", status = "confirmed", note = "file: > 0 on 1345 of 1362 kill tasks" }
 monsters       = { offset = 0x357, type = "ptr", status = "confirmed", note = "array of 0x1e-byte entries; 0x91da20" }
+type           = { offset = 0x049, type = "u32", status = "confirmed", note = "checked < 0xd by 0x92d160" }
+time_limit     = { offset = 0x04d, type = "u32", status = "confirmed", note = "seconds; file: 983 of 11063 set (30, 60, 1800, 3600, 36000); 20126 = 900" }
+team_members   = { offset = 0x2c1, type = "u32", status = "confirmed", note = "count of 0x24-byte TEAM_MEM_WANTED entries (loader 0x929860); > 0 on 440 tasks = party required" }
+award_success  = { offset = 0x408, type = "ptr", status = "confirmed", note = "AWARD_DATA 0x10d bytes (loader 0x928bd0); exp at +4 matched 20072 (+840) and 20073 (+855) live" }
 
 [structs.world]
 status = "confirmed"
@@ -333,7 +346,15 @@ active_kills    = 0x15    # u16 per wanted monster
 finished_entries = 0x04   # FinishedTaskList: u16 count at +0, {u16 id, u16 flag} from +4
 finished_size   = 0x04
 method_kill     = 1
+method_collect  = 2       # items (0x35b list)
 method_talk     = 3
+method_reach    = 4       # hyp: reach a site
+method_wait     = 5       # hyp: wait time (0x38b)
+node_next       = 0x00    # task_manager hash node {next, u32 id, ATaskTempl*, hash}
+node_id         = 0x04
+node_template   = 0x08
+award_gold      = 0x00    # AWARD_DATA
+award_exp       = 0x04
 monster_size    = 0x1e    # {u32 tid, u32 count, u32 drop item, u32 drop count, u8 common, ...}
 nsev_task_return = 6      # C2S 0x25 service {u32 type, u32 len, data}
 nsev_task_accept = 7

@@ -2,8 +2,10 @@
 
 #include "game/pck.h"
 
+#include <algorithm>
 #include <cstring>
 #include <fstream>
+#include <map>
 #include <sstream>
 #include <stdexcept>
 
@@ -137,6 +139,24 @@ MobData loadMobData(const std::filesystem::path& install) {
   auto bytes = pck.read(*e);
   d.spawns = parseCoordData(std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
   return d;
+}
+
+std::unordered_map<std::uint32_t, MonsterRank> rankMonsters(const std::vector<MonsterTemplate>& monsters) {
+  std::map<int, std::vector<int>> hpOf;
+  for (const auto& m : monsters)
+    if (m.hp > 0) hpOf[m.level].push_back(m.hp);
+  std::map<int, double> median;
+  for (auto& [level, v] : hpOf) {
+    std::sort(v.begin(), v.end());
+    median[level] = v.size() % 2 ? v[v.size() / 2] : (v[v.size() / 2 - 1] + v[v.size() / 2]) / 2.0;
+  }
+  std::unordered_map<std::uint32_t, MonsterRank> out;
+  for (const auto& m : monsters) {
+    auto it = median.find(m.level);
+    double ratio = it != median.end() && it->second > 0 ? m.hp / it->second : 1;
+    out[m.tid] = ratio >= 10 ? MonsterRank::Boss : ratio >= 2 ? MonsterRank::Elite : MonsterRank::Normal;
+  }
+  return out;
 }
 
 }  // namespace tcg::game

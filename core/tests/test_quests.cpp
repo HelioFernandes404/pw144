@@ -106,6 +106,8 @@ TEST_CASE("task file: fixed blocks at the offset table, names XOR'ed with the id
   put32(f + tt::level_min - 4, 8);
   put32(f + tt::level_max - 4, 150);
   put32(f + tt::monster_count - 4, 1);
+  put32(f + tt::time_limit - 4, 900);
+  put32(f + tt::team_members - 4, 2);
   auto t = game::parseTaskFile(file);
   REQUIRE(t.size() == 1);
   CHECK(t[0].id == 407);
@@ -114,6 +116,43 @@ TEST_CASE("task file: fixed blocks at the offset table, names XOR'ed with the id
   CHECK(t[0].deliverNpc == 3166);
   CHECK(t[0].levelMin == 8);
   CHECK(t[0].monsterCount == 1);
+  CHECK(t[0].timeLimitS == 900);
+  CHECK(t[0].teamMembers == 2);
   file[4] = std::byte{0x7b};
   CHECK(game::parseTaskFile(file).empty());
+}
+
+TEST_CASE("task facts: template table lookup by id, award exp/gold and wanted monsters") {
+  test::WorldFixture w;
+  constexpr std::uint32_t kMan = 0x2320000, kBk = 0x2321000, kNode = 0x2322000, kT = 0x2323000, kAw = 0x2324000, kMw = 0x2325000;
+  for (auto b : {kMan, kBk, kNode, kT, kAw, kMw}) w.zero(b, 0x1000);
+  w.mem.put<std::uint32_t>(test::WorldFixture::kGame + offsets::game::task_manager, kMan);
+  w.mem.put<std::uint32_t>(kMan + offsets::task_manager::buckets, kBk);
+  w.mem.put<std::uint32_t>(kMan + offsets::task_manager::bucket_count, 7);
+  // 20072 % 7 = 3: a chain of two nodes, the wanted one second.
+  w.mem.put<std::uint32_t>(kBk + 4 * (20072 % 7), kNode);
+  w.mem.put<std::uint32_t>(kNode + k::node_next, kNode + 0x20);
+  w.mem.put<std::uint32_t>(kNode + k::node_id, 20065);
+  w.mem.put<std::uint32_t>(kNode + 0x20 + k::node_id, 20072);
+  w.mem.put<std::uint32_t>(kNode + 0x20 + k::node_template, kT);
+  w.mem.put<std::uint32_t>(kT, tt::vtable);
+  w.mem.put<std::uint32_t>(kT + tt::id, 20072);
+  w.mem.put<std::uint32_t>(kT + tt::award_success, kAw);
+  w.mem.put<std::uint32_t>(kAw + k::award_gold, 170);
+  w.mem.put<std::uint32_t>(kAw + k::award_exp, 840);
+  w.mem.put<std::uint32_t>(kT + tt::monster_count, 2);
+  w.mem.put<std::uint32_t>(kT + tt::monsters, kMw);
+  w.mem.put<std::uint32_t>(kMw, 2650);
+  w.mem.put<std::uint32_t>(kMw + k::monster_size, 2651);
+
+  CHECK(game::taskTemplate(w.mem, 20072) == kT);
+  CHECK_FALSE(game::taskTemplate(w.mem, 20079));  // same bucket, not present
+  std::vector<game::TaskInfo> tasks(2);
+  tasks[0].id = 20072;
+  tasks[1].id = 1;
+  CHECK(game::fillTaskFacts(w.mem, tasks) == 1);
+  CHECK(tasks[0].exp == 840);
+  CHECK(tasks[0].gold == 170);
+  CHECK(tasks[0].monsterTids == std::vector<std::uint32_t>{2650, 2651});
+  CHECK(tasks[1].exp == 0);
 }

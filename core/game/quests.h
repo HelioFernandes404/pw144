@@ -51,7 +51,18 @@ struct TaskInfo {
   int method = 0;
   int levelMin = 0, levelMax = 0;
   int monsterCount = 0;
+  int timeLimitS = 0;   // > 0: timed task
+  int teamMembers = 0;  // > 0: a party is required
+  // From the Client's template table (taskFacts), 0 until filled.
+  int exp = 0, gold = 0;
+  std::vector<std::uint32_t> monsterTids;
 };
+
+// The ATaskTempl* of a task id from the Client's template table (re/notes/quests.md).
+std::optional<std::uint32_t> taskTemplate(const platform::Memory& m, std::uint32_t id);
+
+// Fills exp, gold and monsterTids of each task from the Client. Returns how many were found.
+int fillTaskFacts(const platform::Memory& m, std::vector<TaskInfo>& tasks);
 
 // Parses the task file bytes. Empty when the header is not version 0x7c.
 std::vector<TaskInfo> parseTaskFile(std::span<const std::byte> file);
