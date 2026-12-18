@@ -480,3 +480,17 @@ TEST_CASE("movemap: land() reads rows south first and leaves ledges out") {
   CHECK(m.land(-4094, ledge) == false);
   std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("quest: across the water a paying hunt comes before a return without exp") {
+  auto c = Rig::cfg();
+  c.catalog[0].exp = 0;
+  c.catalog[1].exp = 15000;
+  c.reachable = [](const features::QuestPoint&, const features::QuestPoint&) { return false; };
+  c.crossable = [](const features::QuestPoint&, const features::QuestPoint&) { return true; };
+  Rig r(c);
+  r.v.active->push_back(killQuest(20126, 24979, 1, 1));  // done, worth nothing
+  r.v.active->push_back(killQuest(20093, 24977, 0, 1));
+  r.tick();
+  REQUIRE(r.eng.hunt());
+  CHECK(r.eng.hunt()->task == 20093);
+}

@@ -35,6 +35,8 @@ struct TerrainRouteOptions {
   float maxDropIntoWaterM = 6;
   float exitAboveM = 2;
   float swimCost = 3;
+  float slideSlope = 1.5F;  // rise over run where the character starts to slide
+  float steepCost = 15;
   float marginM = 150;  // search box around both ends
   float waypointM = 20;
   // Where a movemap knows the ground, its walkable bit wins on land: walls and buildings block, and

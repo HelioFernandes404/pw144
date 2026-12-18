@@ -96,12 +96,24 @@ std::vector<TerrainLeg> Terrain::route(float ax, float az, float bx, float bz, c
     if (std::isnan(v)) v = height(wx(c), wz(r)).value_or(std::numeric_limits<float>::infinity());
     return v;
   };
+  auto water = [&](float hv) { return hv < o.waterLevel - 0.3F; };
+  // Steeper than the character stands on (about 60 degrees: it slides). The movemap also marks such
+  // slopes walkable, and bridges over steep ground look the same: a last resort, not a wall.
+  auto steep = [&](int c, int r) {
+    if (c < 1 || r < 1 || c + 1 >= w || r + 1 >= h) return false;
+    float gx = (H(c + 1, r) - H(c - 1, r)) / (2 * kCell), gz = (H(c, r + 1) - H(c, r - 1)) / (2 * kCell);
+    return std::hypot(gx, gz) > o.slideSlope;
+  };
+  auto nearShore = [&](int c, int r) {
+    for (auto [dc, dr] : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
+      if (c + dc >= 0 && r + dr >= 0 && c + dc < w && r + dr < h && !water(H(c + dc, r + dr))) return true;
+    return false;
+  };
   auto blocked = [&](int c, int r) {
     float x = wx(c), z = wz(r);
     return std::any_of(avoid.begin(), avoid.end(),
                        [&](const Hazard& hz) { return (x - hz.x) * (x - hz.x) + (z - hz.z) * (z - hz.z) < hz.r * hz.r; });
   };
-  auto water = [&](float hv) { return hv < o.waterLevel - 0.3F; };
   int ac = static_cast<int>((ax - minX) / kCell), ar = static_cast<int>((az - minZ) / kCell);
   int bc = static_cast<int>((bx - minX) / kCell), br = static_cast<int>((bz - minZ) / kCell);
   auto idx = [&](int c, int r) {
@@ -149,7 +161,8 @@ std::vector<TerrainLeg> Terrain::route(float ax, float az, float bx, float bz, c
         if (!known && !slideDown && !wp && !wq && std::abs(hq - hp) > o.maxStepM * len / kCell) continue;  // too steep
         if (!known && !slideDown && !wp && wq && hp - o.waterLevel > o.maxDropIntoWaterM) continue;        // cliff into the sea
         if (!known && wp && !wq && hq > o.waterLevel + o.exitAboveM) continue;                             // no beach here
-        float ng = g[p] + len * (wq && !known ? o.swimCost : 1.0F);
+        float ng = g[p] + len * (wq && !known ? o.swimCost * (nearShore(nc, nr) ? 2.0F : 1.0F) : 1.0F) *
+                              (!wq && steep(nc, nr) ? o.steepCost : 1.0F);
         auto q = idx(nc, nr);
         if (ng < g[q]) {
           g[q] = ng;

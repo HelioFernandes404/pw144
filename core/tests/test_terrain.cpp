@@ -164,3 +164,16 @@ TEST_CASE("terrain route: from a slope off the walkable ground, downhill gets ou
   CHECK_FALSE(t.route(TempTerrain::x(1), TempTerrain::z(1), TempTerrain::x(3), TempTerrain::z(1), o).empty());
   CHECK(t.route(TempTerrain::x(3), TempTerrain::z(1), TempTerrain::x(1), TempTerrain::z(1), o).empty());
 }
+
+TEST_CASE("terrain route: goes round a slope the character slides on") {
+  // A ridge (rows 0..2) between two flats; the movemap calls everything walkable.
+  TempTerrain tt([](int r, int c) { return c == 2 && r < 3 ? 420.0F : 220.0F; });
+  game::Terrain t(tt.dir);
+  game::TerrainRouteOptions o;
+  o.walkable = [](float, float) -> std::optional<bool> { return true; };
+  auto legs = t.route(TempTerrain::x(1), TempTerrain::z(2), TempTerrain::x(3), TempTerrain::z(2), o);
+  REQUIRE_FALSE(legs.empty());
+  bool south = false;
+  for (const auto& l : legs) south |= l.z < 5632.0F - 3 * 64;
+  CHECK(south);
+}

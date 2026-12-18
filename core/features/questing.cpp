@@ -317,12 +317,18 @@ bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
   std::vector<game::ActiveQuest> byExp = *v.active;
   std::stable_sort(byExp.begin(), byExp.end(), [&](const auto& a, const auto& b) { return expOf(a.id) > expOf(b.id); });
   // 1. deliver
-  for (const auto& q : byExp) {
-    if (q.child >= 0 || !q.deliverNpc || skipped(q.id) || !reach(q.deliverNpc)) continue;
-    if (!complete(q, v.items ? &*v.items : nullptr)) continue;
-    begin(q.id, q.deliverNpc, Service::Return, v);
-    return true;
-  }
+  auto deliver = [&](bool worthless) {
+    for (const auto& q : byExp) {
+      // Crossing to another island for a return without exp waits until the hunts are done.
+      if ((allowCross_ && expOf(q.id) <= 0) != worthless) continue;
+      if (q.child >= 0 || !q.deliverNpc || skipped(q.id) || !reach(q.deliverNpc)) continue;
+      if (!complete(q, v.items ? &*v.items : nullptr)) continue;
+      begin(q.id, q.deliverNpc, Service::Return, v);
+      return true;
+    }
+    return false;
+  };
+  if (deliver(false)) return true;
   // 2. hunt
   for (const auto& q : byExp) {
     if (q.method != 1 || q.monsters.empty() || skipped(q.id) || complete(q, v.items ? &*v.items : nullptr)) continue;
@@ -379,6 +385,7 @@ bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
     return true;
   }
   hunt_.reset();
+  if (deliver(true)) return true;
   // 3. accept: the planner's order when there is one, else the most exp
   auto cands = candidates(v);
   const game::TaskInfo* pick = nullptr;
