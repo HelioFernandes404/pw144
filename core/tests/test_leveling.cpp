@@ -119,17 +119,32 @@ TEST_CASE("a mob attacking us comes first, even an excluded one") {
   CHECK(r.bus.named("leveling.target_chosen")[0].fields["defending"] == true);
 }
 
-TEST_CASE("potion below 50% HP, then stop when none is left") {
+TEST_CASE("potion below 50% HP; out of potions goes on and meditates at 30%") {
   Rig r;
-  r.v.vitals->hp = 120;
+  r.v.vitals->hp = 120;  // 43%
   r.tick();
   CHECK(r.exec.log[0] == "useitem 3");
   r.tick(1000);
   CHECK(r.exec.count("useitem") == 1);  // gap
   r.v.items->clear();
   r.tick(10'000);
-  CHECK(r.bus.named("leveling.out_of_potions").size() == 1);
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Stopped);
+  r.tick(10'000);
+  CHECK(r.bus.named("leveling.out_of_potions").size() == 1);  // once
+  CHECK(r.eng.phase() != features::LevelingEngine::Phase::Stopped);
+  r.v.vitals->hp = 80;  // 28%, nobody on us
+  r.tick();
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
+}
+
+TEST_CASE("the cheapest HP potion in the bag is used first") {
+  Rig r;
+  r.v.items = std::vector<game::InventoryItem>{{4, 8618, 1}, {9, 8612, 3}, {3, 8617, 10}};
+  r.v.vitals->hp = 120;
+  r.tick();
+  CHECK(r.exec.log[0] == "useitem 3");
+  r.v.items = std::vector<game::InventoryItem>{{4, 8618, 1}, {9, 8612, 3}};
+  r.tick(10'001);
+  CHECK(r.exec.last() == "useitem 4");
 }
 
 TEST_CASE("no meditation in the loop by default: 64% HP keeps fighting") {

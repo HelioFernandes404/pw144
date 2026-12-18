@@ -4,10 +4,11 @@
 //
 // On one Hunting Ground: pick the best selectable mob nobody else is fighting (exp/HP from
 // elements.data, closer first), select it, normal attack, cast the Rotation skills when their
-// cooldown is 0. Mobs attacking us come first. HP potion below potionHpPct; out of combat,
-// meditate below restHpPct / restMpPct until restUntilPct. Out of HP potions when one is needed:
-// stop. Potions of the loot list dropped near a mob we killed are picked up (other players' drops
-// are refused by the server: given up after a timeout). The character's death is left to HostMonitor (Auto Leveling stops).
+// cooldown is 0. Mobs attacking us come first. HP potion below potionHpPct; with no mob on us,
+// meditate at or below restHpPct until restUntilPct. Running out of potions never stops it.
+// Potions of the loot list dropped near a mob we killed are picked up (other players' drops are
+// refused by the server: given up after a timeout). Mobs near other players are left alone.
+// Death stops it for now (revive + 3 deaths in a row: step 8).
 #include "features/executor.h"
 #include "game/mobs.h"
 #include "game/reader.h"
@@ -24,20 +25,22 @@
 namespace tcg::features {
 
 struct LevelingConfig {
-  double x = 0, z = 0;                               // Hunting Ground center
-  double radiusM = 40;                               // fight only mobs inside; walk back when farther
-  std::vector<int> skills{1111};                     // Rotation (Mercenary: Ataque Contínuo)
-  std::vector<std::uint32_t> hpPotions{8617, 8618};  // preference order
+  double x = 0, z = 0;            // Hunting Ground center
+  double radiusM = 40;            // fight only mobs inside; walk back when farther
+  std::vector<int> skills{1111};  // Rotation (Mercenary: Ataque Contínuo)
+  // Preference order: cheapest first (Cura, then Recuperação), every size.
+  std::vector<std::uint32_t> hpPotions{1796, 8617, 1797, 8618, 1798, 8619, 1799, 8620,
+                                       1800, 1801, 8621, 8612, 8613, 8614, 8615, 8616};
   double potionHpPct = 50;
-  // Meditating inside the loop is off (0): potions handle HP in combat. Kept for the recovery after
-  // a death (step 8), where there are no mobs and HP starts low.
-  double restHpPct = 0, restMpPct = 0, restUntilPct = 95;
+  // Potions first (potionHpPct). At or below restHpPct, once no mob attacks us, meditate until
+  // restUntilPct. Running out of potions never stops Auto Leveling: meditation covers it.
+  double restHpPct = 30, restMpPct = 0, restUntilPct = 90;
   int maxLevelAbove = 3;
   // HP, MP (Espírito) and hybrid (Recuperação) potions of every size (elements.data types
   // 1794/1795, 1802/1803, 1794/6514).
   std::vector<std::uint32_t> lootTids{1796, 1797, 1798, 1799, 1800, 1801, 8617, 8618, 8619, 8620, 8621, 1804, 1805, 1806,
                                       1807, 1808, 1809, 8647, 8648, 8649, 8650, 8651, 8612, 8613, 8614, 8615, 8616};
-  double lootRadiusM = 10;             // around the spot where our mob died
+  double lootRadiusM = 15;             // around the spot where our mob died
   std::int64_t lootWindowMs = 90'000;  // after the kill
   std::int64_t lootTimeoutMs = 20'000;
   std::int64_t pickupReissueMs = 3000;
@@ -143,6 +146,7 @@ class LevelingEngine {
   std::map<std::uint32_t, std::int64_t> crowdSince_;
   std::map<std::uint32_t, bool> crowdReported_;
   int playersNear_ = 0;
+  bool outOfPotions_ = false;
 };
 
 }  // namespace tcg::features

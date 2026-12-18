@@ -47,3 +47,13 @@ Live tests of levels 1 → 8 use a new character (Account `role` changed for tha
     use item (potions, teleport stone), teleport NPC, drop owner, attribute points, revive, zen recovery) → minimal combat (normal
     attack + 1 skill + potions) → full rotation → target choice + other players → potion loot →
     Full DEX points → death recovery; short live test per step; tag `v0.4.0`.
+
+
+## Live calibration (2026-12-18, user)
+
+- HP potion at 50% HP, cheapest first (Cura, then Recuperação).
+- At or below 30% HP, with no mob attacking us: meditate until 90%. There is no other meditation inside the loop.
+- Running out of potions never stops Auto Leveling.
+- It stops only after 3 deaths in a row (step 8). Until step 8, a death stops it.
+- Mobs within 25 m of another player are not chosen. A player inside the ground for 2 min is reported (`leveling.ground_crowded`).
+- Stuck on a target (no damage dealt and not 1 m closer for 15 s): the target is unreachable and ignored for 5 min.

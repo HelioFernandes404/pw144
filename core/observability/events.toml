@@ -241,7 +241,7 @@ fields = [["tid", "uint"], ["hp", "int"], ["max_hp", "int"], ["left", "int"]]
 
 [events."leveling.out_of_potions"]
 component = "leveling"
-description = "HP is low and there is no HP potion left: Auto Leveling stops."
+description = "HP is low and there is no HP potion left: Auto Leveling goes on, meditating at low HP."
 fields = [["hp", "int"], ["max_hp", "int"]]
 
 [events."leveling.rest_started"]

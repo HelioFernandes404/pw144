@@ -86,14 +86,16 @@ bool LevelingEngine::usePotion(const LevelingView& v) {
     for (const auto& it : *v.items) {
       if (it.tid != tid) continue;
       if (!exec_.useItem(it.slot)) return false;
+      outOfPotions_ = false;
       lastPotionMs_ = now;
       bus_.emit(ev::LevelingPotionUsed{tid, vit.hp, vit.maxHp, it.count - 1});
       return true;
     }
   }
-  bus_.emit(ev::LevelingOutOfPotions{vit.hp, vit.maxHp});
-  stop("out_of_potions");
-  return true;
+  if (!outOfPotions_) bus_.emit(ev::LevelingOutOfPotions{vit.hp, vit.maxHp});  // once; meditation covers it
+  outOfPotions_ = true;
+  lastPotionMs_ = now;
+  return false;
 }
 
 std::optional<LevelingEngine::Candidate> LevelingEngine::best(const LevelingView& v, const game::Character& me) const {
@@ -208,7 +210,7 @@ void LevelingEngine::tick(const LevelingView& v) {
   if (lastLevel_ && me.level > lastLevel_) bus_.emit(ev::LevelingLevelUp{me.level});
   lastLevel_ = me.level;
 
-  if (usePotion(v) && phase_ == Phase::Stopped) return;
+  usePotion(v);
   watchCrowd(v);
 
   const game::Monster* attacker = nullptr;
@@ -222,7 +224,8 @@ void LevelingEngine::tick(const LevelingView& v) {
   switch (phase_) {
     case Phase::Fighting: return fight(v, me);
     case Phase::Resting: {
-      bool recovered = vit.hp * 100.0 >= c_.restUntilPct * vit.maxHp && vit.mp * 100.0 >= c_.restUntilPct * vit.maxMp;
+      bool recovered =
+          vit.hp * 100.0 >= c_.restUntilPct * vit.maxHp && (c_.restMpPct <= 0 || vit.mp * 100.0 >= c_.restUntilPct * vit.maxMp);
       if (attacker || recovered) {
         bus_.emit(ev::LevelingRestEnded{vit.hp, vit.mp, now - restStartMs_, attacker ? "attacked" : "recovered"});
         if (vit.sitting && !attacker) exec_.sit(false);  // the attack stands up by itself

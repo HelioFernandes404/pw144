@@ -199,7 +199,7 @@ export interface LevelingLooted {
   duration_ms: number;
 }
 
-/** HP is low and there is no HP potion left: Auto Leveling stops. */
+/** HP is low and there is no HP potion left: Auto Leveling goes on, meditating at low HP. */
 export interface LevelingOutOfPotions {
   hp: number;
   max_hp: number;

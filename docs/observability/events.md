@@ -237,6 +237,141 @@ Few free inventory slots left. Component: `host`.
 | `free` | int |
 | `capacity` | int |
 
+## `leveling.ground_crowded`
+
+Another player has stayed inside the Hunting Ground for a while. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `player_id` | uint |
+| `distance_m` | float |
+| `seconds` | int |
+
+## `leveling.kill`
+
+The attacked mob died; exp is the character's exp gain since the attack started. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `tid` | uint |
+| `name` | string |
+| `level` | int |
+| `exp` | int |
+| `duration_ms` | int |
+
+## `leveling.level_up`
+
+The character reached a new level. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `level` | int |
+
+## `leveling.loot_skipped`
+
+A dropped potion was given up and ignored (not picked up in time: likely another player's drop). Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `id` | uint |
+| `tid` | uint |
+| `reason` | string |
+
+## `leveling.looted`
+
+A potion dropped by a mob we killed was picked up. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `id` | uint |
+| `tid` | uint |
+| `duration_ms` | int |
+
+## `leveling.out_of_potions`
+
+HP is low and there is no HP potion left: Auto Leveling goes on, meditating at low HP. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `hp` | int |
+| `max_hp` | int |
+
+## `leveling.potion_used`
+
+An HP potion was used. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `tid` | uint |
+| `hp` | int |
+| `max_hp` | int |
+| `left` | int |
+
+## `leveling.rest_ended`
+
+Meditation ended (recovered, or attacked). Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `hp` | int |
+| `mp` | int |
+| `duration_ms` | int |
+| `reason` | string |
+
+## `leveling.rest_started`
+
+Meditating out of combat to recover HP/MP. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `hp` | int |
+| `mp` | int |
+
+## `leveling.started`
+
+Auto Leveling started on a Hunting Ground. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `x` | float |
+| `z` | float |
+| `radius_m` | float |
+| `level` | int |
+
+## `leveling.stopped`
+
+Auto Leveling stopped. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `reason` | string |
+| `kills` | int |
+| `exp` | int |
+| `duration_s` | int |
+
+## `leveling.target_chosen`
+
+A mob was selected and attacked. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `id` | uint |
+| `tid` | uint |
+| `name` | string |
+| `level` | int |
+| `distance_m` | float |
+| `defending` | bool |
+
+## `leveling.target_skipped`
+
+A mob was given up and ignored for a while (select refused, timeout, taken by another player). Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `id` | uint |
+| `tid` | uint |
+| `reason` | string |
+
 ## `map.respawn_observed`
 
 Respawn time of a gathered Mine, from the first map list entry after the Gathering. Component: `gathering`.
