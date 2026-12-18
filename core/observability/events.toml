@@ -303,3 +303,8 @@ fields = [["level", "int"], ["str", "int"], ["agi", "int"], ["str_target", "int"
 component = "leveling"
 description = "The server did not apply the attribute points after the retries; not sent again until the unspent count changes."
 fields = [["level", "int"], ["unspent", "int"]]
+
+[events."leveling.ground_changed"]
+component = "leveling"
+description = "Auto Leveling moved to another Hunting Ground: the current one is too low for the character's level."
+fields = [["level", "int"], ["ground_level", "int"], ["name", "string"], ["x", "float"], ["z", "float"], ["radius_m", "float"], ["distance_m", "float"]]

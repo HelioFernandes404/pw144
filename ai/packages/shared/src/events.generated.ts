@@ -184,6 +184,17 @@ export interface LevelingFleeStarted {
   attackers: number;
 }
 
+/** Auto Leveling moved to another Hunting Ground: the current one is too low for the character's level. */
+export interface LevelingGroundChanged {
+  level: number;
+  ground_level: number;
+  name: string;
+  x: number;
+  z: number;
+  radius_m: number;
+  distance_m: number;
+}
+
 /** Another player has stayed inside the Hunting Ground for a while. */
 export interface LevelingGroundCrowded {
   player_id: number;
@@ -430,6 +441,7 @@ export interface EventMap {
   "leveling.died": LevelingDied;
   "leveling.flee_ended": LevelingFleeEnded;
   "leveling.flee_started": LevelingFleeStarted;
+  "leveling.ground_changed": LevelingGroundChanged;
   "leveling.ground_crowded": LevelingGroundCrowded;
   "leveling.kill": LevelingKill;
   "leveling.level_up": LevelingLevelUp;
@@ -492,6 +504,7 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "leveling.died": "leveling",
   "leveling.flee_ended": "leveling",
   "leveling.flee_started": "leveling",
+  "leveling.ground_changed": "leveling",
   "leveling.ground_crowded": "leveling",
   "leveling.kill": "leveling",
   "leveling.level_up": "leveling",

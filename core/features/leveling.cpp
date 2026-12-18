@@ -43,6 +43,7 @@ void LevelingEngine::start(int level) {
   lootId_ = 0;
   looted_ = 0;
   deathsInRow_ = 0;
+  groundCheckedLevel_ = -1;
   killsSinceDeath_ = 0;
   penaltyUntilMs_ = 0;
   bus_.emit(ev::LevelingStarted{c_.x, c_.z, c_.radiusM, level});
@@ -328,8 +329,42 @@ void LevelingEngine::tick(const LevelingView& v) {
     lastMoveMs_ = now - c_.moveReissueMs;
     return;
   }
+  if (changeGround(v, me)) return;
   if (castBuff(v)) return;
   if (auto b = best(v, me)) engage(*b->mob, me, *v.host, false);
+}
+
+bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& me) {
+  if (!c_.autoGround || c_.grounds.empty() || groundCheckedLevel_ == me.level) return false;
+  groundCheckedLevel_ = me.level;
+  // Level of the current ground: the candidate nearest its center.
+  const LevelingConfig::GroundCandidate* here = nullptr;
+  double hd = 1e18;
+  for (const auto& g : c_.grounds) {
+    double d = dist2d({static_cast<float>(g.x), 0, static_cast<float>(g.z)}, c_.x, c_.z);
+    if (d < hd) hd = d, here = &g;
+  }
+  if (!here || hd > std::max(here->radius, c_.radiusM) + 30) return false;  // unknown ground: leave it
+  if (me.level - here->level < c_.groundTooLowBy) return false;
+  int band = c_.maxLevelAbove - (clock_.monoMs() < penaltyUntilMs_ ? 1 : 0);
+  const LevelingConfig::GroundCandidate* best = nullptr;
+  double bestScore = 1e18, bestD = 0;
+  for (const auto& g : c_.grounds) {
+    int rel = g.level - me.level;
+    if (rel < 0 || rel > std::min(2, band) || g.points < c_.groundMinPoints) continue;
+    double d = dist2d(v.host->position, g.x, g.z);
+    if (d > c_.groundMaxDistM) continue;
+    double score = d + (rel == 1 ? 0 : 150);
+    if (score < bestScore) bestScore = score, best = &g, bestD = d;
+  }
+  if (!best) return false;
+  c_.x = best->x;
+  c_.z = best->z;
+  c_.radiusM = std::max(c_.groundMinRadiusM, best->radius + 15);
+  bus_.emit(ev::LevelingGroundChanged{me.level, best->level, best->name, best->x, best->z, c_.radiusM, bestD});
+  phase_ = Phase::Returning;
+  lastMoveMs_ = clock_.monoMs() - c_.moveReissueMs;
+  return true;
 }
 
 void LevelingEngine::spendPoints(const game::Character& me) {

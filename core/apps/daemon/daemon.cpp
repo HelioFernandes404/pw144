@@ -4,6 +4,7 @@
 #include "features/challenge.h"
 #include "features/gathering.h"
 #include "features/host_monitor.h"
+#include "features/hunting_grounds.h"
 #include "features/leveling.h"
 #include "features/payload_executor.h"
 #include "features/session.h"
@@ -229,7 +230,16 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   std::unordered_map<std::uint32_t, game::MonsterTemplate> templates;
   auto levelingConfig = acc.leveling;
   if (levelMode) {
-    for (auto& t : game::loadMobData(acc.original).monsters) templates.emplace(t.tid, t);
+    auto mobData = game::loadMobData(acc.original);
+    features::GroundFilter gf;  // candidates around the configured ground (one island)
+    gf.xMin = acc.leveling.x - levelingConfig.groundMaxDistM - 200;
+    gf.xMax = acc.leveling.x + levelingConfig.groundMaxDistM + 200;
+    gf.zMin = acc.leveling.z - levelingConfig.groundMaxDistM - 200;
+    gf.zMax = acc.leveling.z + levelingConfig.groundMaxDistM + 200;
+    for (const auto& g : features::buildHuntingGrounds(mobData, gf))
+      if (!g.aggressive && !g.elite && !g.single)
+        levelingConfig.grounds.push_back({g.x, g.z, g.radius, g.level, static_cast<int>(g.points.size()), g.name});
+    for (auto& t : mobData.monsters) templates.emplace(t.tid, t);
     levelingConfig.weapons = game::loadDaggers(acc.original);
     levelingConfig.skillTable = game::loadSkillTable(acc.skillTable);
   }

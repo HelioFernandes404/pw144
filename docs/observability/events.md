@@ -266,6 +266,20 @@ HP critical, no HP potion and mobs on us: running away from the Hunting Ground t
 | `max_hp` | int |
 | `attackers` | int |
 
+## `leveling.ground_changed`
+
+Auto Leveling moved to another Hunting Ground: the current one is too low for the character's level. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `level` | int |
+| `ground_level` | int |
+| `name` | string |
+| `x` | float |
+| `z` | float |
+| `radius_m` | float |
+| `distance_m` | float |
+
 ## `leveling.ground_crowded`
 
 Another player has stayed inside the Hunting Ground for a while. Component: `leveling`.

@@ -71,6 +71,19 @@ struct LevelingConfig {
   // Death: HostMonitor revives in town; then meditate, walk back with the level band lowered by 1
   // for deathPenaltyMs. maxDeathsInRow deaths with fewer than killsToClearDeaths kills between: stop.
   int maxDeathsInRow = 3;
+  // Automatic Hunting Ground: when the ground's mobs are groundTooLowBy levels or more below the
+  // character, move to the nearest candidate (within groundMaxDistM) whose mobs are 0..+2 levels
+  // above it (+1 preferred). Candidates come from the shipped spawn data (Daemon).
+  struct GroundCandidate {
+    double x = 0, z = 0, radius = 0;
+    int level = 0, points = 0;
+    std::string name;
+  };
+  bool autoGround = true;
+  std::vector<GroundCandidate> grounds;
+  int groundTooLowBy = 2;
+  double groundMaxDistM = 800, groundMinRadiusM = 40;
+  int groundMinPoints = 3;
   // Full DEX attribute points at every level: STR up to the class's weapon requirement, rest DEX.
   bool autoPoints = true;
   std::uint32_t classMask = game::weapon_essence::mercenary_mask;
@@ -137,6 +150,7 @@ class LevelingEngine {
   bool castBuff(const LevelingView& v);
   void useMpPotion(const LevelingView& v);
   void spendPoints(const game::Character& me);
+  bool changeGround(const LevelingView& v, const game::Character& me);
   void startFlee(const LevelingView& v, int attackers, const platform::Vec3& from);
   void startRest(const game::Vitals& vit);
   bool skipped(std::uint32_t id) const;
@@ -187,6 +201,7 @@ class LevelingEngine {
   bool outOfPotions_ = false;
   std::int64_t nextCastMs_ = 0, lastMpPotionMs_ = 0;
   std::unordered_map<int, std::int64_t> lastBuffMs_;
+  int groundCheckedLevel_ = -1;
   std::int64_t lastPointsMs_ = 0;
   int pointsTries_ = 0, pointsFor_ = -1;  // sends for this unspent count
   std::int64_t fleeStartMs_ = 0;

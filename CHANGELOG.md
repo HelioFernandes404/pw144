@@ -15,6 +15,9 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
   - **Loot.** Picks up potions dropped by its own kills.
   - **Points.** Full DEX at every level: STR only up to the highest dagger requirement of the level, the rest DEX (C2S 0x16).
   - **Death.** Revive in town (C2S 0x04, live), meditate, walk back, level band −1 for 30 min. It stops after 3 deaths in a row.
+- Automatic Hunting Ground: on a level where the ground's mobs are 2+ levels below, it moves to
+  the nearest non-aggressive ground (≥3 spawn points, within 800 m) with mobs +1 (else 0..+2)
+  from the shipped spawn data (`leveling.ground_changed`).
 - Payload verbs: `select`, `attack`, `cast`, `useitem`, `points`, `sit` / `stand`, `pickup`, `revive`.
   Debug commands: `tcg peek`, `tcg payload`.
 - Reader: character (level, exp, attributes, target), skills, monsters, inventory items, ground items, other players.

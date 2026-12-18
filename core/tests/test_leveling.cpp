@@ -428,3 +428,31 @@ TEST_CASE("auto Rotation: learned curse first, then longest cooldown; MP and exc
   CHECK(r.exec.count("cast 1121") == 0);
   CHECK(r.exec.count("cast 1 ") == 0);
 }
+
+TEST_CASE("ground too low for the level: move to the nearest ground +1 (else 0..+2), once per level") {
+  features::LevelingConfig c = Rig::cfg();
+  c.grounds = {{0, 0, 30, 7, 6, "here lv7"},        {300, 0, 40, 10, 6, "lv10 near"},
+               {200, 0, 40, 9, 6, "lv9 nearer"},    {250, 0, 20, 10, 2, "lv10 too few points"},
+               {900, 0, 40, 10, 6, "lv10 too far"}, {150, 0, 40, 12, 6, "lv12 above band"}};
+  Rig r(c);
+  r.v.character->level = 9;
+  r.tick();
+  auto e = r.bus.named("leveling.ground_changed");
+  REQUIRE(e.size() == 1);
+  CHECK(e[0].fields["name"] == "lv10 near");
+  CHECK(e[0].fields["radius_m"] == 55.0);
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Returning);
+  r.tick();
+  CHECK(r.exec.last() == "moveto 300 0");
+  r.v.host->position = {300, 0, 0};
+  for (int i = 0; i < 3; ++i) r.tick(1000);
+  CHECK(r.bus.named("leveling.ground_changed").size() == 1);  // lv10 ground at lv9: stays
+}
+
+TEST_CASE("ground at the character's level: stays") {
+  features::LevelingConfig c = Rig::cfg();
+  c.grounds = {{0, 0, 30, 7, 6, "here lv7"}, {300, 0, 40, 9, 6, "lv9"}};
+  Rig r(c);  // level 8
+  r.tick();
+  CHECK(r.bus.named("leveling.ground_changed").empty());
+}
