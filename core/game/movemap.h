@@ -13,6 +13,11 @@
 
 namespace tcg::game {
 
+// A place to keep out of (pit, wall, drop edge) learned while walking: a circle.
+struct Hazard {
+  float x = 0, z = 0, r = 0;
+};
+
 struct MoveRegion {
   float x0 = 0, zTop = 0;  // west and north edges
   int width = 0, height = 0;
@@ -24,7 +29,9 @@ struct MoveRegion {
   std::vector<std::uint32_t> islandsNear(float x, float z, int snapM = 15) const;
   // Walkable route from a to b (8-connected A*, ends snapped within snapM), as waypoints about
   // stepM apart ending at b's cell; empty when there is none.
-  std::vector<std::pair<float, float>> route(float ax, float az, float bx, float bz, int snapM = 15, int stepM = 15) const;
+  // Cells inside an avoid circle are not walked through (the start may lie in one).
+  std::vector<std::pair<float, float>> route(float ax, float az, float bx, float bz, int snapM = 15, int stepM = 15,
+                                             const std::vector<Hazard>& avoid = {}) const;
 };
 
 // Parses one .prmap; nullopt on a bad header. origin from the file name.
@@ -36,7 +43,9 @@ class MoveMap {
   // Whether walking from a to b stays on one island. nullopt when a lies on no known region.
   std::optional<bool> connected(float ax, float az, float bx, float bz);
   // Walking route within one region file; empty when none (or either end is outside it).
-  std::vector<std::pair<float, float>> route(float ax, float az, float bx, float bz);
+  std::vector<std::pair<float, float>> route(float ax, float az, float bx, float bz, const std::vector<Hazard>& avoid = {});
+  // Whether (x, z) lies in a region file (the movemap knows the ground there).
+  bool covers(float x, float z) { return region(x, z) != nullptr; }
 
  private:
   struct File {

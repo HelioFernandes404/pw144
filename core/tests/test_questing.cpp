@@ -320,6 +320,8 @@ TEST_CASE("movemap: the route walks around a wall") {
   CHECK(north);
   CHECK(path.back().first == 7.5f);
   CHECK(path.back().second == -4.5f);
+  // A hazard on the only gap (row 4, column 4) closes the way.
+  CHECK(m->route(0.5f, -4.5f, 7.5f, -4.5f, 0, 1, {{4.5f, -0.5f, 0.8f}}).empty());
 }
 
 TEST_CASE("quest kind filters: timed, party, boss, high elite and no-exp tasks are left out") {

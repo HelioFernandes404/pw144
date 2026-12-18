@@ -53,7 +53,8 @@ std::vector<std::uint32_t> MoveRegion::islandsNear(float x, float z, int snapM) 
   return out;
 }
 
-std::vector<std::pair<float, float>> MoveRegion::route(float ax, float az, float bx, float bz, int snapM, int stepM) const {
+std::vector<std::pair<float, float>> MoveRegion::route(float ax, float az, float bx, float bz, int snapM, int stepM,
+                                                       const std::vector<Hazard>& avoid) const {
   auto cellOf = [&](float x, float z) {
     return std::pair{static_cast<int>(std::floor(x - x0)), height - 1 - static_cast<int>(std::floor(zTop - z))};
   };
@@ -92,6 +93,12 @@ std::vector<std::pair<float, float>> MoveRegion::route(float ax, float az, float
         if (!dr && !dc) continue;
         int nc = c + dc, nr = r + dr;
         if (!inside(nc, nr) || !island[idx(nc, nr)]) continue;
+        if (!avoid.empty()) {
+          float wx = x0 + static_cast<float>(nc) + 0.5f, wz = zTop - static_cast<float>(height - 1 - nr) - 0.5f;
+          if (std::any_of(avoid.begin(), avoid.end(),
+                          [&](const Hazard& hz) { return (wx - hz.x) * (wx - hz.x) + (wz - hz.z) * (wz - hz.z) < hz.r * hz.r; }))
+            continue;
+        }
         if (dr && dc && (!island[idx(c + dc, r)] || !island[idx(c, r + dr)])) continue;  // no corner cutting
         auto q = idx(nc, nr);
         float ng = g[p] + ((dr && dc) ? 1.41421356f : 1.0f);
@@ -199,10 +206,10 @@ std::optional<bool> MoveMap::connected(float ax, float az, float bx, float bz) {
   return false;
 }
 
-std::vector<std::pair<float, float>> MoveMap::route(float ax, float az, float bx, float bz) {
+std::vector<std::pair<float, float>> MoveMap::route(float ax, float az, float bx, float bz, const std::vector<Hazard>& avoid) {
   const auto* ra = region(ax, az);
   if (!ra || !ra->contains(bx, bz)) return {};
-  return ra->route(ax, az, bx, bz);
+  return ra->route(ax, az, bx, bz, 15, 15, avoid);
 }
 
 }  // namespace tcg::game
