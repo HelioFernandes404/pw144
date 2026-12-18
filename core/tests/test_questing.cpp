@@ -275,3 +275,15 @@ TEST_CASE("quest: tasks with untranslated or N/A names are never accepted") {
   eng.tick(v);
   CHECK(bus.named("quest.target_chosen")[0].fields["task"] == 20126);  // not the nearer 24964 ones
 }
+
+TEST_CASE("quest: a stuck walk to deliver a finished task is retried within minutes") {
+  Rig r;
+  r.v.active->push_back(killQuest(20126, 24979, 5, 5));
+  r.tick();
+  REQUIRE(r.eng.phase() == features::QuestEngine::Phase::Walking);
+  r.tick(35'000);  // no progress
+  REQUIRE(r.bus.named("quest.refused").size() == 1);
+  r.tick(4 * 60'000);
+  CHECK(r.bus.named("quest.target_chosen").size() == 2);  // back on it
+  CHECK(r.bus.named("quest.target_chosen").back().fields["action"] == "deliver");
+}

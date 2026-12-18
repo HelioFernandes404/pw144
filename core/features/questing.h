@@ -48,6 +48,7 @@ struct QuestConfig {
   std::int64_t helloGapMs = 800;                  // hello, then the service
   std::int64_t refuseSkipMs = 2 * 3600'000;       // refused service (prerequisite, full bag...)
   std::int64_t huntStallMs = 10 * 60'000;         // hunting with no kill/drop progress this long: give up for a while
+  std::int64_t deliverRetryMs = 3 * 60'000;       // stuck walking to a deliverer: retry this soon (x2 each time)
   std::int64_t stuckMs = 30'000;                  // no 3 m of progress toward the NPC in this long: stuck
   std::int64_t unreachableSkipMs = 6 * 3600'000;  // another island, cliffs: retry much later
   // Whether the character can walk from a to b (same island); unset: everything is reachable.

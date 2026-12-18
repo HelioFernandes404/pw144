@@ -15,6 +15,7 @@ double dist(const platform::Vec3& a, const QuestPoint& p) { return std::hypot(a.
 // Untranslated (CJK) or "N/A" names: event, exchange and disabled tasks of the Chinese data.
 bool placeholderName(const std::string& n) {
   if (n.find("N/A") != std::string::npos) return true;
+  if (n.find("Troca") != std::string::npos) return true;  // item exchanges (Troca/Trocar), mostly at the mailbox
   return std::any_of(n.begin(), n.end(), [](char c) {
     auto b = static_cast<unsigned char>(c);
     return b >= 0xE4 && b <= 0xE9;  // UTF-8 lead bytes of U+4E00..U+9FFF
@@ -122,6 +123,8 @@ void QuestEngine::refuse(std::uint32_t task, const std::string& reason) {
   // Repeated refusals of the same task (time-of-day or unknown prerequisites) back off: x2 each, up to 24 h.
   int n = std::min(++refusalsOf_[task], 5);
   auto base = far ? c_.unreachableSkipMs : c_.refuseSkipMs;
+  // A finished task is worth a lot: a blocked walk to its deliverer (mobs on the way) is retried soon.
+  if (service_ == Service::Return && task == task_ && (reason == "stuck" || reason == "unreachable")) base = c_.deliverRetryMs;
   skipUntil_[task] = clock_.monoMs() + std::min<std::int64_t>(base << (n - 1), 24 * 3600'000LL);
   ++refused_;
   bus_.emit(ev::QuestRefused{task, reason});
