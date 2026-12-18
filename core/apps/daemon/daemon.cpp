@@ -389,8 +389,9 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     levelingConfig.weapons = game::loadDaggers(acc.original);
     levelingConfig.skillTable = game::loadSkillTable(acc.skillTable);
   }
-  features::LevelingEngine leveling(levelingConfig, std::move(templates), exec, bus, clock);
   features::Navigator nav(navConfig, exec, bus, clock);
+  if (levelMode) levelingConfig.nav = &nav;
+  features::LevelingEngine leveling(levelingConfig, std::move(templates), exec, bus, clock);
   nav.setHazards(loadHazards(hazardsPath(acc)));
   if (levelMode) questConfig.nav = &nav;
   std::vector<AiLink> ai;
@@ -963,7 +964,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                                 reader.skills(*view.host),
                                 reader.items(*view.host),
                                 reader.groundItems(*view.host),
-                                reader.players(*view.host)};
+                                reader.players(*view.host),
+                                reader.motion(*view.host)};
       leveling.tick(lv);
     }
     if (!ready || challenge.active() || hostMonitor.blocksRoute() ||

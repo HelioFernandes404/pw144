@@ -345,8 +345,11 @@ void LevelingEngine::tick(const LevelingView& v) {
         returnProgressMs_ = 0;
         returnStalls_ = 0;
         route_.clear();
+        if (c_.nav && navUsed_) c_.nav->cancel();
+        navUsed_ = navSwitched_ = false;
         return;
       }
+      if (c_.nav) return navigateBack(v, me, now);
       // Following a walkable route around an obstacle: one waypoint at a time.
       while (routeIdx_ < route_.size() &&
              dist2d(v.host->position, route_[routeIdx_].first, route_[routeIdx_].second) <= c_.waypointM) {
@@ -477,6 +480,31 @@ bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& 
   phase_ = Phase::Returning;
   lastMoveMs_ = clock_.monoMs() - c_.moveReissueMs;
   return true;
+}
+
+void LevelingEngine::navigateBack(const LevelingView& v, const game::Character& me, std::int64_t now) {
+  auto& nav = *c_.nav;
+  if (now < navRetryAtMs_) return;  // a trip failed: stand a while (hazards learned, maybe a recall)
+  if (!navUsed_ || navX_ != c_.x || navZ_ != c_.z) {
+    nav.go(static_cast<float>(c_.x), static_cast<float>(c_.z), "leveling", v.host->position);
+    navUsed_ = true;
+    navX_ = c_.x;
+    navZ_ = c_.z;
+  }
+  auto st = nav.tick({v.host->position, v.motion});
+  if (st == Navigator::Status::Arrived) {
+    navUsed_ = false;
+    phase_ = Phase::Seeking;
+  } else if (st == Navigator::Status::Failed) {
+    navUsed_ = false;
+    nav.cancel();
+    bus_.emit(ev::LevelingTargetSkipped{0, 0, "nav_failed"});
+    if (!navSwitched_ && groundNear(v, me)) {  // once: hunt somewhere reachable from here
+      navSwitched_ = true;
+      return;
+    }
+    navRetryAtMs_ = now + c_.navRetryMs;
+  }
 }
 
 bool LevelingEngine::reachable(const LevelingView& v, const LevelingConfig::GroundCandidate& g) const {

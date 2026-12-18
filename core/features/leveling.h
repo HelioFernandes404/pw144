@@ -10,6 +10,7 @@
 // refused by the server: given up after a timeout). Mobs near other players are left alone.
 // Death stops it for now (revive + 3 deaths in a row: step 8).
 #include "features/executor.h"
+#include "features/navigator.h"
 #include "game/mobs.h"
 #include "game/reader.h"
 #include "game/skills.h"
@@ -97,6 +98,10 @@ struct LevelingConfig {
   std::vector<GroundCandidate> grounds;
   int groundTooLowBy = 2;
   double groundMaxDistM = 800, groundMinRadiusM = 40;
+  // The way back to the ground goes through the Navigator (legs, hazards, recall, advisor) when
+  // set; it replaces the route / escape / ground-near ladder below.
+  Navigator* nav = nullptr;
+  std::int64_t navRetryMs = 2 * 60'000;  // after a failed trip: stand, then try again
   // Whether the character can walk from (ax, az) to (bx, bz): same island. Unset: always.
   std::function<bool(float ax, float az, float bx, float bz)> reachable;
   double groundNearM = 300;  // the way back is blocked: switch to a ground this close to the character
@@ -130,6 +135,7 @@ struct LevelingView {
   std::optional<std::vector<game::InventoryItem>> items;
   std::optional<std::vector<game::GroundItem>> groundItems;
   std::optional<std::vector<game::OtherPlayer>> players;
+  std::optional<game::Motion> motion;
 };
 
 class LevelingEngine {
@@ -229,6 +235,10 @@ class LevelingEngine {
   std::vector<platform::Vec3> traps_;
   bool groundNear(const LevelingView& v, const game::Character& me);
   bool reachable(const LevelingView& v, const LevelingConfig::GroundCandidate& g) const;
+  void navigateBack(const LevelingView& v, const game::Character& me, std::int64_t now);
+  bool navUsed_ = false, navSwitched_ = false;
+  double navX_ = 0, navZ_ = 0;
+  std::int64_t navRetryAtMs_ = 0;
   void startEscape(const platform::Vec3& p, std::int64_t now);
   void avoidTraps();
   std::map<std::uint32_t, std::int64_t> lootIgnored_;

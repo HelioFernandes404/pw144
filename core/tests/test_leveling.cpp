@@ -571,3 +571,26 @@ TEST_CASE("the way back is blocked: walks the movemap route around the wall") {
   CHECK(r.eng.phase() != features::LevelingEngine::Phase::Returning);
   CHECK(r.exec.count("cast 167") == 0);
 }
+
+TEST_CASE("with a Navigator the way back to the ground is its trip; a failed trip hunts near, once") {
+  auto c = Rig::cfg();
+  c.grounds = {{0, 0, 30, 8, 6, "home"}, {700, 0, 30, 8, 6, "near me"}};
+  platform::FakeClock clock;
+  observability::RecordingBus bus;
+  test::FakeExecutor exec;
+  features::NavConfig nc;
+  nc.allowRecall = false;
+  features::Navigator nav(nc, exec, bus, clock);
+  c.nav = &nav;
+  Rig r(c);
+  r.v.monsters->clear();
+  r.v.host->position = {500, 0, 0};  // never moves
+  for (int i = 0; i < 40 && r.bus.named("leveling.ground_changed").empty(); ++i) {
+    r.tick(2000);
+    clock.advance(2000);
+  }
+  CHECK(bus.named("nav.started").size() >= 1);
+  CHECK(bus.named("nav.failed").size() == 1);
+  REQUIRE(r.bus.named("leveling.ground_changed").size() == 1);
+  CHECK(r.bus.named("leveling.ground_changed")[0].fields["name"] == "near me");
+}
