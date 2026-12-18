@@ -22,6 +22,16 @@ struct QuestMonster {
   int dropWanted = 0;
 };
 
+struct QuestItem {
+  std::uint32_t tid = 0;
+  int count = 0;
+};
+
+// A place to stand in (method 4).
+struct QuestSite {
+  float minX = 0, minY = 0, minZ = 0, maxX = 0, maxY = 0, maxZ = 0;
+};
+
 struct ActiveQuest {
   std::uint32_t id = 0;
   int parent = -1;  // index in the list, -1 for a top-level task
@@ -32,6 +42,9 @@ struct ActiveQuest {
   int method = 0;
   int levelMin = 0, levelMax = 0;
   std::vector<QuestMonster> monsters;
+  std::vector<QuestItem> items;  // wanted (method 2)
+  std::vector<QuestSite> sites;  // method 4
+  int siteMap = 0;               // world id of the sites, 1 = world
 };
 
 // The host's task interface address, nullopt when it does not validate.
@@ -42,6 +55,18 @@ std::optional<std::vector<ActiveQuest>> readActiveQuests(const platform::Memory&
 
 // Ids in the finished list.
 std::optional<std::set<std::uint32_t>> readFinishedQuests(const platform::Memory& m, std::uint32_t host);
+
+// One step of a container task (method 0).
+struct SubTask {
+  std::uint32_t id = 0;
+  std::uint32_t deliverNpc = 0;
+  int method = 0;
+  int timeLimitS = 0;
+  int siteMap = 0;
+  bool site = false;
+  std::vector<std::uint32_t> monsterTids;
+  std::vector<QuestItem> items;
+};
 
 // One top-level task of data\tasks.data (the fixed block only; sub-tasks are not listed).
 struct TaskInfo {
@@ -55,7 +80,11 @@ struct TaskInfo {
   int teamMembers = 0;  // > 0: a party is required
   // From the Client's template table (taskFacts), 0 until filled.
   int exp = 0, gold = 0;
-  std::vector<std::uint32_t> monsterTids;
+  std::vector<std::uint32_t> monsterTids;  // of its steps too
+  std::vector<std::uint32_t> premises;     // tasks that must be finished before
+  std::vector<QuestItem> items;            // wanted (method 2)
+  std::vector<QuestItem> given;            // on accept
+  std::vector<SubTask> steps;              // method 0, in order
 };
 
 // The ATaskTempl* of a task id from the Client's template table (re/notes/quests.md).

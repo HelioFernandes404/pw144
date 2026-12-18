@@ -56,6 +56,11 @@ them decoded.
 | +0xf6 | u32 deliver NPC tid [v] (20489 → 25122 Ancião, 20504 → 24970 Astuto de Hades) |
 | +0x130 / +0x134 | count / array (0x10 each, first u32 = monster tid) of an extra monster list [d] |
 | +0x343 | u32 method [v]: 3 = talk to NPC (both "visit" sub-tasks); 0 on the parents; 0x10/0x11 special-cased in `0x91f090` |
+| +0x182 / +0x186 | items given on accept: count / array of 0x1e bytes `{u32 item, u8 common, u32 count, f32 probability}` [v] (20128 gives 25152) |
+| +0x198 / +0x19c | prerequisites: count / u32[] of task ids [v] (20070 needs 20067 and 20068: the server refused it) |
+| +0x35b / +0x35f | items wanted (method 2): same layout as the given ones [v] (20147: 24945 x4) |
+| +0x37f / +0x383 / +0x387 | method 4 sites: array of `f32[6]` min/max boxes, count, world id [d] (`0x920249`; 20199: x 2640..2695, z -3285..-3214) |
+| +0x550 / +0x558 / +0x55c | parent / next sibling / first child `ATaskTempl*` [v] (20128 -> 20195 -> 20196) |
 | +0x353 / +0x357 | monsters wanted: count / array of 0x1e bytes `{u32 monster tid, u32 count, u32 drop item, u32 drop count, u8 common item, …}` [d] |
 
 Kill progress (`0x91da20`, logs "TC144 quest targets"): if drop item is 0 the entry's u16 kill
@@ -181,3 +186,15 @@ Points in another region file count as another landmass. `game::MoveMap` (core/g
 - **Bosses** have no flag in MONSTER_ESSENCE we could find; the planner uses the HP ratio to
   the median HP of the same level (elements.data): ≥ 10× boss (57 monsters lv 1–40, e.g.
   "Pahana" 36×), 2–10× elite.
+
+## Steps, sites and item sources (2026-12-18)
+
+- Method 0 tasks are containers: the steps are the child templates, done in order. The award is the
+  parent's; steps award 0.
+- A method 4 step closes by itself: the periodic check `0x91fe00` compares the host's position with
+  the site boxes (not sooner than 60 s after `[0x10a8558]`) and notifies the server.
+- Method 2 steps may only ask for an item given on accept (20128: show 25152 to three NPCs).
+- 24945 "Alma Sólida da Fênix" (20147 asks for 4) is in no MONSTER_ESSENCE drop list and in no other
+  item or mine record of elements.data: its source is server side, unknown. Such tasks are rejected
+  as `item_source`.
+- Mines of the profession tasks need the shovel 3073 (Pá).

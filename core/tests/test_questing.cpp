@@ -530,3 +530,105 @@ TEST_CASE("quest: a task with several monsters hunts only what is missing, at th
   CHECK_FALSE(r.eng.hunt());
   CHECK(r.bus.named("quest.target_chosen").back().fields["action"] == "deliver");
 }
+
+namespace {
+game::SubTask step(std::uint32_t id, int method, std::uint32_t npc = 0) {
+  game::SubTask s;
+  s.id = id;
+  s.method = method;
+  s.deliverNpc = npc;
+  return s;
+}
+game::ActiveQuest activeStep(std::uint32_t id, int method, std::uint32_t npc) {
+  game::ActiveQuest q;
+  q.id = id;
+  q.method = method;
+  q.deliverNpc = npc;
+  q.parent = 0;
+  return q;
+}
+}  // namespace
+
+TEST_CASE("quest: a task with steps is taken when every step is doable and its prerequisites are done") {
+  auto c = Rig::cfg();
+  auto t = task(20128, 24979, 0, 0, 10, 26, 0);
+  t.exp = 9000;
+  t.given = {{25152, 1}};
+  t.steps = {step(20195, 2, 24977), step(20198, 3, 24979)};
+  t.steps[0].items = {{25152, 1}};
+  c.catalog = {t};
+  auto has = [](const features::QuestConfig& cfg) {
+    Rig r(cfg);
+    return r.eng.candidates(r.v).size() == 1;
+  };
+  CHECK(has(c));
+  auto bad = c;
+  bad.catalog[0].given.clear();  // where the item comes from is unknown
+  CHECK_FALSE(has(bad));
+  bad = c;
+  bad.catalog[0].steps.push_back(step(20237, 5));
+  CHECK_FALSE(has(bad));
+  bad = c;
+  bad.catalog[0].premises = {20067};
+  CHECK_FALSE(has(bad));
+  Rig r(bad);
+  CHECK(r.eng.rejections(r.v)["prerequisite"]["count"] == 1);
+  r.v.finished->insert(20067);
+  CHECK(r.eng.candidates(r.v).size() == 1);
+  CHECK(r.eng.expOf(20195) == 9000);  // a step is worth its task
+}
+
+TEST_CASE("quest: the steps of an active task: hand over, stand in a site, wait for a step to close") {
+  auto c = Rig::cfg();
+  c.catalog.clear();
+  Rig r(c);
+  game::ActiveQuest parent;
+  parent.id = 20138;
+  parent.child = 1;
+  auto hand = activeStep(20195, 2, 24977);
+  hand.items = {{25152, 1}};
+  r.v.active = std::vector<game::ActiveQuest>{parent, hand};
+  r.tick();
+  CHECK(r.bus.named("quest.target_chosen").empty());  // the item is not in the bag
+  r.v.items = std::vector<game::InventoryItem>{{0, 25152, 1}};
+  r.tick();
+  REQUIRE(r.bus.named("quest.target_chosen").size() == 1);
+  CHECK(r.bus.named("quest.target_chosen")[0].fields["action"] == "deliver");
+
+  Rig s(c);
+  auto reach = activeStep(20199, 4, 0);
+  reach.siteMap = 1;
+  reach.sites = {{100, -9999, 100, 150, 9999, 160}};
+  s.v.active = std::vector<game::ActiveQuest>{parent, reach};
+  s.tick();
+  CHECK(s.eng.phase() == features::QuestEngine::Phase::Visiting);
+  s.tick();
+  CHECK(s.exec.last() == "moveto 125 130");
+  s.arrive(110, 120);
+  s.tick();
+  auto moves = s.exec.count("moveto");
+  for (int i = 0; i < 30; ++i) s.tick(2000);
+  CHECK(s.exec.count("moveto") == moves);  // stands there
+  auto kill = activeStep(20201, 1, 0);
+  kill.monsters = {{25102, 15, 0, 0, 0}};
+  s.v.active = std::vector<game::ActiveQuest>{parent, kill};  // the server moved on
+  s.tick();
+  s.tick();
+  REQUIRE(s.eng.hunt());
+  CHECK(s.eng.hunt()->task == 20201);
+  s.v.active->back().monsters[0].killed = 15;
+  s.tick();
+  CHECK_FALSE(s.eng.hunt());
+  CHECK(s.eng.phase() == features::QuestEngine::Phase::Planning);
+  s.v.active = std::vector<game::ActiveQuest>{parent, activeStep(20202, 3, 24979)};
+  s.tick();
+  CHECK(s.bus.named("quest.target_chosen").back().fields["npc_tid"] == 24979);
+
+  Rig u(c);  // a site nobody answers for
+  u.v.active = std::vector<game::ActiveQuest>{parent, reach};
+  u.tick();
+  u.arrive(110, 120);
+  for (int i = 0; i < 100; ++i) u.tick(2000);
+  REQUIRE(u.bus.named("quest.refused").size() == 1);
+  CHECK(u.bus.named("quest.refused")[0].fields["reason"] == "site_ignored");
+}

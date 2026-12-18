@@ -971,6 +971,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                             {"name", t->name},
                             {"method", t->method == 1   ? "kill"
                                        : t->method == 3 ? "talk"
+                                       : t->method == 0 ? "steps"
+                                       : t->method == 2 ? "hand_over"
                                                         : std::to_string(t->method)},
                             {"level", {t->levelMin, t->levelMax}},
                             {"exp", t->exp},

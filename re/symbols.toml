@@ -180,6 +180,17 @@ monsters       = { offset = 0x357, type = "ptr", status = "confirmed", note = "a
 type           = { offset = 0x049, type = "u32", status = "confirmed", note = "checked < 0xd by 0x92d160" }
 time_limit     = { offset = 0x04d, type = "u32", status = "confirmed", note = "seconds; file: 983 of 11063 set (30, 60, 1800, 3600, 36000); 20126 = 900" }
 team_members   = { offset = 0x2c1, type = "u32", status = "confirmed", note = "count of 0x24-byte TEAM_MEM_WANTED entries (loader 0x929860); > 0 on 440 tasks = party required" }
+given_count    = { offset = 0x182, type = "u32", status = "confirmed", note = "items given on accept; live 20128 = 1" }
+given_items    = { offset = 0x186, type = "ptr", status = "confirmed", note = "0x1e-byte entries {u32 item, u8 common, u32 count, f32 probability}; live 20128 -> 25152 x1" }
+premise_count  = { offset = 0x198, type = "u32", status = "confirmed", note = "live 20070 = 2 (refused by the server while they were missing)" }
+premises       = { offset = 0x19c, type = "u32", status = "confirmed", note = "u32[] of task ids that must be finished; live 20070 -> 20067, 20068; 20147 -> 20128" }
+item_count     = { offset = 0x35b, type = "u32", status = "confirmed", note = "items wanted (method 2); live 20147 = 1" }
+items          = { offset = 0x35f, type = "ptr", status = "confirmed", note = "0x1e-byte entries like given_items; live 20147 -> 24945 x4" }
+sites          = { offset = 0x37f, type = "ptr", status = "confirmed", note = "method 4: boxes of f32[6] min xyz, max xyz; 0x92029d" }
+site_count     = { offset = 0x383, type = "u32", status = "confirmed", note = "0x92028d" }
+site_map       = { offset = 0x387, type = "u32", status = "confirmed", note = "world id the site is in (1 = world); 0x920281" }
+next_sibling   = { offset = 0x558, type = "ptr", status = "confirmed", note = "ATaskTempl*; live 20195 -> 20196" }
+first_child    = { offset = 0x55c, type = "ptr", status = "confirmed", note = "ATaskTempl* (+0x550 = parent); live 20128 -> 20195" }
 award_type     = { offset = 0x400, type = "u32", status = "confirmed", note = "0x922de0: 0/1 fixed (award_success), 2 by time ratio (award_by_ratio), 3 by item count (award_by_item); +0x404 = failure type" }
 award_by_ratio = { offset = 0x410, type = "ptr", status = "confirmed", note = "{u32 count, f32 ratio[5], AWARD_DATA* awards}" }
 award_by_item  = { offset = 0x418, type = "ptr", status = "confirmed", note = "{u32 count, u32 item, u32 threshold[5], AWARD_DATA* awards}" }
@@ -351,7 +362,7 @@ finished_size   = 0x04
 method_kill     = 1
 method_collect  = 2       # items (0x35b list)
 method_talk     = 3
-method_reach    = 4       # hyp: reach a site
+method_reach    = 4       # stand inside a site box; the Client reports it by itself (0x920249)
 method_wait     = 5       # hyp: wait time (0x38b)
 node_next       = 0x00    # task_manager hash node {next, u32 id, ATaskTempl*, hash}
 node_id         = 0x04
@@ -364,6 +375,10 @@ award_type_item  = 3
 award_gold      = 0x00    # AWARD_DATA
 award_exp       = 0x04
 monster_size    = 0x1e    # {u32 tid, u32 count, u32 drop item, u32 drop count, u8 common, ...}
+item_size       = 0x1e    # given and wanted items
+item_tid        = 0x00
+item_wanted     = 0x05
+site_size       = 0x18
 nsev_task_return = 6      # C2S 0x25 service {u32 type, u32 len, data}
 nsev_task_accept = 7
 opcode_npc_hello = 0x23

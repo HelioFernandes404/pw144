@@ -36,6 +36,7 @@ const char* QuestEngine::phaseName(Phase p) {
     case Phase::Hello: return "hello";
     case Phase::Serving: return "serving";
     case Phase::Hunting: return "hunting";
+    case Phase::Visiting: return "visiting";
     case Phase::Idle: return "idle";
   }
   return "?";
@@ -71,18 +72,24 @@ nlohmann::json QuestEngine::status() const {
 }
 
 namespace {
+int countOf(std::uint32_t tid, const std::vector<game::InventoryItem>& items) {
+  int have = 0;
+  for (const auto& it : items)
+    if (it.tid == tid) have += it.count;
+  return have;
+}
 bool objectiveDone(const game::QuestMonster& m, const std::vector<game::InventoryItem>* items) {
   if (!m.dropItem) return m.wanted > 0 && m.killed >= m.wanted;
-  if (!items) return false;
-  int have = 0;
-  for (const auto& it : *items)
-    if (it.tid == m.dropItem) have += it.count;
-  return have >= std::max(m.dropWanted, 1);
+  return items && countOf(m.dropItem, *items) >= std::max(m.dropWanted, 1);
 }
 }  // namespace
 
 bool QuestEngine::complete(const game::ActiveQuest& q, const std::vector<game::InventoryItem>* items) {
   if (q.method == 3) return true;  // talk: done by talking to the deliver NPC
+  if (q.method == 2)
+    return items && !q.items.empty() && std::all_of(q.items.begin(), q.items.end(), [&](const auto& w) {
+             return countOf(w.tid, *items) >= std::max(w.count, 1);
+           });
   if (q.method != 1 || q.monsters.empty()) return false;
   return std::all_of(q.monsters.begin(), q.monsters.end(), [&](const auto& m) { return objectiveDone(m, items); });
 }
@@ -202,6 +209,25 @@ std::string QuestEngine::kindFilter(const game::TaskInfo& t, int level) const {
     if (r->second == game::MonsterRank::Elite && lv != c_.monsterLevel.end() && lv->second > level + c_.eliteMaxAbove)
       return "elite";
   }
+  // Items only from the accept itself: where any other comes from is not known (re/notes/quests.md).
+  auto given = [&](const std::vector<game::QuestItem>& items) {
+    return !items.empty() && std::all_of(items.begin(), items.end(), [&](const auto& w) {
+      return std::any_of(t.given.begin(), t.given.end(), [&](const auto& g) { return g.tid == w.tid && g.count >= w.count; });
+    });
+  };
+  if (t.method == 2 && !given(t.items)) return "item_source";
+  if (t.method == 0) {
+    if (t.steps.empty()) return "method";
+    for (const auto& s : t.steps) {
+      if (s.timeLimitS > 0) return "timed";
+      bool ok = (s.method == 1 && !s.monsterTids.empty()) || (s.method == 2 && s.deliverNpc && given(s.items)) ||
+                (s.method == 3 && s.deliverNpc) || (s.method == 4 && s.site && s.siteMap == 1);
+      if (!ok) return "step_method";
+      if (s.deliverNpc && !c_.npcSpawns.contains(s.deliverNpc)) return "step_npc";
+      for (auto tid : s.monsterTids)
+        if (!c_.mobSpawns.contains(tid)) return "step_monster";
+    }
+  }
   if (factsLoaded_ && t.exp <= 0) return "no_exp";
   return "";
 }
@@ -218,6 +244,12 @@ nlohmann::json QuestEngine::refusalHistory() const {
   return j;
 }
 
+namespace {
+bool premisesMet(const game::TaskInfo& t, const std::set<std::uint32_t>& finished) {
+  return std::all_of(t.premises.begin(), t.premises.end(), [&](auto id) { return finished.contains(id); });
+}
+}  // namespace
+
 std::vector<const game::TaskInfo*> QuestEngine::candidates(const QuestView& v) const {
   std::vector<std::pair<double, const game::TaskInfo*>> out;
   if (!v.character || !v.host || !v.finished || !v.active) return {};
@@ -226,7 +258,7 @@ std::vector<const game::TaskInfo*> QuestEngine::candidates(const QuestView& v) c
   for (const auto& t : c_.catalog) {
     if (!t.giverNpc || skipped(t.id) || placeholderName(t.name) || !kindFilter(t, me.level).empty()) continue;
     if (t.levelMin > me.level + c_.maxQuestLevelAbove || (t.levelMax > 0 && me.level > t.levelMax)) continue;
-    if (v.finished->contains(t.id) || findActive(*v.active, t.id)) continue;
+    if (v.finished->contains(t.id) || findActive(*v.active, t.id) || !premisesMet(t, *v.finished)) continue;
     auto p = nearestSpawn(t.giverNpc, here, c_.npcSpawns);
     if (!p) continue;
     double d = dist(here, *p);
@@ -270,6 +302,10 @@ nlohmann::json QuestEngine::rejections(const QuestView& v) const {
       add("skipped", t.id);
       continue;
     }
+    if (!premisesMet(t, *v.finished)) {
+      add("prerequisite", t.id);
+      continue;
+    }
     if (auto k = kindFilter(t, me.level); !k.empty()) {
       add(k + (k == "method" ? ":" + std::to_string(t.method) : ""), t.id);
       continue;
@@ -289,7 +325,7 @@ nlohmann::json QuestEngine::rejections(const QuestView& v) const {
 
 int QuestEngine::expOf(std::uint32_t task) const {
   for (const auto& t : c_.catalog)
-    if (t.id == task) return static_cast<int>(t.exp);
+    if (t.id == task || std::any_of(t.steps.begin(), t.steps.end(), [&](const auto& s) { return s.id == task; })) return t.exp;
   return 0;
 }
 
@@ -323,18 +359,44 @@ bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
   std::vector<game::ActiveQuest> byExp = *v.active;
   std::stable_sort(byExp.begin(), byExp.end(), [&](const auto& a, const auto& b) { return expOf(a.id) > expOf(b.id); });
   // 1. deliver
-  auto deliver = [&](bool worthless) {
-    for (const auto& q : byExp) {
-      // Crossing to another island for a return without exp waits until the hunts are done.
-      if ((allowCross_ && expOf(q.id) <= 0) != worthless) continue;
-      if (q.child >= 0 || !q.deliverNpc || skipped(q.id) || !reach(q.deliverNpc)) continue;
-      if (!complete(q, v.items ? &*v.items : nullptr)) continue;
-      begin(q.id, q.deliverNpc, Service::Return, v);
-      return true;
-    }
-    return false;
-  };
-  if (deliver(false)) return true;
+  for (const auto& q : byExp) {
+    if (allowCross_ && expOf(q.id) < c_.crossMinExp) continue;  // not worth a crossing
+    if (q.child >= 0 || !q.deliverNpc || skipped(q.id) || !reach(q.deliverNpc)) continue;
+    if (!complete(q, v.items ? &*v.items : nullptr)) continue;
+    begin(q.id, q.deliverNpc, Service::Return, v);
+    return true;
+  }
+  // A finished step without a deliverer closes by itself: wait for what comes next.
+  for (const auto& q : byExp) {
+    if (q.child >= 0 || q.parent < 0 || q.deliverNpc || !complete(q, v.items ? &*v.items : nullptr)) continue;
+    if (closing_ != q.id) closing_ = q.id, closingMs_ = clock_.monoMs();
+    if (clock_.monoMs() - closingMs_ > c_.closeWaitMs) continue;
+    hunt_.reset();
+    phase_ = Phase::Planning;
+    return true;
+  }
+  // Places to stand in.
+  for (const auto& q : byExp) {
+    if (q.method != 4 || q.child >= 0 || q.sites.empty() || q.siteMap != 1 || skipped(q.id)) continue;
+    const auto& b = q.sites.front();
+    QuestPoint centre{(b.minX + b.maxX) / 2, here.y, (b.minZ + b.maxZ) / 2}, at{here.x, here.y, here.z};
+    if (dist(here, centre) > c_.giverMaxDistM) continue;
+    if (c_.reachable && !c_.reachable(at, centre) && !(allowCross_ && c_.crossable && c_.crossable(at, centre))) continue;
+    hunt_.reset();
+    task_ = q.id;
+    name_ = q.name;
+    npcTid_ = 0;
+    site_ = b;
+    dest_ = centre;
+    phase_ = Phase::Visiting;
+    phaseMs_ = clock_.monoMs();
+    lastMoveMs_ = 0;
+    standMs_ = -1;
+    if (c_.nav && navUsed_) c_.nav->cancel();
+    navUsed_ = false;
+    bus_.emit(ev::QuestTargetChosen{q.id, q.name, "visit", 0, centre.x, centre.z, dist(here, centre)});
+    return true;
+  }
   // 2. hunt
   for (const auto& q : byExp) {
     if (q.method != 1 || q.monsters.empty() || skipped(q.id) || complete(q, v.items ? &*v.items : nullptr)) continue;
@@ -414,7 +476,6 @@ bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
     return true;
   }
   hunt_.reset();
-  if (deliver(true)) return true;
   // 3. accept: the planner's order when there is one, else the most exp
   auto cands = candidates(v);
   const game::TaskInfo* pick = nullptr;
@@ -530,11 +591,50 @@ void QuestEngine::serve(const QuestView& v) {
   }
 }
 
+void QuestEngine::visit(const QuestView& v) {
+  auto now = clock_.monoMs();
+  const auto& p = v.host->position;
+  if (!findActive(*v.active, task_)) {  // closed: the next step, or the whole task
+    if (c_.nav && navUsed_) c_.nav->cancel();
+    navUsed_ = false;
+    phase_ = Phase::Planning;
+    return;
+  }
+  // A little inside the box, so that a step back does not leave it.
+  auto within = [](float v0, float lo, float hi) {
+    float in = std::min(3.0F, (hi - lo) / 4);
+    return v0 >= lo + in && v0 <= hi - in;
+  };
+  if (within(p.x, site_.minX, site_.maxX) && within(p.z, site_.minZ, site_.maxZ)) {
+    if (standMs_ < 0) {
+      standMs_ = now;
+      if (c_.nav && navUsed_) c_.nav->cancel();
+      navUsed_ = false;
+      exec_.moveTo({p.x, p.y, p.z});
+    }
+    if (now - standMs_ > c_.siteWaitMs) refuse(task_, "site_ignored");
+    return;
+  }
+  standMs_ = -1;
+  if (now - phaseMs_ > c_.navTimeoutMs) return refuse(task_, "unreachable");
+  if (c_.nav) {
+    if (!navUsed_) {
+      c_.nav->go(dest_.x, dest_.z, "quest", p);
+      navUsed_ = true;
+    }
+    if (c_.nav->tick({p, v.motion}) == Navigator::Status::Failed) refuse(task_, "unreachable");
+  } else if (now - lastMoveMs_ >= c_.moveReissueMs) {
+    exec_.moveTo({dest_.x, dest_.y, dest_.z});
+    lastMoveMs_ = now;
+  }
+}
+
 void QuestEngine::tick(const QuestView& v) {
   if (phase_ == Phase::Stopped || paused_) return;
   if (!v.host || !v.character || !v.active || !v.finished) return;
   switch (phase_) {
     case Phase::Walking: return walk(v);
+    case Phase::Visiting: return visit(v);
     case Phase::Hello:
     case Phase::Serving: return serve(v);
     default: return plan(v);

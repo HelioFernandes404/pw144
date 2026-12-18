@@ -40,7 +40,7 @@ struct QuestConfig {
   std::vector<game::TaskInfo> catalog;                                   // data\tasks.data
   std::unordered_map<std::uint32_t, std::vector<QuestPoint>> npcSpawns;  // NPC tid -> coord_data points
   std::unordered_map<std::uint32_t, std::vector<QuestPoint>> mobSpawns;  // monster tid -> points
-  std::set<int> methods{1, 3};                                           // kill, talk
+  std::set<int> methods{0, 1, 2, 3};                                     // several steps, kill, hand over given items, talk
   double giverMaxDistM = 900;  // only givers this close to the character (same island in practice)
   double huntRadiusM = 60;
   double npcRangeM = 3;  // NPC services need the character next to the NPC (5 m was refused at times)
@@ -62,6 +62,9 @@ struct QuestConfig {
   // Another island that a planned trip (swims included) gets to. Asked only when nothing is left to
   // do on this one. It may be slow: the Daemon caches it.
   std::function<bool(const QuestPoint& a, const QuestPoint& b)> crossable;
+  int crossMinExp = 1000;                  // returns worth less do not cross to another island
+  std::int64_t siteWaitMs = 3 * 60'000;    // standing in a site: the Client reports it within a minute or so
+  std::int64_t closeWaitMs = 60'000;       // a step without deliverer closes by itself
   double waitExpPerMin = 250;              // wait for a rare monster while the task still pays this much (cap below)
   std::int64_t huntRotateMs = 2 * 60'000;  // no progress at one spawn this long: try the next one
   std::int64_t huntStallMaxMs = 45 * 60'000;
@@ -100,7 +103,7 @@ struct HuntRequest {
 
 class QuestEngine {
  public:
-  enum class Phase { Stopped, Planning, Walking, Hello, Serving, Hunting, Idle };
+  enum class Phase { Stopped, Planning, Walking, Hello, Serving, Hunting, Visiting, Idle };
 
   QuestEngine(QuestConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock);
 
@@ -142,7 +145,7 @@ class QuestEngine {
     plan_.reset();
     planAskedMs_ = clock_.monoMs();
   }
-  int expOf(std::uint32_t task) const;  // 0: unknown (sub-task, facts not loaded)
+  int expOf(std::uint32_t task) const;  // a step counts as its task; 0: unknown
   std::vector<std::uint32_t> planOrder() const { return plan_.value_or(std::vector<std::uint32_t>{}); }
   const std::unordered_map<std::uint32_t, game::MonsterRank>& monsterRanks() const { return c_.monsterRank; }
   // Nearest spawn of an NPC or monster tid reachable from `from`, in metres; -1 when none.
@@ -160,6 +163,7 @@ class QuestEngine {
   void plan(const QuestView& v);
   bool planRound(const QuestView& v, std::string& idle);
   void walk(const QuestView& v);
+  void visit(const QuestView& v);  // method 4: stand inside dest_'s box until the step closes
   void serve(const QuestView& v);
   void begin(std::uint32_t task, std::uint32_t npc, Service s, const QuestView& v);
   void refuse(std::uint32_t task, const std::string& reason);
@@ -192,7 +196,10 @@ class QuestEngine {
   int huntProgress_ = -1;
   std::int64_t huntProgressMs_ = 0, huntStartMs_ = 0;
   bool huntArrived_ = false;
-  std::int64_t huntGroundMs_ = -1;     // at this spawn since (or last progress there); -1: on the way
+  std::int64_t huntGroundMs_ = -1;  // at this spawn since (or last progress there); -1: on the way
+  game::QuestSite site_{};
+  std::uint32_t closing_ = 0;  // step done, waiting for the server to close it
+  std::int64_t closingMs_ = 0;
   std::vector<QuestPoint> huntTried_;  // spawns without luck since the last progress
   bool allowCross_ = false;            // this round looks at other islands too
   std::map<std::uint32_t, std::int64_t> skipUntil_;

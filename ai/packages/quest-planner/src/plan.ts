@@ -24,6 +24,8 @@ character, the tasks it can accept now (with exp/gold rewards, kind, level range
 and deliverer, and the monsters to kill with level, HP, exp and rank), its active tasks, and how many times each
 task was refused before (a refused task usually has an unmet prerequisite: an earlier task in its chain, a
 time of day, a full bag).
+Kinds: kill; talk; hand_over (an item the giver hands out); steps (several of these in a row, all checked as
+doable; the monsters listed are those of its steps).
 Rank them best first by TOTAL EXPERIENCE of the reward: the task that gives the most exp comes first, even
 if it takes longer. Only between tasks with similar exp (within about 20 %) prefer the faster one.
 Safety comes before exp: never a boss; elites only up to 2 levels above the character; leave out any task

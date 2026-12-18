@@ -28,6 +28,24 @@ T at(std::span<const std::byte> b, std::size_t o) {
   return v;
 }
 
+std::vector<QuestItem> readItems(const platform::Memory& m, std::uint32_t countAt, std::uint32_t listAt) {
+  std::vector<QuestItem> out;
+  auto n = m.u32(countAt).value_or(0), arr = m.u32(listAt).value_or(0);
+  for (std::uint32_t j = 0; arr && j < n && j < 8; ++j) {
+    auto tid = m.u32(arr + j * k::item_size + k::item_tid).value_or(0);
+    if (tid) out.push_back({tid, static_cast<int>(m.u32(arr + j * k::item_size + k::item_wanted).value_or(0))});
+  }
+  return out;
+}
+
+std::vector<std::uint32_t> readMonsterTids(const platform::Memory& m, std::uint32_t templ) {
+  std::vector<std::uint32_t> out;
+  auto n = m.u32(templ + tt::monster_count).value_or(0), arr = m.u32(templ + tt::monsters).value_or(0);
+  for (std::uint32_t j = 0; arr && j < n && j < 8; ++j)
+    if (auto tid = m.u32(arr + j * k::monster_size); tid && *tid) out.push_back(*tid);
+  return out;
+}
+
 }  // namespace
 
 std::optional<std::uint32_t> taskInterface(const platform::Memory& m, std::uint32_t host) {
@@ -75,6 +93,13 @@ std::optional<std::vector<ActiveQuest>> readActiveQuests(const platform::Memory&
         qm.dropWanted = static_cast<int>(at<std::uint32_t>(ms, 12));
         if (k::active_kills + 2 * (j + 1) <= k::active_size) qm.killed = at<std::uint16_t>(es, k::active_kills + 2 * j);
         q.monsters.push_back(qm);
+      }
+      if (q.method == k::method_collect) q.items = readItems(m, q.templ + tt::item_count, q.templ + tt::items);
+      if (q.method == k::method_reach) {
+        q.siteMap = static_cast<int>(m.u32(q.templ + tt::site_map).value_or(0));
+        auto sn = m.u32(q.templ + tt::site_count).value_or(0), sa = m.u32(q.templ + tt::sites).value_or(0);
+        for (std::uint32_t j = 0; sa && j < sn && j < 8; ++j)
+          if (auto box = m.get<QuestSite>(sa + j * k::site_size)) q.sites.push_back(*box);
       }
     }
     out.push_back(std::move(q));
@@ -137,11 +162,29 @@ int fillTaskFacts(const platform::Memory& m, std::vector<TaskInfo>& tasks) {
     } else if (auto aw = m.u32(*tp + tt::award_success); aw && *aw) {
       take(*aw);
     }
-    t.monsterTids.clear();
-    auto n = m.u32(*tp + tt::monster_count).value_or(0);
-    auto arr = m.u32(*tp + tt::monsters).value_or(0);
-    for (std::uint32_t j = 0; arr && j < n && j < 8; ++j)
-      if (auto tid = m.u32(arr + j * k::monster_size); tid && *tid) t.monsterTids.push_back(*tid);
+    t.monsterTids = readMonsterTids(m, *tp);
+    t.premises.clear();
+    auto np = m.u32(*tp + tt::premise_count).value_or(0);
+    for (std::uint32_t j = 0; j < np && j < 20; ++j)
+      if (auto id = m.u32(*tp + tt::premises + 4 * j); id && *id) t.premises.push_back(*id);
+    t.items = readItems(m, *tp + tt::item_count, *tp + tt::items);
+    t.given = readItems(m, *tp + tt::given_count, *tp + tt::given_items);
+    t.steps.clear();
+    auto child = m.u32(*tp + tt::first_child).value_or(0);
+    while (child && t.steps.size() < 32 && m.u32(child) == tt::vtable) {
+      SubTask s;
+      s.id = m.u32(child + tt::id).value_or(0);
+      s.deliverNpc = m.u32(child + tt::deliver_npc).value_or(0);
+      s.method = static_cast<int>(m.u32(child + tt::method).value_or(0));
+      s.timeLimitS = static_cast<int>(m.u32(child + tt::time_limit).value_or(0));
+      s.siteMap = static_cast<int>(m.u32(child + tt::site_map).value_or(0));
+      s.site = m.u32(child + tt::site_count).value_or(0) > 0;
+      s.monsterTids = readMonsterTids(m, child);
+      s.items = readItems(m, child + tt::item_count, child + tt::items);
+      t.monsterTids.insert(t.monsterTids.end(), s.monsterTids.begin(), s.monsterTids.end());
+      t.steps.push_back(std::move(s));
+      child = m.u32(child + tt::next_sibling).value_or(0);
+    }
   }
   return found;
 }

@@ -156,6 +156,43 @@ TEST_CASE("task facts: template table lookup by id, award exp/gold and wanted mo
   CHECK(tasks[0].monsterTids == std::vector<std::uint32_t>{2650, 2651});
   CHECK(tasks[1].exp == 0);
 
+  // A container task: an item given on accept, a prerequisite and two steps.
+  constexpr std::uint32_t kS1 = 0x2328000, kS2 = 0x2329000, kItems = 0x232a000;
+  for (auto b : {kS1, kS2, kItems}) w.zero(b, 0x1000);
+  auto item = [&](std::uint32_t at, std::uint32_t tid, std::uint32_t n) {
+    w.mem.put<std::uint32_t>(at + k::item_tid, tid);
+    w.mem.put<std::uint32_t>(at + k::item_wanted, n);
+  };
+  item(kItems, 25152, 1);
+  item(kItems + 0x100, 25152, 1);
+  w.mem.put<std::uint32_t>(kT + tt::given_count, 1);
+  w.mem.put<std::uint32_t>(kT + tt::given_items, kItems);
+  w.mem.put<std::uint32_t>(kT + tt::premise_count, 1);
+  w.mem.put<std::uint32_t>(kT + tt::premises, 20067);
+  w.mem.put<std::uint32_t>(kT + tt::first_child, kS1);
+  w.mem.put<std::uint32_t>(kS1, tt::vtable);
+  w.mem.put<std::uint32_t>(kS1 + tt::id, 20195);
+  w.mem.put<std::uint32_t>(kS1 + tt::method, 2);
+  w.mem.put<std::uint32_t>(kS1 + tt::deliver_npc, 24966);
+  w.mem.put<std::uint32_t>(kS1 + tt::item_count, 1);
+  w.mem.put<std::uint32_t>(kS1 + tt::items, kItems + 0x100);
+  w.mem.put<std::uint32_t>(kS1 + tt::next_sibling, kS2);
+  w.mem.put<std::uint32_t>(kS2, tt::vtable);
+  w.mem.put<std::uint32_t>(kS2 + tt::id, 20199);
+  w.mem.put<std::uint32_t>(kS2 + tt::method, 4);
+  w.mem.put<std::uint32_t>(kS2 + tt::site_count, 1);
+  w.mem.put<std::uint32_t>(kS2 + tt::site_map, 1);
+  game::fillTaskFacts(w.mem, tasks);
+  CHECK(tasks[0].premises == std::vector<std::uint32_t>{20067});
+  REQUIRE(tasks[0].given.size() == 1);
+  CHECK(tasks[0].given[0].tid == 25152);
+  REQUIRE(tasks[0].steps.size() == 2);
+  CHECK(tasks[0].steps[0].deliverNpc == 24966);
+  REQUIRE(tasks[0].steps[0].items.size() == 1);
+  CHECK(tasks[0].steps[0].items[0].count == 1);
+  CHECK(tasks[0].steps[1].site);
+  CHECK(tasks[0].steps[1].siteMap == 1);
+
   // By time ratio: the best of the listed awards.
   constexpr std::uint32_t kList = 0x2326000, kArr = 0x2327000;
   w.zero(kList, 0x1000);
