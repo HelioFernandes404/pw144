@@ -474,3 +474,27 @@ TEST_CASE("three unreachable targets in a row: the character steps out of where 
   CHECK(escapes == 1);
   CHECK(r.exec.count("moveto 15 0") == 1);  // first escape: east, 15 m
 }
+
+TEST_CASE("stepping out fails twice: Portal da Cidade, and mobs near the trap are ignored") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 20, 0),  r.mob(3, 25092, 7, 0, 20),  r.mob(4, 25092, 7, -20, 0),
+                                r.mob(5, 25092, 7, 0, -20), r.mob(6, 25092, 7, 14, 14), r.mob(7, 25092, 7, -14, -14),
+                                r.mob(8, 25092, 7, 5, 5)};
+  for (int round = 0; round < 7 && r.exec.count("cast 167") == 0; ++round) {
+    r.tick();
+    auto sel = r.exec.last().rfind("select ", 0) == 0 ? std::stoul(r.exec.last().substr(7)) : 0;
+    if (!sel) {
+      for (auto& l : r.exec.log)
+        if (l.rfind("select ", 0) == 0) sel = std::stoul(l.substr(7));
+    }
+    r.v.character->selectedTarget = static_cast<std::uint32_t>(sel);
+    for (auto& m : *r.v.monsters) m.hp = m.maxHp = 297;
+    for (int i = 0; i < 5; ++i) r.tick(4000);
+    r.v.character->selectedTarget = 0;
+    r.tick(7000);  // escape window over, never moved
+  }
+  CHECK(r.exec.count("cast 167") == 1);
+  int recalls = 0;
+  for (auto& e : r.bus.named("leveling.target_skipped")) recalls += e.fields["reason"] == "recall";
+  CHECK(recalls == 1);
+}

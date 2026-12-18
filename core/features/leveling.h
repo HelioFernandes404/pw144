@@ -72,6 +72,8 @@ struct LevelingConfig {
   int unreachableToEscape = 3;  // this many unreachable targets in a row: the character itself is stuck
   float escapeStepM = 15;       // then walk this far, a different compass direction each time
   std::int64_t escapeMs = 6000;
+  int recallSkill = 167;   // Portal da Cidade: when stepping out fails twice, go back to town
+  float trapRadiusM = 12;  // and ignore mobs this close to the spot that trapped the character
   // Death: HostMonitor revives in town; then meditate, walk back with the level band lowered by 1
   // for deathPenaltyMs. maxDeathsInRow deaths with fewer than killsToClearDeaths kills between: stop.
   int maxDeathsInRow = 3;
@@ -198,6 +200,9 @@ class LevelingEngine {
   std::vector<KillSpot> killSpots_;
   int unreachableRow_ = 0, escapes_ = 0;
   std::int64_t escapeUntilMs_ = 0;
+  int escapeFailures_ = 0;
+  platform::Vec3 escapeFrom_{};
+  std::vector<platform::Vec3> traps_;
   std::map<std::uint32_t, std::int64_t> lootIgnored_;
   std::uint32_t lootId_ = 0, lootTid_ = 0;
   std::int64_t lootStartMs_ = 0, lastPickupMs_ = 0;

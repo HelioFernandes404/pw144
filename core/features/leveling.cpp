@@ -113,6 +113,10 @@ std::optional<LevelingEngine::Candidate> LevelingEngine::best(const LevelingView
   for (const auto& m : *v.monsters) {
     if (!m.selectable || skipped(m.id)) continue;
     if (!onlyTids_.empty() && !onlyTids_.contains(m.tid)) continue;
+    if (std::any_of(traps_.begin(), traps_.end(), [&](const platform::Vec3& t) {
+          return std::hypot(m.position.x - t.x, m.position.z - t.z) <= c_.trapRadiusM;
+        }))
+      continue;
     if (m.maxHp > 0 && m.hp <= 0) continue;            // dead
     if (m.hasTarget() && m.target != me.id) continue;  // someone else's fight
     int band = c_.maxLevelAbove - (clock_.monoMs() < penaltyUntilMs_ ? 1 : 0);
@@ -204,6 +208,7 @@ void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
       exec_.moveTo(
           {p.x + c_.escapeStepM * static_cast<float>(std::cos(a)), p.y, p.z + c_.escapeStepM * static_cast<float>(std::sin(a))});
       escapeUntilMs_ = now + c_.escapeMs;
+      escapeFrom_ = p;
       bus_.emit(ev::LevelingTargetSkipped{target_, targetTid_, "escape"});
     }
     return skip(target_, targetTid_, "unreachable", c_.unreachableSkipMs);
@@ -330,6 +335,20 @@ void LevelingEngine::tick(const LevelingView& v) {
     default: return;
   }
   if (now < escapeUntilMs_ && !attacker) return;  // walking out of a stuck spot
+  if (escapeUntilMs_ > 0) {
+    escapeUntilMs_ = 0;
+    const auto& p = v.host->position;
+    if (std::hypot(p.x - escapeFrom_.x, p.z - escapeFrom_.z) >= 3) {
+      escapeFailures_ = 0;
+    } else if (++escapeFailures_ >= 2) {
+      // Walled in (a pit among rocks): no walk gets out. Back to town; never hunt near here again.
+      escapeFailures_ = 0;
+      traps_.push_back(p);
+      exec_.castSkill(c_.recallSkill);
+      bus_.emit(ev::LevelingTargetSkipped{0, 0, "recall"});
+      return;
+    }
+  }
 
   if (attacker) return engage(*attacker, me, *v.host, true);
   if (auto* item = lootCandidate(v)) {
