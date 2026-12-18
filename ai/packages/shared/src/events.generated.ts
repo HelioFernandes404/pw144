@@ -164,6 +164,13 @@ export interface InventoryLow {
   capacity: number;
 }
 
+/** Another player has stayed inside the Hunting Ground for a while. */
+export interface LevelingGroundCrowded {
+  player_id: number;
+  distance_m: number;
+  seconds: number;
+}
+
 /** The attacked mob died; exp is the character's exp gain since the attack started. */
 export interface LevelingKill {
   tid: number;
@@ -379,6 +386,7 @@ export interface EventMap {
   "inventory.freed": InventoryFreed;
   "inventory.full": InventoryFull;
   "inventory.low": InventoryLow;
+  "leveling.ground_crowded": LevelingGroundCrowded;
   "leveling.kill": LevelingKill;
   "leveling.level_up": LevelingLevelUp;
   "leveling.loot_skipped": LevelingLootSkipped;
@@ -434,6 +442,7 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "inventory.freed": "host",
   "inventory.full": "host",
   "inventory.low": "host",
+  "leveling.ground_crowded": "leveling",
   "leveling.kill": "leveling",
   "leveling.level_up": "leveling",
   "leveling.loot_skipped": "leveling",

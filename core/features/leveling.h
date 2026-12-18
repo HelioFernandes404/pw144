@@ -41,6 +41,10 @@ struct LevelingConfig {
   std::int64_t lootWindowMs = 90'000;  // after the kill
   std::int64_t lootTimeoutMs = 20'000;
   std::int64_t pickupReissueMs = 3000;
+  double playerAvoidM = 25;             // never pick a mob this close to another player
+  std::int64_t crowdedMs = 2 * 60'000;  // a player inside the ground this long: ground_crowded
+  std::int64_t stuckMs = 15'000;        // no damage and not 1 m closer this long: unreachable
+  std::int64_t unreachableSkipMs = 5 * 60'000;
   std::int64_t potionGapMs = 10'000;  // potions heal over time
   std::int64_t selectTimeoutMs = 1500;
   int selectAttempts = 3;
@@ -61,6 +65,7 @@ struct LevelingView {
   std::optional<std::vector<game::Skill>> skills;
   std::optional<std::vector<game::InventoryItem>> items;
   std::optional<std::vector<game::GroundItem>> groundItems;
+  std::optional<std::vector<game::OtherPlayer>> players;
 };
 
 class LevelingEngine {
@@ -91,7 +96,8 @@ class LevelingEngine {
   };
   void engage(const game::Monster& m, const game::Character& me, const game::HostState& host, bool defending);
   void fight(const LevelingView& v, const game::Character& me);
-  void skip(std::uint32_t id, std::uint32_t tid, const std::string& reason);
+  void skip(std::uint32_t id, std::uint32_t tid, const std::string& reason, std::int64_t forMs = 0);
+  void watchCrowd(const LevelingView& v);
   bool skipped(std::uint32_t id) const;
   bool usePotion(const LevelingView& v);
   std::optional<Candidate> best(const LevelingView& v, const game::Character& me) const;
@@ -131,6 +137,12 @@ class LevelingEngine {
   std::uint32_t lootId_ = 0, lootTid_ = 0;
   std::int64_t lootStartMs_ = 0, lastPickupMs_ = 0;
   int looted_ = 0;
+  int lastTargetHp_ = 0;
+  double bestDist_ = 1e9;
+  std::int64_t lastProgressMs_ = 0;
+  std::map<std::uint32_t, std::int64_t> crowdSince_;
+  std::map<std::uint32_t, bool> crowdReported_;
+  int playersNear_ = 0;
 };
 
 }  // namespace tcg::features

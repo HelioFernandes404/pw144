@@ -536,7 +536,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                                 reader.monsters(*view.host),
                                 reader.skills(*view.host),
                                 reader.items(*view.host),
-                                reader.groundItems(*view.host)};
+                                reader.groundItems(*view.host),
+                                reader.players(*view.host)};
       leveling.tick(lv);
     }
     if (!ready || challenge.active() || hostMonitor.blocksRoute() ||

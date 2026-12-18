@@ -68,8 +68,8 @@ bool LevelingEngine::skipped(std::uint32_t id) const {
   return it != skipUntil_.end() && it->second > clock_.monoMs();
 }
 
-void LevelingEngine::skip(std::uint32_t id, std::uint32_t tid, const std::string& reason) {
-  skipUntil_[id] = clock_.monoMs() + c_.skipMs;
+void LevelingEngine::skip(std::uint32_t id, std::uint32_t tid, const std::string& reason, std::int64_t forMs) {
+  skipUntil_[id] = clock_.monoMs() + (forMs > 0 ? forMs : c_.skipMs);
   bus_.emit(ev::LevelingTargetSkipped{id, tid, reason});
   if (id == target_) target_ = 0;
   phase_ = Phase::Seeking;
@@ -104,6 +104,10 @@ std::optional<LevelingEngine::Candidate> LevelingEngine::best(const LevelingView
     if (m.hasTarget() && m.target != me.id) continue;  // someone else's fight
     if (m.level > me.level + c_.maxLevelAbove) continue;
     if (dist2d(m.position, c_.x, c_.z) > c_.radiusM) continue;
+    if (v.players && std::any_of(v.players->begin(), v.players->end(), [&](const game::OtherPlayer& p) {
+          return game::distance2d(p.position, m.position) < c_.playerAvoidM;
+        }))
+      continue;  // another player farms there
     auto t = templates_.find(m.tid);
     if (t == templates_.end() || t->second.exp <= 0 || t->second.hp <= 0) continue;  // critters, unknown
     double d = game::distance2d(m.position, v.host->position);
@@ -119,6 +123,9 @@ void LevelingEngine::engage(const game::Monster& m, const game::Character& me, c
   targetTid_ = m.tid;
   targetLevel_ = m.level;
   targetPos_ = m.position;
+  lastTargetHp_ = 0;
+  bestDist_ = game::distance2d(m.position, host.position);
+  lastProgressMs_ = now;
   engagedMs_ = lastSelectMs_ = lastAttackMs_ = now;
   selects_ = 1;
   selectedOnce_ = false;
@@ -166,6 +173,13 @@ void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
   // Another player hit it first (it is not at full HP and fights someone else).
   if (m->hasTarget() && m->target != me.id && m->maxHp > 0 && m->hp < m->maxHp) return skip(target_, targetTid_, "taken");
   if (now - engagedMs_ > c_.fightTimeoutMs) return skip(target_, targetTid_, "timeout");
+  // Stuck (behind a wall, unreachable spot): no damage dealt and not getting closer.
+  double d = game::distance2d(m->position, v.host->position);
+  bool damaged = m->maxHp > 0 && lastTargetHp_ > 0 && m->hp < lastTargetHp_;
+  if (m->maxHp > 0) lastTargetHp_ = m->hp;
+  if (damaged || d < bestDist_ - 1.0) lastProgressMs_ = now;
+  bestDist_ = std::min(bestDist_, d);
+  if (now - lastProgressMs_ > c_.stuckMs) return skip(target_, targetTid_, "unreachable", c_.unreachableSkipMs);
   if (me.selectedTarget != target_) return;
   if (v.skills && m->maxHp > 0 && now - lastCastMs_ >= c_.skillGapMs) {
     for (int id : c_.skills) {
@@ -195,6 +209,7 @@ void LevelingEngine::tick(const LevelingView& v) {
   lastLevel_ = me.level;
 
   if (usePotion(v) && phase_ == Phase::Stopped) return;
+  watchCrowd(v);
 
   const game::Monster* attacker = nullptr;
   double attackerD = 1e9;
@@ -267,6 +282,25 @@ void LevelingEngine::tick(const LevelingView& v) {
   if (auto b = best(v, me)) engage(*b->mob, me, *v.host, false);
 }
 
+void LevelingEngine::watchCrowd(const LevelingView& v) {
+  if (!v.players) return;
+  auto now = clock_.monoMs();
+  std::map<std::uint32_t, std::int64_t> still;
+  playersNear_ = 0;
+  for (const auto& p : *v.players) {
+    double d = dist2d(p.position, c_.x, c_.z);
+    if (d > c_.radiusM) continue;
+    ++playersNear_;
+    auto since = crowdSince_.count(p.id) ? crowdSince_[p.id] : now;
+    still[p.id] = since;
+    if (now - since >= c_.crowdedMs && !crowdReported_[p.id]) {
+      crowdReported_[p.id] = true;
+      bus_.emit(ev::LevelingGroundCrowded{p.id, d, (now - since) / 1000});
+    }
+  }
+  crowdSince_ = std::move(still);
+}
+
 const game::GroundItem* LevelingEngine::lootCandidate(const LevelingView& v) const {
   if (!v.groundItems || killSpots_.empty()) return nullptr;
   auto now = clock_.monoMs();
@@ -312,9 +346,13 @@ void LevelingEngine::loot(const LevelingView& v) {
 }
 
 nlohmann::json LevelingEngine::status() const {
-  nlohmann::json j{
-      {"phase", phaseName(phase_)}, {"paused", paused_}, {"kills", kills_},
-      {"looted", looted_},          {"exp", expTotal_},  {"ground", {{"x", c_.x}, {"z", c_.z}, {"radius_m", c_.radiusM}}}};
+  nlohmann::json j{{"phase", phaseName(phase_)},
+                   {"paused", paused_},
+                   {"kills", kills_},
+                   {"looted", looted_},
+                   {"players_near", playersNear_},
+                   {"exp", expTotal_},
+                   {"ground", {{"x", c_.x}, {"z", c_.z}, {"radius_m", c_.radiusM}}}};
   if (target_) j["target"] = {{"id", target_}, {"tid", targetTid_}, {"name", nameOf(targetTid_)}};
   return j;
 }

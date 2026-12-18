@@ -33,6 +33,11 @@ struct Mine {
   const MineInfo* info = nullptr;  // never null for values returned by mines()
 };
 
+struct OtherPlayer {
+  std::uint32_t id = 0;
+  Vec3 position;
+};
+
 struct GroundItem {
   std::uint32_t id = 0, tid = 0;  // tid = item id (elements.data)
   Vec3 position;
@@ -90,6 +95,8 @@ class GameReader {
   // re/notes/host-vitals-inventory.md
   std::optional<Vitals> vitals(const HostState& host) const;
   std::optional<InventorySpace> inventory(const HostState& host) const;
+  // Other players in view (re/notes/players.md).
+  std::optional<std::vector<OtherPlayer>> players(const HostState& host) const;
   // Items lying on the ground (matter objects with the ground-item flag).
   std::optional<std::vector<GroundItem>> groundItems(const HostState& host) const;
   // Occupied slots of the main pack.

@@ -89,6 +89,34 @@ std::optional<std::vector<Mine>> GameReader::mines(const HostState& h) const {
   return out;
 }
 
+std::optional<std::vector<OtherPlayer>> GameReader::players(const HostState& h) const {
+  auto man = m_.u32(h.world + off::world::player_manager);
+  if (!man || !*man || m_.u32(*man) != off::else_player_manager::vtable) return std::nullopt;
+  auto buckets = m_.u32(*man + off::else_player_manager::buckets);
+  auto count = m_.u32(*man + off::else_player_manager::bucket_count);
+  if (!buckets || !count || *count < 1 || *count > 4096) return std::nullopt;
+  std::vector<std::uint32_t> heads(*count);
+  if (!m_.read(*buckets, std::as_writable_bytes(std::span(heads)))) return std::nullopt;
+  std::vector<OtherPlayer> out;
+  std::unordered_set<std::uint32_t> seen;
+  for (auto node : heads) {
+    while (node) {
+      if (!seen.insert(node).second || seen.size() > 8192) return std::nullopt;  // changed mid-walk
+      auto next = m_.u32(node + off::hash_node::next);
+      auto obj = m_.u32(node + off::hash_node::object);
+      auto key = m_.u32(node + off::hash_node::key);
+      if (!next || !obj || !key) return std::nullopt;
+      node = *next;
+      if (!*obj || m_.u32(*obj) != off::else_player::vtable) continue;
+      auto id = m_.u32(*obj + off::else_player::id);
+      auto pos = m_.vec3(*obj + off::world_object::position);
+      if (!id || !pos || *id != *key || std::isnan(pos->x)) continue;
+      out.push_back(OtherPlayer{*id, *pos});
+    }
+  }
+  return out;
+}
+
 std::optional<std::vector<GroundItem>> GameReader::groundItems(const HostState& h) const {
   auto man = m_.u32(h.world + off::world::matter_manager);
   if (!man || !*man || m_.u32(*man) != off::object_manager::vtable) return std::nullopt;

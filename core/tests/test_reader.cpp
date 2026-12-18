@@ -206,3 +206,26 @@ TEST_CASE("GameReader lists items on the ground apart from Mines") {
   CHECK((*g)[0].tid == 8648);
   CHECK((*g)[0].position.z == 6);
 }
+
+TEST_CASE("GameReader lists other players") {
+  using test::WorldFixture;
+  WorldFixture w;
+  constexpr std::uint32_t kPm = 0x2320000, kB = 0x2321000, kN = 0x2322000, kP = 0x2323000;
+  w.zero(kPm, 0x4000);
+  w.mem.put<std::uint32_t>(WorldFixture::kWorld + offsets::world::player_manager, kPm);
+  w.mem.put<std::uint32_t>(kPm, offsets::else_player_manager::vtable);
+  w.mem.put<std::uint32_t>(kPm + offsets::else_player_manager::buckets, kB);
+  w.mem.put<std::uint32_t>(kPm + offsets::else_player_manager::bucket_count, 1);
+  w.mem.put<std::uint32_t>(kB, kN);
+  w.mem.put<std::uint32_t>(kN + offsets::hash_node::object, kP);
+  w.mem.put<std::uint32_t>(kN + offsets::hash_node::key, 0x70fb0);
+  w.mem.put<std::uint32_t>(kP, offsets::else_player::vtable);
+  w.mem.put<std::uint32_t>(kP + offsets::else_player::id, 0x70fb0);
+  w.mem.put<float>(kP + offsets::world_object::position, 2600.f);
+  game::GameReader r(w.mem);
+  auto ps = r.players(*r.host());
+  REQUIRE(ps);
+  REQUIRE(ps->size() == 1);
+  CHECK((*ps)[0].id == 0x70fb0);
+  CHECK((*ps)[0].position.x == 2600.f);
+}

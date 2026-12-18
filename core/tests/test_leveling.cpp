@@ -255,3 +255,34 @@ TEST_CASE("loot: an item that stays (another player's) is given up after the tim
   r.tick();
   CHECK(r.exec.count("pickup") == picks);  // ignored now
 }
+
+TEST_CASE("mobs near another player are left alone; a player staying in the ground is reported") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0), r.mob(3, 25091, 7, 30, 0)};
+  r.v.players = std::vector<game::OtherPlayer>{{0x70fb0, {5, 0, 0}}};
+  r.tick();
+  CHECK(r.exec.log[0] == "select 3");
+  r.eng.stop();
+  r.eng.start(8);
+  r.v.monsters->clear();
+  for (int i = 0; i < 26; ++i) r.tick(5000);
+  REQUIRE(r.bus.named("leveling.ground_crowded").size() == 1);
+  CHECK(r.bus.named("leveling.ground_crowded")[0].fields["player_id"] == 0x70fb0);
+}
+
+TEST_CASE("stuck on a target (no damage, not closer) for 15 s: unreachable, skipped for 5 min") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 20, 0)};
+  r.tick();
+  r.v.character->selectedTarget = 2;
+  (*r.v.monsters)[0].hp = 297;
+  (*r.v.monsters)[0].maxHp = 297;
+  r.v.host->position = {5, 0, 0};  // walked closer: progress
+  r.tick(5000);
+  for (int i = 0; i < 4; ++i) r.tick(4000);  // stays 15 m away, no damage
+  auto s = r.bus.named("leveling.target_skipped");
+  REQUIRE(s.size() == 1);
+  CHECK(s[0].fields["reason"] == "unreachable");
+  r.tick(120'000);
+  CHECK(r.exec.count("select") == 1);  // still ignored after 2 min
+}

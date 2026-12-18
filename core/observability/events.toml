@@ -268,3 +268,8 @@ fields = [["id", "uint"], ["tid", "uint"], ["duration_ms", "int"]]
 component = "leveling"
 description = "A dropped potion was given up and ignored (not picked up in time: likely another player's drop)."
 fields = [["id", "uint"], ["tid", "uint"], ["reason", "string"]]
+
+[events."leveling.ground_crowded"]
+component = "leveling"
+description = "Another player has stayed inside the Hunting Ground for a while."
+fields = [["player_id", "uint"], ["distance_m", "float"], ["seconds", "int"]]

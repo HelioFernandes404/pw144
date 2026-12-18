@@ -115,6 +115,7 @@ status = "confirmed"
 [structs.world.fields]
 world_id       = { offset = 0x90, type = "u32", status = "confirmed", note = "matches map_mines_world_id" }
 npc_manager    = { offset = 0x20, type = "ptr", status = "confirmed" }
+player_manager = { offset = 0x1c, type = "ptr", status = "confirmed", note = "CECPlayerMan; 0x510900 looks player ids up at +0x14; [+8]+0x28 = host" }
 matter_manager = { offset = 0x24, type = "ptr", status = "confirmed" }
 
 [structs.object_manager]
@@ -154,6 +155,20 @@ note   = "re/notes/combat-natives.md; hash map at +0x14 (0x510900 looks ids up t
 [structs.npc_manager.fields]
 buckets      = { offset = 0x20, type = "ptr", status = "confirmed", note = "live walk: 50 mobs, ids = nodes' keys" }
 bucket_count = { offset = 0x2c, type = "u32", status = "confirmed", note = "live 769" }
+
+[structs.else_player_manager]
+vtable = 0xe22680                     # CECPlayerMan
+status = "confirmed"
+note   = "re/notes/players.md"
+[structs.else_player_manager.fields]
+buckets      = { offset = 0x20, type = "ptr", status = "confirmed", note = "live: 769 buckets, one other player" }
+bucket_count = { offset = 0x2c, type = "u32", status = "confirmed" }
+
+[structs.else_player]
+vtable = 0xde9c70                     # CECElsePlayer
+status = "confirmed"
+[structs.else_player.fields]
+id = { offset = 0x4b8, type = "u32", status = "confirmed", note = "= the node key, like host.id" }
 
 [structs.npc]
 vtable = 0xdef3ac                     # CECMonster; CECNPCServer (service NPC) is 0xdefa58
