@@ -111,7 +111,7 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   auto& lv = section(doc, "leveling", c.mode == AccountConfig::Mode::Level);
   onlyKeys(lv, "leveling",
            {"ground", "radius_m", "skills", "hp_potions", "potion_hp_pct", "rest_hp_pct", "rest_mp_pct", "max_level_above",
-            "auto_rotation", "exclude_skills", "buffs", "buff_every_s", "mp_potion_pct"});
+            "auto_rotation", "exclude_skills", "buffs", "buff_every_s", "mp_potion_pct", "flee_hp_pct"});
   c.skillTable = root / "re" / "data" / "skills.jsonl";
   c.leveling.autoRotation = opt<bool>(lv, "leveling", "auto_rotation", c.leveling.autoRotation);
   c.leveling.buffEveryMs = opt<std::int64_t>(lv, "leveling", "buff_every_s", c.leveling.buffEveryMs / 1000) * 1000;
@@ -145,6 +145,7 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   };
   pct("potion_hp_pct", c.leveling.potionHpPct);
   pct("mp_potion_pct", c.leveling.mpPotionPct);
+  pct("flee_hp_pct", c.leveling.fleeHpPct);
   pct("rest_hp_pct", c.leveling.restHpPct);
   pct("rest_mp_pct", c.leveling.restMpPct);
   c.leveling.maxLevelAbove = static_cast<int>(opt<std::int64_t>(lv, "leveling", "max_level_above", c.leveling.maxLevelAbove));

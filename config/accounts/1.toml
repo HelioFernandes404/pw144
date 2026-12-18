@@ -52,4 +52,8 @@ skills = [1111]                 # always in the Rotation (Mercenary: Ataque Cont
 auto_rotation = true            # + every learned attack/curse skill of the class (re/data/skills.jsonl)
 exclude_skills = [167]          # Portal da Cidade: emergencies only (future)
 buffs = []                      # self-buffs between fights, e.g. 1097 (lv14), 1098 (lv19) once learned
+# Amuleto de Platina equipped: it refills HP below 50% (10 s interval), so potions only cover its gap.
+potion_hp_pct = 30
+rest_hp_pct = 20
+flee_hp_pct = 15
 # hp_potions / mp potions: default = every size, cheapest first (core/features/leveling.h)
