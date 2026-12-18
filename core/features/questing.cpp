@@ -151,6 +151,23 @@ void QuestEngine::plan(const QuestView& v) {
     h.x = best->x;
     h.z = best->z;
     if (hunt_ && hunt_->task == h.task && hunt_->tids == h.tids) h = *hunt_;  // keep the ground while hunting it
+    int progress = 0;
+    for (const auto& m : q.monsters) {
+      progress += m.killed;
+      if (m.dropItem && v.items)
+        for (const auto& it : *v.items)
+          if (it.tid == m.dropItem) progress += it.count;
+    }
+    auto now = clock_.monoMs();
+    if (!hunt_ || hunt_->task != q.id || progress != huntProgress_) {
+      huntProgress_ = progress;
+      huntProgressMs_ = now;
+    } else if (now - huntProgressMs_ > c_.huntStallMs) {
+      hunt_.reset();
+      huntProgress_ = -1;
+      task_ = q.id;
+      return refuse(q.id, "hunt_stalled");
+    }
     if (!hunt_ || !(*hunt_ == h)) {
       std::string tids;
       for (auto t : h.tids) tids += (tids.empty() ? "" : ",") + std::to_string(t);

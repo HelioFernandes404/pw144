@@ -171,3 +171,18 @@ TEST_CASE("quest: no progress toward the NPC for stuckMs is a long refusal") {
   r.tick(60 * 60'000);  // an hour later 20126 is still skipped
   CHECK(r.bus.named("quest.target_chosen").back().fields["task"] != 20126);
 }
+
+TEST_CASE("quest: a hunt without progress for huntStallMs is dropped for a while") {
+  Rig r;
+  r.v.active->push_back(killQuest(20126, 24979, 0, 1));
+  r.tick();
+  REQUIRE(r.eng.hunt());
+  r.tick(9 * 60'000);
+  r.v.active->back().monsters[0].killed = 0;
+  r.tick();
+  CHECK(r.eng.hunt());
+  r.tick(2 * 60'000);
+  CHECK_FALSE(r.eng.hunt());
+  REQUIRE(r.bus.named("quest.refused").size() == 1);
+  CHECK(r.bus.named("quest.refused")[0].fields["reason"] == "hunt_stalled");
+}

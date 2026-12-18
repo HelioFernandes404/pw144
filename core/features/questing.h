@@ -46,6 +46,7 @@ struct QuestConfig {
   std::int64_t replyTimeoutMs = 6000;
   std::int64_t helloGapMs = 800;  // hello, then the service
   std::int64_t refuseSkipMs = 30 * 60'000;
+  std::int64_t huntStallMs = 10 * 60'000;         // hunting with no kill/drop progress this long: give up for a while
   std::int64_t stuckMs = 30'000;                  // no 3 m of progress toward the NPC in this long: stuck
   std::int64_t unreachableSkipMs = 6 * 3600'000;  // another island, cliffs: retry much later
   int maxQuestLevelAbove = 0;                     // accept only levelMin <= level + this
@@ -113,6 +114,8 @@ class QuestEngine {
   QuestPoint dest_{};
   std::int64_t phaseMs_ = 0, lastMoveMs_ = 0, sentMs_ = 0, progressMs_ = 0;
   double bestDist_ = 0;
+  int huntProgress_ = -1;
+  std::int64_t huntProgressMs_ = 0;
   std::map<std::uint32_t, std::int64_t> skipUntil_;
   int accepted_ = 0, delivered_ = 0, refused_ = 0;
   std::string idleReason_, name_;
