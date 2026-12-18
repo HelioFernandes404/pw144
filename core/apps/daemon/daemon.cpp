@@ -239,8 +239,13 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     auto mobData = game::loadMobData(acc.original);
     questConfig.catalog = game::loadTaskFile(acc.original / "data" / "tasks.data");
     auto moves = std::make_shared<game::MoveMap>(acc.original / "maps" / "world" / "movemap");
+    // Same island on the movemap. Outside the movemap regions (about 1/3 of the world has one)
+    // nothing is known yet: let walking decide (docs/design/phase-0.5-navigation.md).
     questConfig.reachable = [moves](const features::QuestPoint& a, const features::QuestPoint& b) {
-      return moves->connected(a.x, a.z, b.x, b.z).value_or(true);  // unknown ground: let walking decide
+      return moves->connected(a.x, a.z, b.x, b.z).value_or(true);
+    };
+    levelingConfig.reachable = [moves](float ax, float az, float bx, float bz) {
+      return moves->connected(ax, az, bx, bz).value_or(true);
     };
     for (const auto& s : mobData.spawns) {
       if (s.map != "world") continue;
@@ -256,6 +261,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     for (const auto& g : features::buildHuntingGrounds(mobData, gf))
       if (!g.aggressive && !g.elite && !g.single)
         levelingConfig.grounds.push_back({g.x, g.z, g.radius, g.level, static_cast<int>(g.points.size()), g.name});
+    questConfig.monsterRank = game::rankMonsters(mobData.monsters);
+    for (auto& t : mobData.monsters) questConfig.monsterLevel[t.tid] = t.level;
     for (auto& t : mobData.monsters) templates.emplace(t.tid, t);
     levelingConfig.weapons = game::loadDaggers(acc.original);
     levelingConfig.skillTable = game::loadSkillTable(acc.skillTable);
@@ -273,6 +280,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   const auto questSkipsPath = acc.runDir / "quest-skips.json";
   if (std::ifstream in(questSkipsPath); in) quest.restoreSkips(json::parse(in, nullptr, false));
   int questRefusals = 0;
+  std::int64_t factsTriedMs = -60'000;
   std::optional<features::HuntRequest> questHunt;
   features::ChallengeCoordinator challenge(acc.challenge, exec, solver, bus, clock, !o.observe);
 
@@ -486,6 +494,18 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                                      {"monsters", mons}});
           }
           if (finished) out["finished"] = *finished;
+          features::QuestView qv{view.host, character, active, finished, std::nullopt, std::nullopt};
+          out["candidates"] = json::array();
+          for (const auto* t : quest.candidates(qv))
+            out["candidates"].push_back({{"id", t->id},
+                                         {"name", t->name},
+                                         {"method", t->method},
+                                         {"level", {t->levelMin, t->levelMax}},
+                                         {"exp", t->exp},
+                                         {"gold", t->gold},
+                                         {"giver_npc", t->giverNpc},
+                                         {"monsters", t->monsterTids}});
+          out["facts_loaded"] = quest.factsLoaded();
         }
         server.send(msg.client, out.dump());
       } else if (type == "move.to") {  // debug: only with the Route stopped (tcg route-stop)
@@ -645,6 +665,16 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     gathering.tick(view);
     if (questWanted && ready && quest.phase() == features::QuestEngine::Phase::Stopped) quest.start();
     quest.setPaused(!ready || challenge.active());
+    if (levelMode && ready && !quest.factsLoaded() && memory && memory->ok() && view.host &&
+        clock.monoMs() - factsTriedMs > 30'000) {
+      // Templates are static: read once the Client has loaded them (most tasks found).
+      factsTriedMs = clock.monoMs();
+      int found = game::fillTaskFacts(*memory, quest.catalog());
+      if (found * 2 > static_cast<int>(quest.catalog().size())) {
+        quest.setFactsLoaded();
+        bus.emit(ev::QuestFactsLoaded{static_cast<int>(quest.catalog().size()), found});
+      }
+    }
     if (questWanted && quest.phase() != features::QuestEngine::Phase::Stopped && memory && memory->ok() && view.host) {
       game::GameReader reader(*memory);
       features::QuestView qv{view.host,

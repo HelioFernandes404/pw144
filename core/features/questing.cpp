@@ -167,8 +167,44 @@ void QuestEngine::begin(std::uint32_t task, std::uint32_t npc, Service s, const 
                                   dist(v.host->position, *p)});
 }
 
-void QuestEngine::plan(const QuestView& v) {
+std::string QuestEngine::kindFilter(const game::TaskInfo& t, int level) const {
+  if (!c_.methods.contains(t.method)) return "method";
+  if (t.method == 1 && t.monsterCount <= 0) return "no_monsters";
+  if (t.timeLimitS > 0) return "timed";
+  if (t.teamMembers > 0) return "party";
+  for (auto tid : t.monsterTids) {
+    auto r = c_.monsterRank.find(tid);
+    if (r == c_.monsterRank.end()) continue;
+    if (r->second == game::MonsterRank::Boss) return "boss";
+    auto lv = c_.monsterLevel.find(tid);
+    if (r->second == game::MonsterRank::Elite && lv != c_.monsterLevel.end() && lv->second > level + c_.eliteMaxAbove)
+      return "elite";
+  }
+  if (factsLoaded_ && t.exp <= 0) return "no_exp";
+  return "";
+}
+
+std::vector<const game::TaskInfo*> QuestEngine::candidates(const QuestView& v) const {
+  std::vector<std::pair<double, const game::TaskInfo*>> out;
+  if (!v.character || !v.host || !v.finished || !v.active) return {};
   const auto& me = *v.character;
+  const auto& here = v.host->position;
+  for (const auto& t : c_.catalog) {
+    if (!t.giverNpc || skipped(t.id) || placeholderName(t.name) || !kindFilter(t, me.level).empty()) continue;
+    if (t.levelMin > me.level + c_.maxQuestLevelAbove || (t.levelMax > 0 && me.level > t.levelMax)) continue;
+    if (v.finished->contains(t.id) || findActive(*v.active, t.id)) continue;
+    auto p = nearestSpawn(t.giverNpc, here, c_.npcSpawns);
+    if (!p) continue;
+    double d = dist(here, *p);
+    if (d <= c_.giverMaxDistM) out.emplace_back(d, &t);
+  }
+  std::stable_sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  std::vector<const game::TaskInfo*> r;
+  for (auto& [d, t] : out) r.push_back(t);
+  return r;
+}
+
+void QuestEngine::plan(const QuestView& v) {
   const auto& here = v.host->position;
   auto reach = [&](std::uint32_t npc) {
     auto p = nearestSpawn(npc, here, c_.npcSpawns);
@@ -230,19 +266,15 @@ void QuestEngine::plan(const QuestView& v) {
     return;
   }
   hunt_.reset();
-  // 3. accept
-  const game::TaskInfo* pick = nullptr;
-  double pickDist = 0;
-  for (const auto& t : c_.catalog) {
-    if (!c_.methods.contains(t.method) || !t.giverNpc || skipped(t.id) || placeholderName(t.name)) continue;
-    if (t.method == 1 && t.monsterCount <= 0) continue;
-    if (t.levelMin > me.level + c_.maxQuestLevelAbove || (t.levelMax > 0 && me.level > t.levelMax)) continue;
-    if (v.finished->contains(t.id) || findActive(*v.active, t.id)) continue;
-    auto p = nearestSpawn(t.giverNpc, here, c_.npcSpawns);
-    if (!p) continue;
-    double d = dist(here, *p);
-    if (d > c_.giverMaxDistM) continue;
-    if (!pick || d < pickDist) pick = &t, pickDist = d;
+  // 3. accept: the planner's order when there is one, else the nearest giver
+  auto cands = candidates(v);
+  const game::TaskInfo* pick = cands.empty() ? nullptr : cands.front();
+  for (auto id : plan_) {
+    auto it = std::find_if(cands.begin(), cands.end(), [id](const game::TaskInfo* t) { return t->id == id; });
+    if (it != cands.end()) {
+      pick = *it;
+      break;
+    }
   }
   if (pick) return begin(pick->id, pick->giverNpc, Service::Accept, v);
   std::string reason = "no task to accept, hunt or deliver nearby";

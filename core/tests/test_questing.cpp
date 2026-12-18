@@ -321,3 +321,45 @@ TEST_CASE("movemap: the route walks around a wall") {
   CHECK(path.back().first == 7.5f);
   CHECK(path.back().second == -4.5f);
 }
+
+TEST_CASE("quest kind filters: timed, party, boss, high elite and no-exp tasks are left out") {
+  auto c = Rig::cfg();
+  c.monsterRank = {{1, game::MonsterRank::Boss}, {2, game::MonsterRank::Elite}, {3, game::MonsterRank::Elite}};
+  c.monsterLevel = {{1, 12}, {2, 15}, {3, 14}};
+  platform::FakeClock clock;
+  observability::RecordingBus bus;
+  test::FakeExecutor exec;
+  features::QuestEngine eng(c, exec, bus, clock);
+  game::TaskInfo t;
+  t.method = 1;
+  t.monsterCount = 1;
+  CHECK(eng.kindFilter(t, 12).empty());
+  t.timeLimitS = 900;
+  CHECK(eng.kindFilter(t, 12) == "timed");
+  t.timeLimitS = 0;
+  t.teamMembers = 3;
+  CHECK(eng.kindFilter(t, 12) == "party");
+  t.teamMembers = 0;
+  t.monsterTids = {1};
+  CHECK(eng.kindFilter(t, 12) == "boss");
+  t.monsterTids = {2};
+  CHECK(eng.kindFilter(t, 12) == "elite");  // 15 > 12 + 2
+  t.monsterTids = {3};
+  CHECK(eng.kindFilter(t, 12).empty());  // 14: within +2
+  t.monsterTids.clear();
+  eng.setFactsLoaded();
+  CHECK(eng.kindFilter(t, 12) == "no_exp");
+  t.exp = 600;
+  CHECK(eng.kindFilter(t, 12).empty());
+}
+
+TEST_CASE("quest planner order: accepts the planner's first eligible task instead of the nearest") {
+  Rig r;
+  r.eng.setPlan({20999, 20093, 20126});  // 20999: giver too far, passed over
+  r.tick();
+  REQUIRE(r.bus.named("quest.target_chosen").size() == 1);
+  CHECK(r.bus.named("quest.target_chosen")[0].fields["task"] == 20093);
+  auto ids = r.eng.candidates(r.v);
+  REQUIRE(ids.size() == 2);
+  CHECK(ids[0]->id == 20126);  // nearest giver first
+}

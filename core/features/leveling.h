@@ -97,6 +97,8 @@ struct LevelingConfig {
   std::vector<GroundCandidate> grounds;
   int groundTooLowBy = 2;
   double groundMaxDistM = 800, groundMinRadiusM = 40;
+  // Whether the character can walk from (ax, az) to (bx, bz): same island. Unset: always.
+  std::function<bool(float ax, float az, float bx, float bz)> reachable;
   double groundNearM = 300;  // the way back is blocked: switch to a ground this close to the character
   int groundMinPoints = 3;
   // Full DEX attribute points at every level: STR up to the class's weapon requirement, rest DEX.
@@ -226,6 +228,7 @@ class LevelingEngine {
   platform::Vec3 escapeFrom_{};
   std::vector<platform::Vec3> traps_;
   bool groundNear(const LevelingView& v, const game::Character& me);
+  bool reachable(const LevelingView& v, const LevelingConfig::GroundCandidate& g) const;
   void startEscape(const platform::Vec3& p, std::int64_t now);
   void avoidTraps();
   std::map<std::uint32_t, std::int64_t> lootIgnored_;

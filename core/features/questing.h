@@ -12,6 +12,7 @@
 // NPCs in memory, send NPC hello, then accept / return. The outcome is read back from the active
 // and finished lists; a refused task is skipped for refuseSkipMs.
 #include "features/executor.h"
+#include "game/mobs.h"
 #include "game/quests.h"
 #include "game/reader.h"
 #include "observability/event_bus.h"
@@ -54,6 +55,12 @@ struct QuestConfig {
   // Whether the character can walk from a to b (same island); unset: everything is reachable.
   std::function<bool(const QuestPoint& a, const QuestPoint& b)> reachable;
   int maxQuestLevelAbove = 0;  // accept only levelMin <= level + this
+  // Task kind filters (docs/design/phase-0.5-navigation.md): no timed or party tasks, no boss,
+  // elites only up to eliteMaxAbove levels over the character, no task without exp (once the
+  // facts are loaded from the Client; the Quest Planner may still pick one for its item).
+  std::unordered_map<std::uint32_t, game::MonsterRank> monsterRank;
+  std::unordered_map<std::uint32_t, int> monsterLevel;
+  int eliteMaxAbove = 2;
 };
 
 struct QuestView {
@@ -94,6 +101,18 @@ class QuestEngine {
   void restoreSkips(const nlohmann::json& j);
   int refusals() const { return refused_; }
 
+  // The catalog, to fill the facts read from the Client once per session (game::fillTaskFacts).
+  std::vector<game::TaskInfo>& catalog() { return c_.catalog; }
+  void setFactsLoaded() { factsLoaded_ = true; }
+  bool factsLoaded() const { return factsLoaded_; }
+  // Tasks the character could accept now, nearest giver first (kind, level, reach filters).
+  std::vector<const game::TaskInfo*> candidates(const QuestView& v) const;
+  // Quest Planner ranking: accept in this order (ids not eligible are passed over). Empty: nearest.
+  void setPlan(std::vector<std::uint32_t> order) { plan_ = std::move(order); }
+  const std::vector<std::uint32_t>& planOrder() const { return plan_; }
+  // Why a catalog task is not eligible by kind ("" = eligible).
+  std::string kindFilter(const game::TaskInfo& t, int level) const;
+
   // Objectives met (exposed for tests).
   static bool complete(const game::ActiveQuest& q, const std::vector<game::InventoryItem>* items);
 
@@ -108,6 +127,8 @@ class QuestEngine {
   std::optional<QuestPoint> nearestSpawn(std::uint32_t tid, const platform::Vec3& from,
                                          const std::unordered_map<std::uint32_t, std::vector<QuestPoint>>& m) const;
   bool skipped(std::uint32_t task) const;
+  bool factsLoaded_ = false;
+  std::vector<std::uint32_t> plan_;
 
   QuestConfig c_;
   ActionExecutor& exec_;

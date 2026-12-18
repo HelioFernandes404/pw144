@@ -464,7 +464,7 @@ bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& 
     int rel = g.level - me.level;
     if (rel < 0 || rel > std::min(2, band) || g.points < c_.groundMinPoints) continue;
     double d = dist2d(v.host->position, g.x, g.z);
-    if (d > c_.groundMaxDistM) continue;
+    if (d > c_.groundMaxDistM || !reachable(v, g)) continue;
     double score = d + (rel == 1 ? 0 : 150);
     if (score < bestScore) bestScore = score, best = &g, bestD = d;
   }
@@ -479,6 +479,10 @@ bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& 
   return true;
 }
 
+bool LevelingEngine::reachable(const LevelingView& v, const LevelingConfig::GroundCandidate& g) const {
+  return !c_.reachable || c_.reachable(v.host->position.x, v.host->position.z, static_cast<float>(g.x), static_cast<float>(g.z));
+}
+
 bool LevelingEngine::groundNear(const LevelingView& v, const game::Character& me) {
   if (!onlyTids_.empty() || !c_.autoGround) return false;
   int band = std::min(2, c_.maxLevelAbove);
@@ -489,7 +493,7 @@ bool LevelingEngine::groundNear(const LevelingView& v, const game::Character& me
     if (rel < -c_.groundTooLowBy || rel > band || g.points < c_.groundMinPoints) continue;
     if (dist2d({static_cast<float>(g.x), 0, static_cast<float>(g.z)}, c_.x, c_.z) <= c_.radiusM) continue;  // same ground
     double d = dist2d(v.host->position, g.x, g.z);
-    if (d < bestD) bestD = d, best = &g;
+    if (d < bestD && reachable(v, g)) bestD = d, best = &g;
   }
   if (!best) return false;
   c_.x = best->x;

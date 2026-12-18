@@ -180,6 +180,9 @@ monsters       = { offset = 0x357, type = "ptr", status = "confirmed", note = "a
 type           = { offset = 0x049, type = "u32", status = "confirmed", note = "checked < 0xd by 0x92d160" }
 time_limit     = { offset = 0x04d, type = "u32", status = "confirmed", note = "seconds; file: 983 of 11063 set (30, 60, 1800, 3600, 36000); 20126 = 900" }
 team_members   = { offset = 0x2c1, type = "u32", status = "confirmed", note = "count of 0x24-byte TEAM_MEM_WANTED entries (loader 0x929860); > 0 on 440 tasks = party required" }
+award_type     = { offset = 0x400, type = "u32", status = "confirmed", note = "0x922de0: 0/1 fixed (award_success), 2 by time ratio (award_by_ratio), 3 by item count (award_by_item); +0x404 = failure type" }
+award_by_ratio = { offset = 0x410, type = "ptr", status = "confirmed", note = "{u32 count, f32 ratio[5], AWARD_DATA* awards}" }
+award_by_item  = { offset = 0x418, type = "ptr", status = "confirmed", note = "{u32 count, u32 item, u32 threshold[5], AWARD_DATA* awards}" }
 award_success  = { offset = 0x408, type = "ptr", status = "confirmed", note = "AWARD_DATA 0x10d bytes (loader 0x928bd0); exp at +4 matched 20072 (+840) and 20073 (+855) live" }
 
 [structs.world]
@@ -353,6 +356,11 @@ method_wait     = 5       # hyp: wait time (0x38b)
 node_next       = 0x00    # task_manager hash node {next, u32 id, ATaskTempl*, hash}
 node_id         = 0x04
 node_template   = 0x08
+award_size      = 0x10d   # AWARD_DATA
+award_ratio_list = 0x18   # award_by_ratio: AWARD_DATA*
+award_item_list  = 0x1c   # award_by_item: AWARD_DATA*
+award_type_ratio = 2
+award_type_item  = 3
 award_gold      = 0x00    # AWARD_DATA
 award_exp       = 0x04
 monster_size    = 0x1e    # {u32 tid, u32 count, u32 drop item, u32 drop count, u8 common, ...}

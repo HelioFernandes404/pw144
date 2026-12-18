@@ -345,6 +345,11 @@ component = "quest"
 description = "Auto Leveling runs for a kill task: only its monsters, on their spawn area."
 fields = [["task", "uint"], ["tids", "string"], ["x", "float"], ["z", "float"]]
 
+[events."quest.facts_loaded"]
+component = "quest"
+description = "Exp, gold and wanted monsters of the task catalog read from the Client's template table, once per session."
+fields = [["tasks", "int"], ["found", "int"]]
+
 [events."quest.idle"]
 component = "quest"
 description = "No task to accept, hunt or deliver right now."

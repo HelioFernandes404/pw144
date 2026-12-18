@@ -155,4 +155,17 @@ TEST_CASE("task facts: template table lookup by id, award exp/gold and wanted mo
   CHECK(tasks[0].gold == 170);
   CHECK(tasks[0].monsterTids == std::vector<std::uint32_t>{2650, 2651});
   CHECK(tasks[1].exp == 0);
+
+  // By time ratio: the best of the listed awards.
+  constexpr std::uint32_t kList = 0x2326000, kArr = 0x2327000;
+  w.zero(kList, 0x1000);
+  w.zero(kArr, 0x1000);
+  w.mem.put<std::uint32_t>(kT + tt::award_type, k::award_type_ratio);
+  w.mem.put<std::uint32_t>(kT + tt::award_by_ratio, kList);
+  w.mem.put<std::uint32_t>(kList, 2);
+  w.mem.put<std::uint32_t>(kList + k::award_ratio_list, kArr);
+  w.mem.put<std::uint32_t>(kArr + k::award_exp, 1200);
+  w.mem.put<std::uint32_t>(kArr + k::award_size + k::award_exp, 600);
+  game::fillTaskFacts(w.mem, tasks);
+  CHECK(tasks[0].exp == 1200);
 }

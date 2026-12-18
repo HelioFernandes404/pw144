@@ -542,6 +542,18 @@ TEST_CASE("the way back to the ground is blocked: hunt at a ground near the char
   CHECK(r.exec.count("cast 167") == 0);
 }
 
+TEST_CASE("grounds on another island are never chosen") {
+  auto c = Rig::cfg();
+  c.grounds = {{0, 0, 30, 8, 6, "home"}, {520, 0, 30, 8, 6, "other island"}, {750, 0, 30, 8, 6, "same island"}};
+  c.reachable = [](float, float, float bx, float) { return bx != 520; };
+  Rig r(c);
+  r.v.monsters->clear();
+  r.v.host->position = {500, 0, 0};
+  for (int i = 0; i < 60 && r.bus.named("leveling.ground_changed").empty(); ++i) r.tick(4000);
+  REQUIRE(r.bus.named("leveling.ground_changed").size() == 1);
+  CHECK(r.bus.named("leveling.ground_changed")[0].fields["name"] == "same island");
+}
+
 TEST_CASE("the way back is blocked: walks the movemap route around the wall") {
   auto c = Rig::cfg();
   c.route = [](float, float, float, float) { return std::vector<std::pair<float, float>>{{500, 100}, {0, 0}}; };

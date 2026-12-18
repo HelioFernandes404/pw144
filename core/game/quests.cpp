@@ -2,6 +2,7 @@
 
 #include "game/mobs.h"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <fstream>
@@ -121,9 +122,20 @@ int fillTaskFacts(const platform::Memory& m, std::vector<TaskInfo>& tasks) {
     auto tp = taskTemplate(m, t.id);
     if (!tp) continue;
     ++found;
-    if (auto aw = m.u32(*tp + tt::award_success); aw && *aw) {
-      t.exp = static_cast<int>(m.u32(*aw + k::award_exp).value_or(0));
-      t.gold = static_cast<int>(m.u32(*aw + k::award_gold).value_or(0));
+    // The best award the task can give (0x922de0 picks one by time ratio or item count).
+    t.exp = t.gold = 0;
+    auto take = [&](std::uint32_t aw) {
+      t.exp = std::max(t.exp, static_cast<int>(m.u32(aw + k::award_exp).value_or(0)));
+      t.gold = std::max(t.gold, static_cast<int>(m.u32(aw + k::award_gold).value_or(0)));
+    };
+    auto type = m.u32(*tp + tt::award_type).value_or(0);
+    if (type == k::award_type_ratio || type == k::award_type_item) {
+      auto list = m.u32(*tp + (type == k::award_type_ratio ? tt::award_by_ratio : tt::award_by_item)).value_or(0);
+      auto n = list ? m.u32(list).value_or(0) : 0;
+      auto arr = list ? m.u32(list + (type == k::award_type_ratio ? k::award_ratio_list : k::award_item_list)).value_or(0) : 0;
+      for (std::uint32_t j = 0; arr && j < n && j < 5; ++j) take(arr + j * k::award_size);
+    } else if (auto aw = m.u32(*tp + tt::award_success); aw && *aw) {
+      take(*aw);
     }
     t.monsterTids.clear();
     auto n = m.u32(*tp + tt::monster_count).value_or(0);
