@@ -225,6 +225,20 @@ export interface LevelingOutOfPotions {
   max_hp: number;
 }
 
+/** The server did not apply the attribute points after the retries; not sent again until the unspent count changes. */
+export interface LevelingPointsFailed {
+  level: number;
+  unspent: number;
+}
+
+/** Unspent attribute points sent to the server, Full DEX: STR only up to the highest weapon requirement of the level, the rest DEX. */
+export interface LevelingPointsSpent {
+  level: number;
+  str: number;
+  agi: number;
+  str_target: number;
+}
+
 /** An HP potion was used. */
 export interface LevelingPotionUsed {
   tid: number;
@@ -422,6 +436,8 @@ export interface EventMap {
   "leveling.loot_skipped": LevelingLootSkipped;
   "leveling.looted": LevelingLooted;
   "leveling.out_of_potions": LevelingOutOfPotions;
+  "leveling.points_failed": LevelingPointsFailed;
+  "leveling.points_spent": LevelingPointsSpent;
   "leveling.potion_used": LevelingPotionUsed;
   "leveling.recovered": LevelingRecovered;
   "leveling.rest_ended": LevelingRestEnded;
@@ -482,6 +498,8 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "leveling.loot_skipped": "leveling",
   "leveling.looted": "leveling",
   "leveling.out_of_potions": "leveling",
+  "leveling.points_failed": "leveling",
+  "leveling.points_spent": "leveling",
   "leveling.potion_used": "leveling",
   "leveling.recovered": "leveling",
   "leveling.rest_ended": "leveling",

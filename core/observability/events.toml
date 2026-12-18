@@ -293,3 +293,13 @@ fields = [["deaths_in_row", "int"], ["level", "int"]]
 component = "leveling"
 description = "Back in the world after a death: meditating, then walking back to the Hunting Ground with a lower level band for a while."
 fields = [["hp", "int"], ["max_level_above", "int"], ["penalty_s", "int"]]
+
+[events."leveling.points_spent"]
+component = "leveling"
+description = "Unspent attribute points sent to the server, Full DEX: STR only up to the highest weapon requirement of the level, the rest DEX."
+fields = [["level", "int"], ["str", "int"], ["agi", "int"], ["str_target", "int"]]
+
+[events."leveling.points_failed"]
+component = "leveling"
+description = "The server did not apply the attribute points after the retries; not sent again until the unspent count changes."
+fields = [["level", "int"], ["unspent", "int"]]

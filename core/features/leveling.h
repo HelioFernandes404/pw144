@@ -12,6 +12,7 @@
 #include "features/executor.h"
 #include "game/mobs.h"
 #include "game/reader.h"
+#include "game/weapons.h"
 #include "observability/event_bus.h"
 #include "platform/clock.h"
 
@@ -55,6 +56,12 @@ struct LevelingConfig {
   // Death: HostMonitor revives in town; then meditate, walk back with the level band lowered by 1
   // for deathPenaltyMs. maxDeathsInRow deaths with fewer than killsToClearDeaths kills between: stop.
   int maxDeathsInRow = 3;
+  // Full DEX attribute points at every level: STR up to the class's weapon requirement, rest DEX.
+  bool autoPoints = true;
+  std::uint32_t classMask = game::weapon_essence::mercenary_mask;
+  std::vector<game::WeaponRequirement> weapons;  // loaded from elements.data by the Daemon
+  std::int64_t pointsRetryMs = 5000;
+  int pointsAttempts = 3;
   int killsToClearDeaths = 5;
   std::int64_t deathPenaltyMs = 30 * 60'000;
   std::int64_t potionGapMs = 10'000;  // potions heal over time
@@ -111,6 +118,7 @@ class LevelingEngine {
   void skip(std::uint32_t id, std::uint32_t tid, const std::string& reason, std::int64_t forMs = 0);
   void watchCrowd(const LevelingView& v);
   bool hasHpPotion(const LevelingView& v) const;
+  void spendPoints(const game::Character& me);
   void startFlee(const LevelingView& v, int attackers, const platform::Vec3& from);
   void startRest(const game::Vitals& vit);
   bool skipped(std::uint32_t id) const;
@@ -159,6 +167,8 @@ class LevelingEngine {
   std::map<std::uint32_t, bool> crowdReported_;
   int playersNear_ = 0;
   bool outOfPotions_ = false;
+  std::int64_t lastPointsMs_ = 0;
+  int pointsTries_ = 0, pointsFor_ = -1;  // sends for this unspent count
   std::int64_t fleeStartMs_ = 0;
   int deathsInRow_ = 0, killsSinceDeath_ = 0;
   std::int64_t penaltyUntilMs_ = 0;

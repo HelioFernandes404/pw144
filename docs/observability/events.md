@@ -237,6 +237,35 @@ Few free inventory slots left. Component: `host`.
 | `free` | int |
 | `capacity` | int |
 
+## `leveling.died`
+
+The character died while Auto Leveling; it revives in town, meditates and walks back (stops at max_deaths in a row). Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `deaths_in_row` | int |
+| `level` | int |
+
+## `leveling.flee_ended`
+
+The flight ended (no mob on us any more, or the time ran out); meditation follows. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `hp` | int |
+| `duration_ms` | int |
+| `reason` | string |
+
+## `leveling.flee_started`
+
+HP critical, no HP potion and mobs on us: running away from the Hunting Ground to meditate. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `hp` | int |
+| `max_hp` | int |
+| `attackers` | int |
+
 ## `leveling.ground_crowded`
 
 Another player has stayed inside the Hunting Ground for a while. Component: `leveling`.
@@ -296,6 +325,26 @@ HP is low and there is no HP potion left: Auto Leveling goes on, meditating at l
 | `hp` | int |
 | `max_hp` | int |
 
+## `leveling.points_failed`
+
+The server did not apply the attribute points after the retries; not sent again until the unspent count changes. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `level` | int |
+| `unspent` | int |
+
+## `leveling.points_spent`
+
+Unspent attribute points sent to the server, Full DEX: STR only up to the highest weapon requirement of the level, the rest DEX. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `level` | int |
+| `str` | int |
+| `agi` | int |
+| `str_target` | int |
+
 ## `leveling.potion_used`
 
 An HP potion was used. Component: `leveling`.
@@ -306,6 +355,16 @@ An HP potion was used. Component: `leveling`.
 | `hp` | int |
 | `max_hp` | int |
 | `left` | int |
+
+## `leveling.recovered`
+
+Back in the world after a death: meditating, then walking back to the Hunting Ground with a lower level band for a while. Component: `leveling`.
+
+| Field | Type |
+|---|---|
+| `hp` | int |
+| `max_level_above` | int |
+| `penalty_s` | int |
 
 ## `leveling.rest_ended`
 

@@ -35,6 +35,8 @@ class ActionExecutor {
   virtual bool castSkill(int /*skill*/) { return false; }
   virtual bool useItem(int /*slot*/) { return false; }
   virtual bool sit(bool /*down*/) { return false; }
+  // Spend attribute points (C2S 0x16); the server checks the unspent count.
+  virtual bool addStatusPoints(int /*vit*/, int /*intel*/, int /*str*/, int /*agi*/) { return false; }
   // Walk to an item on the ground and pick it up (Pickup mode 0).
   virtual bool pickup(std::uint32_t /*itemId*/) { return false; }
   // Debug: a raw executor command (Payload verb line). False when unsupported.

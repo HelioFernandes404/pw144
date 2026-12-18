@@ -29,6 +29,11 @@ struct FakeExecutor : features::ActionExecutor {
   bool castSkill(int s) override { return combat && (log.push_back("cast " + std::to_string(s)), true); }
   bool useItem(int slot) override { return combat && (log.push_back("useitem " + std::to_string(slot)), true); }
   bool sit(bool down) override { return combat && (log.push_back(down ? "sit" : "stand"), true); }
+  bool addStatusPoints(int vit, int intel, int str, int agi) override {
+    return combat && (log.push_back("points " + std::to_string(vit) + " " + std::to_string(intel) + " " + std::to_string(str) +
+                                    " " + std::to_string(agi)),
+                      true);
+  }
   bool pickup(std::uint32_t id) override { return combat && (log.push_back("pickup " + std::to_string(id)), true); }
   std::string last() const { return log.empty() ? "" : log.back(); }
   int count(const std::string& prefix) const {

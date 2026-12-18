@@ -32,6 +32,7 @@ class PayloadExecutor final : public ActionExecutor {
   bool useItem(int slot) override;
   bool sit(bool down) override;
   bool pickup(std::uint32_t itemId) override;
+  bool addStatusPoints(int vit, int intel, int str, int agi) override;
 
   bool helloSeen() const { return hello_; }
   const std::string& peerInfo() const { return peer_; }

@@ -361,3 +361,31 @@ TEST_CASE("at 30% HP with mobs on us and potions in the bag: keeps fighting, nev
   CHECK(r.exec.count("select") == 0);  // not attacked: meditate instead of a new fight
   CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
 }
+
+TEST_CASE("Full DEX points at level up: STR up to the weapon requirement, rest DEX; retried, then reported") {
+  features::LevelingConfig c = Rig::cfg();
+  c.weapons = {{1, 4, 5, 9, 32}, {2, 7, 7, 15, 32}, {3, 10, 9, 22, 32}};
+  Rig r(c);
+  r.v.character->level = 10;
+  r.v.character->str = 7;
+  r.v.character->unspentPoints = 5;
+  r.tick();
+  CHECK(r.exec.log[0] == "points 0 0 2 3");
+  auto e = r.bus.named("leveling.points_spent");
+  REQUIRE(e.size() == 1);
+  CHECK(e[0].fields["str_target"] == 9);
+  r.tick(1000);
+  CHECK(r.exec.count("points") == 1);  // waits for the server
+  r.tick(5000);
+  r.tick(5000);
+  CHECK(r.exec.count("points") == 3);
+  r.tick(5000);
+  r.tick(5000);
+  CHECK(r.exec.count("points") == 3);
+  CHECK(r.bus.named("leveling.points_failed").size() == 1);
+  r.v.character->unspentPoints = 0;
+  r.tick(5000);
+  r.v.character->unspentPoints = 5;  // next level
+  r.tick();
+  CHECK(r.exec.count("points") == 4);
+}

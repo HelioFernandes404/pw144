@@ -20,3 +20,8 @@ Equipped weapon read live: equipment pack (`host+0xf9c`) slot 0, item `+0x0c` ti
 Mercenary daggers, STR / DEX by required level: 4: 5/9 · 5: 6/12, 7/15 · 7: 6/16 · 10: 7/22,
 7/30 · 15: 10/38 · 19: 12/48 · 20: 14/62, 15/70 · 22: 15/68 · 25: 17/77, 19/92 · 30: 19/92 ·
 … · 100: 54/302.
+
+## In code (phase 0.4 step 7)
+
+`core/game/weapons.{h,cpp}`: `parseDaggers` scans elements.data for the major/sub dagger type pair (offset-independent) and `strengthTarget` takes the highest STR of the class mask up to a level. Test `real elements.data` checks the table above on the shipped file: level 4 → 5, 9 → 7, 15 → 10, 20 → 15.
+Auto Leveling spends unspent points with C2S 0x16, Full DEX: STR up to the target, the rest DEX.

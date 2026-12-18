@@ -234,6 +234,7 @@ void LevelingEngine::tick(const LevelingView& v) {
   auto now = clock_.monoMs();
   if (lastLevel_ && me.level > lastLevel_) bus_.emit(ev::LevelingLevelUp{me.level});
   lastLevel_ = me.level;
+  spendPoints(me);
 
   usePotion(v);
   watchCrowd(v);
@@ -327,6 +328,26 @@ void LevelingEngine::tick(const LevelingView& v) {
     return;
   }
   if (auto b = best(v, me)) engage(*b->mob, me, *v.host, false);
+}
+
+void LevelingEngine::spendPoints(const game::Character& me) {
+  if (!c_.autoPoints || me.unspentPoints <= 0) {
+    pointsFor_ = -1;
+    return;
+  }
+  auto now = clock_.monoMs();
+  if (me.unspentPoints != pointsFor_) pointsFor_ = me.unspentPoints, pointsTries_ = 0;
+  if (pointsTries_ > c_.pointsAttempts || (pointsTries_ && now - lastPointsMs_ < c_.pointsRetryMs)) return;
+  if (pointsTries_ == c_.pointsAttempts) {  // still unspent after the last send
+    ++pointsTries_;
+    bus_.emit(ev::LevelingPointsFailed{me.level, me.unspentPoints});
+    return;
+  }
+  int target = game::strengthTarget(c_.weapons, me.level, c_.classMask);
+  auto split = game::fullDexSplit(me.unspentPoints, me.str, target);
+  if (!exec_.addStatusPoints(0, 0, split.strength, split.agility)) return;
+  lastPointsMs_ = now;
+  if (++pointsTries_ == 1) bus_.emit(ev::LevelingPointsSpent{me.level, split.strength, split.agility, target});
 }
 
 bool LevelingEngine::hasHpPotion(const LevelingView& v) const {

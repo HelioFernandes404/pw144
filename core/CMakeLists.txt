@@ -53,7 +53,7 @@ add_library(tcg_platform STATIC
 target_include_directories(tcg_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tcg_platform PUBLIC tcg_warnings PkgConfig::ZSTD Threads::Threads)
 
-add_library(tcg_game STATIC game/catalog.cpp game/reader.cpp game/map_mines.cpp game/mobs.cpp game/pck.cpp game/client_prep.cpp)
+add_library(tcg_game STATIC game/catalog.cpp game/reader.cpp game/map_mines.cpp game/mobs.cpp game/weapons.cpp game/pck.cpp game/client_prep.cpp)
 add_dependencies(tcg_game tcg_generated)
 target_include_directories(tcg_game PUBLIC ${GEN} ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tcg_game PUBLIC tcg_platform ZLIB::ZLIB OpenSSL::Crypto)

@@ -10,6 +10,7 @@
 #include "game/map_mines.h"
 #include "game/mobs.h"
 #include "game/reader.h"
+#include "game/weapons.h"
 #include "observability/event_log.h"
 #include "platform/desktop.h"
 #include "platform/files.h"
@@ -226,9 +227,12 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   features::HostMonitor hostMonitor({}, exec, bus, clock);
   const bool levelMode = acc.mode == config::AccountConfig::Mode::Level;
   std::unordered_map<std::uint32_t, game::MonsterTemplate> templates;
-  if (levelMode)
+  auto levelingConfig = acc.leveling;
+  if (levelMode) {
     for (auto& t : game::loadMobData(acc.original).monsters) templates.emplace(t.tid, t);
-  features::LevelingEngine leveling(acc.leveling, std::move(templates), exec, bus, clock);
+    levelingConfig.weapons = game::loadDaggers(acc.original);
+  }
+  features::LevelingEngine leveling(levelingConfig, std::move(templates), exec, bus, clock);
   features::ChallengeCoordinator challenge(acc.challenge, exec, solver, bus, clock, !o.observe);
 
   // Incident triggers (ADR 0007).

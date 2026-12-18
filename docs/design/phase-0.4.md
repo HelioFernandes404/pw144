@@ -57,3 +57,5 @@ Live tests of levels 1 → 8 use a new character (Account `role` changed for tha
 - It stops only after 3 deaths in a row (step 8). Until step 8, a death stops it.
 - Mobs within 25 m of another player are not chosen. A player inside the ground for 2 min is reported (`leveling.ground_crowded`).
 - Stuck on a target (no damage dealt and not 1 m closer for 15 s): the target is unreachable and ignored for 5 min.
+- Full DEX points (step 7): at every tick with unspent points, STR goes up to the highest Mercenary dagger STR requirement of the current level (elements.data), and the rest goes to DEX. The points are sent once and re-sent every 5 s while still unspent; after 3 sends `leveling.points_failed` is reported.
+- Death (step 8): revive in town (C2S 0x04), meditate to 90%, walk back. For 30 min it uses a level band of +2 instead of +3. It stops after 3 deaths with fewer than 5 kills between them.
