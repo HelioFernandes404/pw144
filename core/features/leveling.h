@@ -74,7 +74,7 @@ struct LevelingConfig {
   std::int64_t escapeMs = 6000;
   int recallSkill = 167;   // Portal da Cidade: when stepping out fails twice, go back to town
   float trapClearM = 45;   // and keep the hunting ground's centre this far from it
-  float trapRadiusM = 12;  // and ignore mobs this close to the spot that trapped the character
+  float trapRadiusM = 30;  // and ignore mobs this close to the spot that trapped the character
   // Death: HostMonitor revives in town; then meditate, walk back with the level band lowered by 1
   // for deathPenaltyMs. maxDeathsInRow deaths with fewer than killsToClearDeaths kills between: stop.
   int maxDeathsInRow = 3;

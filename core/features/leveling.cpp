@@ -68,12 +68,14 @@ void LevelingEngine::setGround(double x, double z) {
 void LevelingEngine::avoidTraps() {
   // A ground centred next to a spot that walled the character in leads back into it: move the
   // centre away from each such spot until it is clear.
+  // The whole hunting circle stays trapRadiusM clear of the spot, not just its centre.
+  double clear = std::max<double>(c_.trapClearM, c_.radiusM + c_.trapRadiusM);
   for (const auto& t : traps_) {
     double dx = c_.x - t.x, dz = c_.z - t.z, d = std::hypot(dx, dz);
-    if (d >= c_.trapClearM) continue;
+    if (d >= clear) continue;
     if (d < 1) dx = 1, dz = 0, d = 1;
-    c_.x = t.x + dx / d * c_.trapClearM;
-    c_.z = t.z + dz / d * c_.trapClearM;
+    c_.x = t.x + dx / d * clear;
+    c_.z = t.z + dz / d * clear;
   }
 }
 
