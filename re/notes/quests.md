@@ -91,7 +91,7 @@ Tubarão". The tracker's own link uses `CECTracedTaskNPC` / `CECHPWorkTrace` (no
 
 `maps\world\movemap\r8_9-c6_6-l0.prmap` explains it: header `{u32 1, u32 size, u32 row bytes
 0x80, u32 rows 0x800, u32 width 0x400, u32 height 0x800, f32 cell 1.0}`, then 1 bit per 1 m cell,
-row 0 = north edge (z = -2560), column 0 = x 2048. Region r8–9 c6 holds **two islands**: the
+row 0 = **south** edge (z = -4608; corrected below), column 0 = x 2048. Region r8–9 c6 holds **two islands**: the
 Heliox's hunting island (north) and the one with the Ancião and Astuto de Hades (south), with sea
 between. Walking cannot reach them; the route needs a transport NPC (service not yet mapped).
 
@@ -119,6 +119,14 @@ between. Walking cannot reach them; the route needs a transport NPC (service not
 335 vs 461 with MSB). 4-connected labelling of r8_9-c6_6 gives the Heliox's island (299 057
 cells: village, 25101/25102/25106 spawns) and the Ancião/Astuto island (334 454 cells). NPC spots
 may sit on unwalkable cells (the Ancião's has none within 6 m), so lookups snap within 15 m.
+
+**Correction (2026-12-18): rows run south to north.** Fitting 3855 positions the Heliox stood on
+(snapshots) against the grid: row 0 at the north edge matches 51 % of them (chance), row 0 at the
+**south** edge 90 % (the rest are within the 15 m snap). With that orientation the village
+(2300, -3071 and 2877, -2941), the hunting grounds and the wall-blocked spot (2517, -3062) are one
+island (334 555 cells, 8-connected), the Ancião (2573.5, -4069.3) is still on another. The earlier
+"Heliox island 299 057 cells" was the mirror image. `MoveRegion::route` runs A* on this grid
+(8-connected, no corner cutting) to walk around walls the client's navigator stalls at.
 Points in another region file count as another landmass. `game::MoveMap` (core/game/movemap.h).
 
 ## Teleport (NPC transmit service) — packet known, not usable yet

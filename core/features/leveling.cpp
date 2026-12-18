@@ -337,21 +337,43 @@ void LevelingEngine::tick(const LevelingView& v) {
     case Phase::Returning: {
       if (attacker) {
         returnProgressMs_ = 0;
+        route_.clear();
         return engage(*attacker, me, *v.host, true);
       }
-      double d = dist2d(v.host->position, c_.x, c_.z);
-      if (d <= c_.radiusM * 0.5) {
+      if (dist2d(v.host->position, c_.x, c_.z) <= c_.radiusM * 0.5) {
         phase_ = Phase::Seeking;
         returnProgressMs_ = 0;
         returnStalls_ = 0;
+        route_.clear();
         return;
       }
+      // Following a walkable route around an obstacle: one waypoint at a time.
+      while (routeIdx_ < route_.size() &&
+             dist2d(v.host->position, route_[routeIdx_].first, route_[routeIdx_].second) <= c_.waypointM) {
+        ++routeIdx_;
+        returnProgressMs_ = 0;
+      }
+      if (routeIdx_ >= route_.size()) route_.clear();
+      double tx = route_.empty() ? c_.x : route_[routeIdx_].first, tz = route_.empty() ? c_.z : route_[routeIdx_].second;
+      double d = dist2d(v.host->position, tx, tz);
       if (returnProgressMs_ == 0 || d < returnBest_ - 3) returnProgressMs_ = now, returnBest_ = d;
       if (now - returnProgressMs_ > c_.returnStuckMs) {
-        // Against a wall on the way back: step aside; after a few, back to town.
+        // Against a wall on the way back: walk around it on the movemap; else step aside; at last,
+        // hunt somewhere near or go back to town.
         returnProgressMs_ = 0;
+        ++returnStalls_;
+        if (returnStalls_ == 1 && c_.route) {
+          route_ = c_.route(v.host->position.x, v.host->position.z, static_cast<float>(c_.x), static_cast<float>(c_.z));
+          routeIdx_ = 0;
+          if (!route_.empty()) {
+            lastMoveMs_ = now - c_.moveReissueMs;
+            bus_.emit(ev::LevelingTargetSkipped{0, 0, "route"});
+            return;
+          }
+        }
+        route_.clear();
         phase_ = Phase::Seeking;
-        if (++returnStalls_ >= 2) {
+        if (returnStalls_ >= 3) {
           returnStalls_ = 0;
           if (groundNear(v, me)) return;  // the way back is blocked: hunt where we are instead
           exec_.castSkill(c_.recallSkill);
@@ -366,7 +388,7 @@ void LevelingEngine::tick(const LevelingView& v) {
       }
       if (now - lastMoveMs_ >= c_.moveReissueMs) {
         lastMoveMs_ = now;
-        exec_.moveTo({static_cast<float>(c_.x), v.host->position.y, static_cast<float>(c_.z)});
+        exec_.moveTo({static_cast<float>(tx), v.host->position.y, static_cast<float>(tz)});
       }
       return;
     }

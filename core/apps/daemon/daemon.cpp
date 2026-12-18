@@ -247,6 +247,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       questConfig.npcSpawns[s.tid].push_back({s.x, s.y, s.z});  // NPCs and monsters share coord_data
       questConfig.mobSpawns[s.tid].push_back({s.x, s.y, s.z});
     }
+    levelingConfig.route = [moves](float ax, float az, float bx, float bz) { return moves->route(ax, az, bx, bz); };
     features::GroundFilter gf;  // candidates around the configured ground (one island)
     gf.xMin = acc.leveling.x - levelingConfig.groundMaxDistM - 200;
     gf.xMax = acc.leveling.x + levelingConfig.groundMaxDistM + 200;

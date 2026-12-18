@@ -1,8 +1,11 @@
 #include "game/movemap.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <limits>
+#include <queue>
 #include <regex>
 
 namespace tcg::game {
@@ -21,7 +24,8 @@ bool MoveRegion::contains(float x, float z) const {
 }
 
 std::uint32_t MoveRegion::islandAt(float x, float z, int snapM) const {
-  int c = static_cast<int>(std::floor(x - x0)), r = static_cast<int>(std::floor(zTop - z));
+  int c = static_cast<int>(std::floor(x - x0)),
+      r = height - 1 - static_cast<int>(std::floor(zTop - z));  // row 0 is the south edge
   std::uint32_t best = 0;
   int bestD = snapM * snapM + 1;
   for (int dr = -snapM; dr <= snapM; ++dr)
@@ -34,6 +38,86 @@ std::uint32_t MoveRegion::islandAt(float x, float z, int snapM) const {
       }
     }
   return best;
+}
+
+std::vector<std::uint32_t> MoveRegion::islandsNear(float x, float z, int snapM) const {
+  std::vector<std::uint32_t> out;
+  int c = static_cast<int>(std::floor(x - x0)), r = height - 1 - static_cast<int>(std::floor(zTop - z));
+  for (int dr = -snapM; dr <= snapM; ++dr)
+    for (int dc = -snapM; dc <= snapM; ++dc) {
+      int rr = r + dr, cc = c + dc;
+      if (rr < 0 || cc < 0 || rr >= height || cc >= width || dr * dr + dc * dc > snapM * snapM) continue;
+      auto id = island[static_cast<std::size_t>(rr) * static_cast<std::size_t>(width) + static_cast<std::size_t>(cc)];
+      if (id && std::find(out.begin(), out.end(), id) == out.end()) out.push_back(id);
+    }
+  return out;
+}
+
+std::vector<std::pair<float, float>> MoveRegion::route(float ax, float az, float bx, float bz, int snapM, int stepM) const {
+  auto cellOf = [&](float x, float z) {
+    return std::pair{static_cast<int>(std::floor(x - x0)), height - 1 - static_cast<int>(std::floor(zTop - z))};
+  };
+  auto [ac, ar] = cellOf(ax, az);
+  auto [bc, br] = cellOf(bx, bz);
+  auto w = static_cast<std::size_t>(width);
+  auto idx = [&](int c, int r) { return static_cast<std::size_t>(r) * w + static_cast<std::size_t>(c); };
+  auto inside = [&](int c, int r) { return c >= 0 && r >= 0 && c < width && r < height; };
+  std::vector<float> g(island.size(), std::numeric_limits<float>::infinity());
+  std::vector<std::uint32_t> from(island.size(), std::numeric_limits<std::uint32_t>::max());
+  using Node = std::pair<float, std::size_t>;
+  std::priority_queue<Node, std::vector<Node>, std::greater<>> open;
+  auto h = [&](std::size_t p) {
+    return std::hypot(static_cast<float>(static_cast<int>(p % w) - bc), static_cast<float>(static_cast<int>(p / w) - br));
+  };
+  for (int dr = -snapM; dr <= snapM; ++dr)
+    for (int dc = -snapM; dc <= snapM; ++dc) {
+      int c = ac + dc, r = ar + dr;
+      if (!inside(c, r) || dr * dr + dc * dc > snapM * snapM || !island[idx(c, r)]) continue;
+      auto p = idx(c, r);
+      g[p] = std::hypot(static_cast<float>(dc), static_cast<float>(dr));
+      open.push({g[p] + h(p), p});
+    }
+  std::size_t goal = std::numeric_limits<std::size_t>::max();
+  while (!open.empty()) {
+    auto [f, p] = open.top();
+    open.pop();
+    if (f - h(p) > g[p] + 1e-3f) continue;
+    int c = static_cast<int>(p % w), r = static_cast<int>(p / w);
+    if ((c - bc) * (c - bc) + (r - br) * (r - br) <= snapM * snapM) {
+      goal = p;
+      break;
+    }
+    for (int dr = -1; dr <= 1; ++dr)
+      for (int dc = -1; dc <= 1; ++dc) {
+        if (!dr && !dc) continue;
+        int nc = c + dc, nr = r + dr;
+        if (!inside(nc, nr) || !island[idx(nc, nr)]) continue;
+        if (dr && dc && (!island[idx(c + dc, r)] || !island[idx(c, r + dr)])) continue;  // no corner cutting
+        auto q = idx(nc, nr);
+        float ng = g[p] + ((dr && dc) ? 1.41421356f : 1.0f);
+        if (ng < g[q]) {
+          g[q] = ng;
+          from[q] = static_cast<std::uint32_t>(p);
+          open.push({ng + h(q), q});
+        }
+      }
+  }
+  if (goal == std::numeric_limits<std::size_t>::max()) return {};
+  std::vector<std::size_t> cells;
+  for (auto p = goal;; p = from[p]) {
+    cells.push_back(p);
+    if (from[p] == std::numeric_limits<std::uint32_t>::max()) break;
+  }
+  std::reverse(cells.begin(), cells.end());
+  std::vector<std::pair<float, float>> out;
+  auto world = [&](std::size_t p) {
+    return std::pair{x0 + static_cast<float>(p % w) + 0.5f,
+                     zTop - static_cast<float>(height - 1 - static_cast<int>(p / w)) - 0.5f};
+  };
+  for (std::size_t i = static_cast<std::size_t>(stepM); i < cells.size(); i += static_cast<std::size_t>(stepM))
+    out.push_back(world(cells[i]));
+  if (out.empty() || cells.size() % static_cast<std::size_t>(stepM) != 0) out.push_back(world(cells.back()));
+  return out;
 }
 
 std::optional<MoveRegion> parseMoveRegion(std::span<const std::byte> d, float x0, float zTop) {
@@ -108,9 +192,17 @@ std::optional<bool> MoveMap::connected(float ax, float az, float bx, float bz) {
   const auto* ra = region(ax, az);
   if (!ra) return std::nullopt;
   if (!ra->contains(bx, bz)) return false;  // another region file: another landmass
-  auto ia = ra->islandAt(ax, az);
-  if (!ia) return std::nullopt;  // the character is somewhere the map does not cover well
-  return ia == ra->islandAt(bx, bz);
+  auto ia = ra->islandsNear(ax, az);
+  if (ia.empty()) return std::nullopt;  // the character is somewhere the map does not cover well
+  for (auto id : ra->islandsNear(bx, bz))
+    if (std::find(ia.begin(), ia.end(), id) != ia.end()) return true;
+  return false;
+}
+
+std::vector<std::pair<float, float>> MoveMap::route(float ax, float az, float bx, float bz) {
+  const auto* ra = region(ax, az);
+  if (!ra || !ra->contains(bx, bz)) return {};
+  return ra->route(ax, az, bx, bz);
 }
 
 }  // namespace tcg::game

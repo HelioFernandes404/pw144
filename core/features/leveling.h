@@ -18,6 +18,7 @@
 #include "platform/clock.h"
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -72,11 +73,15 @@ struct LevelingConfig {
   int unreachableToEscape = 3;  // this many unreachable targets in a row: the character itself is stuck
   float escapeStepM = 15;       // then walk this far, a different compass direction each time
   std::int64_t escapeMs = 6000;
-  std::int64_t recallHoldMs = 15'000;   // stand still while Portal da Cidade casts (~10 s)
-  std::int64_t returnStuckMs = 45'000;  // no 3 m closer to the ground in this long: stuck on the way back
-  int recallSkill = 167;                // Portal da Cidade: when stepping out fails twice, go back to town
-  float trapClearM = 45;                // and keep the hunting ground's centre this far from it
-  float trapRadiusM = 30;               // and ignore mobs this close to the spot that trapped the character
+  std::int64_t recallHoldMs = 15'000;  // stand still while Portal da Cidade casts (~10 s)
+  std::int64_t returnStuckMs = 45'000;
+  // Walkable route (x, z waypoints) from a to b, e.g. game::MoveMap::route; empty when unknown.
+  std::function<std::vector<std::pair<float, float>>(float, float, float, float)> route;
+  double waypointM =
+      5;  // a route waypoint counts as reached this close  // no 3 m closer to the ground in this long: stuck on the way back
+  int recallSkill = 167;   // Portal da Cidade: when stepping out fails twice, go back to town
+  float trapClearM = 45;   // and keep the hunting ground's centre this far from it
+  float trapRadiusM = 30;  // and ignore mobs this close to the spot that trapped the character
   // Death: HostMonitor revives in town; then meditate, walk back with the level band lowered by 1
   // for deathPenaltyMs. maxDeathsInRow deaths with fewer than killsToClearDeaths kills between: stop.
   int maxDeathsInRow = 3;
@@ -215,6 +220,8 @@ class LevelingEngine {
   double returnBest_ = 0;
   int returnStalls_ = 0;
   bool returnEscape_ = false;
+  std::vector<std::pair<float, float>> route_;
+  std::size_t routeIdx_ = 0;
   std::int64_t recallHoldUntilMs_ = 0;
   platform::Vec3 escapeFrom_{};
   std::vector<platform::Vec3> traps_;

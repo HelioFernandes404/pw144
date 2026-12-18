@@ -514,7 +514,7 @@ TEST_CASE("stuck walking back to the ground: steps aside, then Portal da Cidade"
   for (int i = 0; i < 60 && r.exec.count("cast 167") == 0; ++i) r.tick(4000);
   int escapes = 0;
   for (auto& e : r.bus.named("leveling.target_skipped")) escapes += e.fields["reason"] == "escape";
-  CHECK(escapes == 1);
+  CHECK(escapes == 2);  // no movemap here: no route
   CHECK(r.exec.count("cast 167") == 1);
   CHECK(r.eng.traps().empty());  // a wall on the way back is no pit
 }
@@ -539,5 +539,23 @@ TEST_CASE("the way back to the ground is blocked: hunt at a ground near the char
   for (int i = 0; i < 60 && r.bus.named("leveling.ground_changed").empty(); ++i) r.tick(4000);
   REQUIRE(r.bus.named("leveling.ground_changed").size() == 1);
   CHECK(r.bus.named("leveling.ground_changed")[0].fields["name"] == "near me");
+  CHECK(r.exec.count("cast 167") == 0);
+}
+
+TEST_CASE("the way back is blocked: walks the movemap route around the wall") {
+  auto c = Rig::cfg();
+  c.route = [](float, float, float, float) { return std::vector<std::pair<float, float>>{{500, 100}, {0, 0}}; };
+  Rig r(c);
+  r.v.monsters->clear();
+  r.v.host->position = {500, 0, 0};
+  for (int i = 0; i < 20 && r.exec.last() != "moveto 500 100"; ++i) r.tick(4000);
+  CHECK(r.exec.last() == "moveto 500 100");
+  r.v.host->position = {500, 0, 98};
+  r.tick(4000);
+  CHECK(r.exec.last() == "moveto 0 0");
+  r.v.host->position = {2, 0, 2};
+  r.tick(4000);
+  r.tick(4000);
+  CHECK(r.eng.phase() != features::LevelingEngine::Phase::Returning);
   CHECK(r.exec.count("cast 167") == 0);
 }

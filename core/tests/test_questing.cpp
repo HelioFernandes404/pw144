@@ -222,7 +222,7 @@ TEST_CASE("quest: givers and spawns the character cannot walk to are ignored") {
   CHECK(bus.named("quest.target_chosen")[0].fields["task"] == 20093);
 }
 
-TEST_CASE("movemap: islands are labelled from the bit grid, LSB first, row 0 north") {
+TEST_CASE("movemap: islands are labelled from the bit grid, LSB first, row 0 south") {
   // 16 x 3 cells: row 0 = cells 0-2 and 5-7 walkable (two islands), row 1 = cell 2 links nothing new.
   std::vector<std::byte> f(28 + 2 * 3, std::byte{0});
   auto put = [&](std::size_t off, std::uint32_t v) { std::memcpy(f.data() + off, &v, 4); };
@@ -234,13 +234,14 @@ TEST_CASE("movemap: islands are labelled from the bit grid, LSB first, row 0 nor
   f[30] = std::byte{0b00000100};  // row 1: cell 2
   auto m = game::parseMoveRegion(f, 100, -10);
   REQUIRE(m);
-  auto a = m->islandAt(100.5f, -10.5f, 0), b = m->islandAt(106.5f, -10.5f, 0);
+  // zTop -10, 3 rows: row 0 (south) spans z -13..-12, row 1 -12..-11, row 2 -11..-10.
+  auto a = m->islandAt(100.5f, -12.5f, 0), b = m->islandAt(106.5f, -12.5f, 0);
   CHECK(a != 0);
   CHECK(b != 0);
   CHECK(a != b);
   CHECK(m->islandAt(102.5f, -11.5f, 0) == a);  // row 1, cell 2 joins island a
-  CHECK(m->islandAt(110.5f, -12.5f, 0) == 0);
-  CHECK(m->islandAt(103.5f, -10.5f, 1) == a);  // snaps to the nearest walkable cell
+  CHECK(m->islandAt(100.5f, -10.5f, 0) == 0);  // row 2 (north) is all blocked
+  CHECK(m->islandAt(103.5f, -12.5f, 1) == a);  // snaps to the nearest walkable cell
 }
 
 TEST_CASE("quest: a hunted task the server finishes by itself counts as delivered") {
@@ -298,4 +299,25 @@ TEST_CASE("quest: walks on to the NPC's real position when it stands away from i
   r.arrive(108, 0);
   r.tick();
   CHECK(r.exec.last() == "hello " + std::to_string(0x8010cd73));
+}
+
+TEST_CASE("movemap: the route walks around a wall") {
+  // 8 x 5 cells, row 0 south. A wall at column 4 in rows 0..3; row 4 (north) is open.
+  std::vector<std::byte> f(28 + 1 * 5, std::byte{0});
+  auto put = [&](std::size_t off, std::uint32_t v) { std::memcpy(f.data() + off, &v, 4); };
+  put(0, 1);
+  put(8, 1);  // row bytes
+  put(12, 5);
+  put(16, 8);
+  for (int r = 0; r < 4; ++r) f[28 + r] = std::byte{0b11101111};
+  f[28 + 4] = std::byte{0xff};
+  auto m = game::parseMoveRegion(f, 0, 0);  // x 0..8, z -5..0
+  REQUIRE(m);
+  auto path = m->route(0.5f, -4.5f, 7.5f, -4.5f, 0, 1);  // row 0, west to east
+  REQUIRE(!path.empty());
+  bool north = false;
+  for (auto [x, z] : path) north |= z > -1.0f;  // went through row 4
+  CHECK(north);
+  CHECK(path.back().first == 7.5f);
+  CHECK(path.back().second == -4.5f);
 }
