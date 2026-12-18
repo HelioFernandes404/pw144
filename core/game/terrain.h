@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <span>
@@ -36,6 +37,9 @@ struct TerrainRouteOptions {
   float swimCost = 3;
   float marginM = 150;  // search box around both ends
   float waypointM = 20;
+  // Where a movemap knows the ground, its walkable bit wins on land (walls, buildings); water is
+  // still swum. Returns nullopt where it has no data.
+  std::function<std::optional<bool>(float x, float z)> walkable;
 };
 struct TerrainLeg {
   float x = 0, z = 0;

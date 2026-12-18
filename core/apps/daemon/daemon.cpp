@@ -352,6 +352,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       if (legs.empty()) {
         game::TerrainRouteOptions opt;
         opt.waterLevel = kWaterLevel;
+        opt.walkable = [moves](float x, float z) { return moves->walkable(x, z); };
         for (const auto& l : terrain->route(ax, az, bx, bz, opt, avoid)) legs.push_back({l.x, l.z, l.swim});
       }
       return legs;

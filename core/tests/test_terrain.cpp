@@ -126,3 +126,19 @@ TEST_CASE("real terrain: from the town to the beach south-west, on land") {
   REQUIRE_FALSE(legs.empty());
   CHECK(std::hypot(legs.back().x - 2450, legs.back().z + 3950) < 4);
 }
+
+TEST_CASE("terrain route: the movemap's walls win on land") {
+  TempTerrain tt([](int, int) { return 220.0F; });  // flat
+  game::Terrain t(tt.dir);
+  game::TerrainRouteOptions o;
+  float wallX = TempTerrain::x(2);
+  o.walkable = [&](float x, float z) -> std::optional<bool> {
+    if (std::abs(x - wallX) < 3 && z > 5632.0F - 3 * 64) return false;  // a wall across rows 0..2
+    return true;
+  };
+  auto legs = t.route(TempTerrain::x(1), TempTerrain::z(1), TempTerrain::x(3), TempTerrain::z(1), o);
+  REQUIRE_FALSE(legs.empty());
+  bool south = false;
+  for (const auto& l : legs) south |= l.z < 5632.0F - 3 * 64;
+  CHECK(south);
+}

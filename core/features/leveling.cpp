@@ -485,6 +485,15 @@ bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& 
 void LevelingEngine::navigateBack(const LevelingView& v, const game::Character& me, std::int64_t now) {
   auto& nav = *c_.nav;
   if (now < navRetryAtMs_) return;  // a trip failed: stand a while (hazards learned, maybe a recall)
+  if (!navUsed_ && c_.reachable &&
+      !c_.reachable(v.host->position.x, v.host->position.z, static_cast<float>(c_.x), static_cast<float>(c_.z))) {
+    // The ground is on another island (e.g. the configured one): hunt at the nearest reachable one.
+    double save = c_.groundNearM;
+    c_.groundNearM = c_.groundMaxDistM;
+    bool switched = groundNear(v, me);
+    c_.groundNearM = save;
+    if (switched) return;
+  }
   if (!navUsed_ || navX_ != c_.x || navZ_ != c_.z) {
     nav.go(static_cast<float>(c_.x), static_cast<float>(c_.z), "leveling", v.host->position);
     navUsed_ = true;

@@ -594,3 +594,22 @@ TEST_CASE("with a Navigator the way back to the ground is its trip; a failed tri
   REQUIRE(r.bus.named("leveling.ground_changed").size() == 1);
   CHECK(r.bus.named("leveling.ground_changed")[0].fields["name"] == "near me");
 }
+
+TEST_CASE("with a Navigator, a ground on another island is swapped for a reachable one before walking") {
+  auto c = Rig::cfg();
+  c.grounds = {{0, 0, 30, 8, 6, "home"}, {700, 0, 30, 8, 6, "same island"}};
+  c.reachable = [](float, float, float bx, float) { return bx != 0; };  // home is across the sea
+  platform::FakeClock clock;
+  observability::RecordingBus bus;
+  test::FakeExecutor exec;
+  features::Navigator nav({}, exec, bus, clock);
+  c.nav = &nav;
+  Rig r(c);
+  r.v.monsters->clear();
+  r.v.host->position = {500, 0, 0};
+  for (int i = 0; i < 6 && bus.named("nav.started").empty(); ++i) r.tick(2000);
+  REQUIRE(r.bus.named("leveling.ground_changed").size() == 1);
+  CHECK(r.bus.named("leveling.ground_changed")[0].fields["name"] == "same island");
+  REQUIRE(bus.named("nav.started").size() == 1);
+  CHECK(bus.named("nav.started")[0].fields["x"] == 700);
+}

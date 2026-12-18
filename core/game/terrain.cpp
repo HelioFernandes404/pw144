@@ -135,6 +135,8 @@ std::vector<TerrainLeg> Terrain::route(float ax, float az, float bx, float bz, c
         float hq = H(nc, nr);
         if (!std::isfinite(hq)) continue;
         bool wq = water(hq);
+        if (!wq && o.walkable)
+          if (auto ok = o.walkable(wx(nc), wz(nr)); ok && !*ok) continue;  // a wall the movemap knows
         float len = (dr && dc ? 1.41421356F : 1.0F) * kCell;
         if (!wp && !wq && std::abs(hq - hp) > o.maxStepM * len / kCell) continue;  // too steep
         if (!wp && wq && hp - o.waterLevel > o.maxDropIntoWaterM) continue;        // cliff into the sea
