@@ -672,6 +672,12 @@ int run(const Options& o, const std::atomic<bool>& stop) {
           }
           if (finished) out["finished"] = *finished;
           features::QuestView qv{view.host, character, active, finished, std::nullopt, std::nullopt, std::nullopt};
+          out["rejected"] = quest.rejections(qv);
+          out["npcs"] = json::array();
+          if (qv.npcs)
+            for (const auto& n : *qv.npcs)
+              if (game::distance2d(n.position, view.host->position) < 40)
+                out["npcs"].push_back({{"nid", n.id}, {"tid", n.tid}, {"x", n.position.x}, {"z", n.position.z}});
           out["candidates"] = json::array();
           for (const auto* t : quest.candidates(qv))
             out["candidates"].push_back({{"id", t->id},

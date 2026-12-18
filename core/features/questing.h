@@ -40,15 +40,17 @@ struct QuestConfig {
   std::vector<game::TaskInfo> catalog;                                   // data\tasks.data
   std::unordered_map<std::uint32_t, std::vector<QuestPoint>> npcSpawns;  // NPC tid -> coord_data points
   std::unordered_map<std::uint32_t, std::vector<QuestPoint>> mobSpawns;  // monster tid -> points
-  // kill only: talk returns (method 3) are refused by the server with the current return call
-  // (live 2026-12-18, 0 of 9); back on once the talk completion is reverse-engineered.
-  std::set<int> methods{1};
+  std::set<int> methods{1, 3};                                           // kill, talk
   double giverMaxDistM = 900;  // only givers this close to the character (same island in practice)
   double huntRadiusM = 60;
   double npcRangeM = 3;  // NPC services need the character next to the NPC (5 m was refused at times)
   std::int64_t moveReissueMs = 3000;
   std::int64_t walkTimeoutMs = 4 * 60'000;
   std::int64_t replyTimeoutMs = 6000;
+  // Stand still this long before the hello: one sent while still walking gets every service of the
+  // session ignored (re/notes/quests.md, "Talk returns").
+  std::int64_t settleMs = 1000;
+  int serviceTries = 2;                           // hello + service again after a silent timeout, then refused
   std::int64_t helloGapMs = 1500;                 // hello, then the service
   std::int64_t refuseSkipMs = 2 * 3600'000;       // refused service (prerequisite, full bag...)
   std::int64_t huntStallMs = 10 * 60'000;         // hunting with no kill/drop progress this long: give up for a while
@@ -117,6 +119,8 @@ class QuestEngine {
   bool factsLoaded() const { return factsLoaded_; }
   // Tasks the character could accept now, nearest giver first (kind, level, reach filters).
   std::vector<const game::TaskInfo*> candidates(const QuestView& v) const;
+  // Why the tasks of the character's level are not candidates: reason -> {count, a few ids}.
+  nlohmann::json rejections(const QuestView& v) const;
   // Quest Planner ranking: accept in this order (ids not eligible are passed over). Empty: nearest.
   // The Quest Planner's answer: only these tasks, in this order (empty: none of them). Without a
   // plan (planner down) the nearest eligible task is taken; while one is asked for, wait a while.
@@ -171,6 +175,9 @@ class QuestEngine {
   std::uint32_t task_ = 0, npcTid_ = 0, npcId_ = 0;
   Service service_ = Service::Accept;
   QuestPoint dest_{};
+  platform::Vec3 standPos_{};
+  std::int64_t standMs_ = -1;  // since when the character stands at standPos_ (-1: walking)
+  int serviceTry_ = 0;
   std::int64_t phaseMs_ = 0, lastMoveMs_ = 0, sentMs_ = 0, progressMs_ = 0;
   double bestDist_ = 0;
   int huntProgress_ = -1;

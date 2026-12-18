@@ -159,6 +159,8 @@ void QuestEngine::begin(std::uint32_t task, std::uint32_t npc, Service s, const 
   phase_ = Phase::Walking;
   phaseMs_ = clock_.monoMs();
   lastMoveMs_ = 0;
+  standMs_ = -1;
+  serviceTry_ = 0;
   if (c_.nav && navUsed_) c_.nav->cancel();
   navUsed_ = false;
   progressMs_ = phaseMs_;
@@ -221,6 +223,49 @@ std::vector<const game::TaskInfo*> QuestEngine::candidates(const QuestView& v) c
   std::vector<const game::TaskInfo*> r;
   for (auto& [d, t] : out) r.push_back(t);
   return r;
+}
+
+nlohmann::json QuestEngine::rejections(const QuestView& v) const {
+  nlohmann::json out = nlohmann::json::object();
+  if (!v.character || !v.host || !v.finished || !v.active) return out;
+  const auto& me = *v.character;
+  auto add = [&](const std::string& why, std::uint32_t id) {
+    auto& e = out[why];
+    if (e.is_null()) e = {{"count", 0}, {"ids", nlohmann::json::array()}};
+    e["count"] = e["count"].get<int>() + 1;
+    if (e["ids"].size() < 8) e["ids"].push_back(id);
+  };
+  for (const auto& t : c_.catalog) {
+    if (!t.giverNpc || placeholderName(t.name)) continue;
+    if (t.levelMin > me.level + c_.maxQuestLevelAbove || (t.levelMax > 0 && me.level > t.levelMax)) continue;
+    if (t.levelMin + 15 < me.level) continue;  // long outgrown: noise
+    if (v.finished->contains(t.id)) {
+      add("finished", t.id);
+      continue;
+    }
+    if (findActive(*v.active, t.id)) {
+      add("active", t.id);
+      continue;
+    }
+    if (skipped(t.id)) {
+      add("skipped", t.id);
+      continue;
+    }
+    if (auto k = kindFilter(t, me.level); !k.empty()) {
+      add(k + (k == "method" ? ":" + std::to_string(t.method) : ""), t.id);
+      continue;
+    }
+    auto p = nearestSpawn(t.giverNpc, v.host->position, c_.npcSpawns);
+    if (!p) {
+      add("giver_unknown_or_unreachable", t.id);
+      continue;
+    }
+    if (dist(v.host->position, *p) > c_.giverMaxDistM)
+      add("giver_far", t.id);
+    else
+      add("candidate", t.id);
+  }
+  return out;
 }
 
 void QuestEngine::plan(const QuestView& v) {
@@ -328,7 +373,13 @@ void QuestEngine::walk(const QuestView& v) {
       }
       return;
     }
+    if (standMs_ < 0 || game::distance2d(v.host->position, standPos_) > 0.2) {
+      standPos_ = v.host->position;
+      standMs_ = now;
+    }
+    if (now - standMs_ < c_.settleMs) return;
     npcId_ = npc->id;
+    ++serviceTry_;
     if (!exec_.npcHello(npcId_)) return refuse(task_, "hello_failed");
     phase_ = Phase::Hello;
     phaseMs_ = now;
@@ -384,6 +435,13 @@ void QuestEngine::serve(const QuestView& v) {
     closeDialog();
     phase_ = Phase::Planning;
   } else if (now - sentMs_ > c_.replyTimeoutMs) {
+    if (serviceTry_ < c_.serviceTries) {  // no answer: talk again, standing still
+      closeDialog();
+      standMs_ = -1;
+      phase_ = Phase::Walking;
+      phaseMs_ = progressMs_ = now;
+      return;
+    }
     refuse(task_, service_ == Service::Accept ? "accept_refused" : "return_refused");
   }
 }

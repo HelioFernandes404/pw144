@@ -38,9 +38,11 @@ struct Rig {
     c.npcSpawns = {
         {24979, {{100, 0, 0}}}, {24977, {{200, 0, 0}}}, {24978, {{50, 0, 0}}}, {24964, {{10, 0, 0}}}, {99999, {{5000, 0, 0}}}};
     c.mobSpawns = {{25102, {{300, 0, 300}, {400, 0, 0}}}};
+    c.settleMs = 0;  // the standing-still wait and the retry have their own test
+    c.serviceTries = 1;
     return c;
   }
-  Rig() : eng(cfg(), exec, bus, clock) {
+  explicit Rig(features::QuestConfig c = cfg()) : eng(std::move(c), exec, bus, clock) {
     v.host = game::HostState{1, 2, {0, 0, 0}};
     v.character = game::Character{0x8d4c0, 12, 0, 0, 0, 0, 0, 0, 0};
     v.active = std::vector<game::ActiveQuest>{};
@@ -382,4 +384,25 @@ TEST_CASE("quest planner: an empty plan accepts nothing; a pending plan waits; n
   r.tick();
   REQUIRE(r.bus.named("quest.target_chosen").size() == 1);
   CHECK(r.bus.named("quest.target_chosen")[0].fields["task"] == 20126);
+}
+
+TEST_CASE("quest: talks to the NPC only once standing still, and once more after silence") {
+  auto c = Rig::cfg();
+  c.settleMs = 1000;
+  c.serviceTries = 2;
+  Rig r(c);
+  auto hellos = [&] {
+    return std::count_if(r.exec.log.begin(), r.exec.log.end(), [](const std::string& l) { return l.starts_with("hello"); });
+  };
+  r.tick();
+  for (int i = 0; i < 8; ++i) {  // in range, still walking
+    r.arrive(99.0F + 0.3F * static_cast<float>(i), 0);
+    r.tick();
+  }
+  CHECK(hellos() == 0);
+  for (int i = 0; i < 5; ++i) r.tick();
+  CHECK(hellos() == 1);
+  for (int i = 0; i < 200 && r.bus.named("quest.refused").empty(); ++i) r.tick();
+  CHECK(hellos() == 2);
+  CHECK(r.bus.named("quest.refused").size() == 1);
 }

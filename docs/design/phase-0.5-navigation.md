@@ -58,9 +58,6 @@ Done and live-tested on the Heliox:
 
 Still open:
 
-- Talk tasks (method 3): the server refused all 9 live returns sent like kill returns
-  (`0x5aad10`, choice 0). They are filtered out (`QuestConfig::methods = {1}`) until the talk
-  completion is reverse-engineered live.
 - Hazards are one world file (`hazards-world.json`), not one per map; they expire after 24 h.
 
 - Teleport-first crossing (world map / transmit service): not reverse-engineered yet; crossings

@@ -76,6 +76,20 @@ counter is compared with the count; otherwise the inventory count of the drop it
 dialog's task id, `0x80000007` builds the award (`0x927010`) and sends return with choice 0 when
 there are fewer than 2 choices, else opens the award dialog (`0x5aae60`, "Rdo_Award%d").
 
+## Talk returns: stand still first (live 2026-12-18)
+
+- Method 3 needs nothing before the return: the Client's can-finish check `0x6061e0` answers true
+  for it, and the periodic check `0x91fe00` skips it (`0x920226`).
+- The same hello + return (choice 0) was refused when the hello went out on entering the 3 m
+  range, still walking, and accepted in 0.4 s with the character standing (20485: +150 exp). With
+  a 1 s stand-still before the hello the engine delivered 20489, 20504, 20482 and 20476 and
+  accepted 20476, all at the first try. Accepts had been refused the same way.
+- Award `+0x0d` = u32 next task of the chain: 20482 -> 20483, 20485 -> 20486 (20486 became active
+  by itself on delivery). 20486 is method 2 (collect).
+- Service `0x80000008` sends `{u16 0x25, u32 8, u32 4, u32 task}`; meaning unknown.
+- Task notify is vtable slot `0x194` (`0x91e620`): `{u8 type, u16 task, ...}`, 1 = check finish,
+  3 = reach site.
+
 ## NPC positions
 
 - `configs.pck` → `configs\coord_data.txt` has `tid map x y z` rows for NPCs too (25122 Ancião:
