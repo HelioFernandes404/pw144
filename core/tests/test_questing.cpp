@@ -494,3 +494,39 @@ TEST_CASE("quest: across the water a paying hunt comes before a return without e
   REQUIRE(r.eng.hunt());
   CHECK(r.eng.hunt()->task == 20093);
 }
+
+TEST_CASE("quest: a task with several monsters hunts only what is missing, at that monster's spawns") {
+  auto c = Rig::cfg();
+  c.mobSpawns[1] = {{10, 0, 0}};
+  c.mobSpawns[2] = {{300, 0, 0}, {500, 0, 0}};
+  c.mobSpawns[3] = {{0, 0, 200}};
+  Rig r(c);
+  auto q = killQuest(20126, 24979, 0, 0);
+  q.monsters = {{1, 4, 0, 0, 0}, {2, 9, 0, 0, 0}, {3, 1, 0, 0, 0}};
+  r.v.active->push_back(q);
+  r.tick();
+  REQUIRE(r.eng.hunt());
+  CHECK(r.eng.hunt()->tids == std::set<std::uint32_t>{1, 2, 3});
+  CHECK(r.eng.hunt()->x == 10);
+  r.v.active->back().monsters[0].killed = 4;
+  r.tick();
+  CHECK(r.eng.hunt()->tids == std::set<std::uint32_t>{2, 3});
+  CHECK(r.eng.hunt()->z == 200);  // the nearest of what is left
+  r.v.active->back().monsters[2].killed = 1;
+  r.tick();
+  CHECK(r.eng.hunt()->tids == std::set<std::uint32_t>{2});
+  CHECK(r.eng.hunt()->x == 300);
+  // Nothing spawns there: the next spawn of the same monster, then back.
+  r.arrive(300, 0);
+  r.tick();
+  r.tick(3 * 60'000);
+  CHECK(r.eng.hunt()->x == 500);
+  r.arrive(500, 0);
+  r.tick();
+  r.tick(3 * 60'000);
+  CHECK(r.eng.hunt()->x == 300);
+  r.v.active->back().monsters[1].killed = 9;
+  r.tick();
+  CHECK_FALSE(r.eng.hunt());
+  CHECK(r.bus.named("quest.target_chosen").back().fields["action"] == "deliver");
+}

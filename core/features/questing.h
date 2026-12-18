@@ -62,7 +62,8 @@ struct QuestConfig {
   // Another island that a planned trip (swims included) gets to. Asked only when nothing is left to
   // do on this one. It may be slow: the Daemon caches it.
   std::function<bool(const QuestPoint& a, const QuestPoint& b)> crossable;
-  double waitExpPerMin = 250;  // wait for a rare monster while the task still pays this much (cap below)
+  double waitExpPerMin = 250;              // wait for a rare monster while the task still pays this much (cap below)
+  std::int64_t huntRotateMs = 2 * 60'000;  // no progress at one spawn this long: try the next one
   std::int64_t huntStallMaxMs = 45 * 60'000;
   int maxQuestLevelAbove = 0;  // accept only levelMin <= level + this
   // Task kind filters (docs/design/phase-0.5-navigation.md): no timed or party tasks, no boss,
@@ -164,7 +165,8 @@ class QuestEngine {
   void refuse(std::uint32_t task, const std::string& reason);
   void closeDialog();
   std::optional<QuestPoint> nearestSpawn(std::uint32_t tid, const platform::Vec3& from,
-                                         const std::unordered_map<std::uint32_t, std::vector<QuestPoint>>& m) const;
+                                         const std::unordered_map<std::uint32_t, std::vector<QuestPoint>>& m,
+                                         const std::vector<QuestPoint>& tried = {}) const;
   bool skipped(std::uint32_t task) const;
   bool factsLoaded_ = false;
   bool navUsed_ = false;
@@ -190,7 +192,9 @@ class QuestEngine {
   int huntProgress_ = -1;
   std::int64_t huntProgressMs_ = 0, huntStartMs_ = 0;
   bool huntArrived_ = false;
-  bool allowCross_ = false;  // this round looks at other islands too
+  std::int64_t huntGroundMs_ = -1;     // at this spawn since (or last progress there); -1: on the way
+  std::vector<QuestPoint> huntTried_;  // spawns without luck since the last progress
+  bool allowCross_ = false;            // this round looks at other islands too
   std::map<std::uint32_t, std::int64_t> skipUntil_;
   std::map<std::uint32_t, int> refusalsOf_;
   int accepted_ = 0, delivered_ = 0, refused_ = 0;

@@ -70,21 +70,21 @@ nlohmann::json QuestEngine::status() const {
   return j;
 }
 
+namespace {
+bool objectiveDone(const game::QuestMonster& m, const std::vector<game::InventoryItem>* items) {
+  if (!m.dropItem) return m.wanted > 0 && m.killed >= m.wanted;
+  if (!items) return false;
+  int have = 0;
+  for (const auto& it : *items)
+    if (it.tid == m.dropItem) have += it.count;
+  return have >= std::max(m.dropWanted, 1);
+}
+}  // namespace
+
 bool QuestEngine::complete(const game::ActiveQuest& q, const std::vector<game::InventoryItem>* items) {
   if (q.method == 3) return true;  // talk: done by talking to the deliver NPC
   if (q.method != 1 || q.monsters.empty()) return false;
-  for (const auto& m : q.monsters) {
-    if (m.dropItem) {
-      if (!items) return false;
-      int have = 0;
-      for (const auto& it : *items)
-        if (it.tid == m.dropItem) have += it.count;
-      if (have < std::max(m.dropWanted, 1)) return false;
-    } else if (m.wanted <= 0 || m.killed < m.wanted) {
-      return false;
-    }
-  }
-  return true;
+  return std::all_of(q.monsters.begin(), q.monsters.end(), [&](const auto& m) { return objectiveDone(m, items); });
 }
 
 nlohmann::json QuestEngine::skips() const {
@@ -136,20 +136,26 @@ void QuestEngine::refuse(std::uint32_t task, const std::string& reason) {
 }
 
 std::optional<QuestPoint> QuestEngine::nearestSpawn(std::uint32_t tid, const platform::Vec3& from,
-                                                    const std::unordered_map<std::uint32_t, std::vector<QuestPoint>>& m) const {
+                                                    const std::unordered_map<std::uint32_t, std::vector<QuestPoint>>& m,
+                                                    const std::vector<QuestPoint>& tried) const {
   auto it = m.find(tid);
   if (it == m.end()) return std::nullopt;
   std::optional<QuestPoint> best;
   QuestPoint here{from.x, from.y, from.z};
+  auto isTried = [&](const QuestPoint& p) {
+    return std::any_of(tried.begin(), tried.end(),
+                       [&](const QuestPoint& t) { return std::hypot(p.x - t.x, p.z - t.z) <= c_.huntRadiusM; });
+  };
   for (const auto& p : it->second) {
     if (best && dist(from, p) >= dist(from, *best)) continue;
+    if (isTried(p)) continue;
     if (c_.reachable && !c_.reachable(here, p)) continue;
     best = p;
   }
   if (best || !allowCross_ || !c_.crossable) return best;
   std::vector<QuestPoint> far;
   for (const auto& p : it->second)
-    if (dist(from, p) <= c_.giverMaxDistM) far.push_back(p);
+    if (dist(from, p) <= c_.giverMaxDistM && !isTried(p)) far.push_back(p);
   std::sort(far.begin(), far.end(), [&](const auto& a, const auto& b) { return dist(from, a) < dist(from, b); });
   for (std::size_t i = 0; i < far.size() && i < 3; ++i)  // route searches are slow: the nearest few
     if (c_.crossable(here, far[i])) return far[i];
@@ -334,18 +340,40 @@ bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
     if (q.method != 1 || q.monsters.empty() || skipped(q.id) || complete(q, v.items ? &*v.items : nullptr)) continue;
     std::optional<QuestPoint> best;
     HuntRequest h{q.id, 0, 0, c_.huntRadiusM, {}};
-    bool same = hunt_ && hunt_->task == q.id;  // chosen already: keep it while the character moves around
-    if (same) best = QuestPoint{static_cast<float>(hunt_->x), 0, static_cast<float>(hunt_->z)};
-    for (const auto& m : q.monsters) {
-      h.tids.insert(m.tid);
-      if (same) continue;
-      auto p = nearestSpawn(m.tid, here, c_.mobSpawns);
-      if (p && (!best || dist(here, *p) < dist(here, *best))) best = p;
+    // Only what is still missing: each finished objective moves the hunt to the next monster.
+    for (const auto& m : q.monsters)
+      if (!objectiveDone(m, v.items ? &*v.items : nullptr)) h.tids.insert(m.tid);
+    bool same = hunt_ && hunt_->task == q.id && hunt_->tids == h.tids;  // keep it while the character moves around
+    if (!same) huntTried_.clear(), huntGroundMs_ = -1;
+    auto nearest = [&] {
+      std::optional<QuestPoint> out;
+      for (auto tid : h.tids) {
+        auto p = nearestSpawn(tid, here, c_.mobSpawns, huntTried_);
+        if (p && (!out || dist(here, *p) < dist(here, *out))) out = p;
+      }
+      return out;
+    };
+    if (same) {
+      best = QuestPoint{static_cast<float>(hunt_->x), 0, static_cast<float>(hunt_->z)};
+      auto t = clock_.monoMs();
+      if (huntGroundMs_ < 0 && dist(here, *best) <= c_.huntRadiusM) huntGroundMs_ = t;
+      if (huntGroundMs_ >= 0 && t - std::max(huntGroundMs_, huntProgressMs_) > c_.huntRotateMs) {
+        huntTried_.push_back(*best);
+        auto next = nearest();
+        if (!next) {  // all tried: start over
+          huntTried_ = {*best};
+          next = nearest();
+        }
+        if (next && dist(here, *next) <= c_.giverMaxDistM) best = next, same = false;
+        huntGroundMs_ = same ? t : -1;
+      }
+    } else {
+      best = nearest();
     }
     if (!best || (!same && dist(here, *best) > c_.giverMaxDistM)) continue;
     h.x = best->x;
     h.z = best->z;
-    if (hunt_ && hunt_->task == h.task && hunt_->tids == h.tids) h = *hunt_;  // keep the ground while hunting it
+    if (same) h = *hunt_;
     int progress = 0;
     for (const auto& m : q.monsters) {
       progress += m.killed;
@@ -368,6 +396,7 @@ bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
     if (!hunt_ || hunt_->task != q.id || progress != huntProgress_) {
       huntProgress_ = progress;
       huntProgressMs_ = now;
+      huntTried_.clear();
     } else if (stalled) {
       hunt_.reset();
       huntProgress_ = -1;
