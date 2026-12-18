@@ -29,7 +29,9 @@ struct LevelingConfig {
   std::vector<int> skills{1111};                     // Rotation (Mercenary: Ataque Contínuo)
   std::vector<std::uint32_t> hpPotions{8617, 8618};  // preference order
   double potionHpPct = 50;
-  double restHpPct = 70, restMpPct = 50, restUntilPct = 95;
+  // Meditating inside the loop is off (0): potions handle HP in combat. Kept for the recovery after
+  // a death (step 8), where there are no mobs and HP starts low.
+  double restHpPct = 0, restMpPct = 0, restUntilPct = 95;
   int maxLevelAbove = 3;
   // HP, MP (Espírito) and hybrid (Recuperação) potions of every size (elements.data types
   // 1794/1795, 1802/1803, 1794/6514).
@@ -72,6 +74,8 @@ class LevelingEngine {
   void stop(const std::string& reason = "stopped");
   // While paused (Challenge open, not in world, dead) no command is sent.
   void setPaused(bool paused);
+  // Moves the Hunting Ground (e.g. to where the character stands); only while stopped.
+  void setGround(double x, double z);
   void tick(const LevelingView& view);
 
   Phase phase() const { return phase_; }

@@ -39,7 +39,7 @@ struct Rig {
             {25108, tmpl(25108, "Medusa", 9, 475, 47)},
             {30000, tmpl(30000, "Boss", 15, 5000, 900)}};
   }
-  Rig() : eng(cfg(), templates(), exec, bus, clock) {
+  explicit Rig(features::LevelingConfig c = cfg()) : eng(c, templates(), exec, bus, clock) {
     v.host = game::HostState{1, 2, {0, 0, 0}};
     v.action = game::ActionState{};
     v.character = game::Character{kMe, 8, 1000, 0, 7, 5, 7, 41, 0};
@@ -132,8 +132,20 @@ TEST_CASE("potion below 50% HP, then stop when none is left") {
   CHECK(r.eng.phase() == features::LevelingEngine::Phase::Stopped);
 }
 
-TEST_CASE("rest out of combat below 70% HP, retry sitting, stand when recovered") {
+TEST_CASE("no meditation in the loop by default: 64% HP keeps fighting") {
   Rig r;
+  r.v.vitals->hp = 180;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Fighting);
+  CHECK(r.exec.count("sit") == 0);
+}
+
+TEST_CASE("rest (when enabled) below 70% HP, retry sitting, stand when recovered") {
+  features::LevelingConfig c = Rig::cfg();
+  c.restHpPct = 70;
+  c.restMpPct = 50;
+  Rig r(c);
   r.v.vitals->hp = 180;  // 64%
   r.tick();
   CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);

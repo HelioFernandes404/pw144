@@ -270,7 +270,8 @@ int main(int argc, char** argv) {
       return print({{"monsters", data.monsters.size()}, {"spawns", data.spawns.size()}, {"grounds", arr}});
     }
     if (cmd == "level-start" || cmd == "level-stop")
-      return print(ask(account(a), {{"type", cmd == "level-start" ? "level.start" : "level.stop"}}));
+      return print(
+          ask(account(a), {{"type", cmd == "level-start" ? "level.start" : "level.stop"}, {"here", a.flags.count("here") > 0}}));
     if (cmd == "payload") {  // tcg payload --cmd "select 0x8010cc6b" (spaces become the verb's tabs)
       auto line = a.flag("cmd", "");
       std::replace(line.begin(), line.end(), ' ', '\t');

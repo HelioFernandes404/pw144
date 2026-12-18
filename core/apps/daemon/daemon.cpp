@@ -413,6 +413,10 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         server.send(msg.client, json{{"type", "ok"}}.dump());
       } else if (type == "level.start" || type == "level.stop") {
         levelWanted = type == "level.start" && levelMode && !o.observe;
+        if (levelWanted && req.value("here", false) && view.host) {
+          leveling.stop("ground_moved");
+          leveling.setGround(view.host->position.x, view.host->position.z);
+        }
         if (!levelWanted) leveling.stop();
         server.send(msg.client,
                     json{{"type", levelMode ? "ok" : "error"}, {"error", levelMode ? "" : "mode is not level"}}.dump());

@@ -52,6 +52,12 @@ void LevelingEngine::stop(const std::string& reason) {
 
 void LevelingEngine::setPaused(bool paused) { paused_ = paused; }
 
+void LevelingEngine::setGround(double x, double z) {
+  if (phase_ != Phase::Stopped) return;
+  c_.x = x;
+  c_.z = z;
+}
+
 std::string LevelingEngine::nameOf(std::uint32_t tid) const {
   auto it = templates_.find(tid);
   return it == templates_.end() ? std::string() : it->second.name;
@@ -245,7 +251,8 @@ void LevelingEngine::tick(const LevelingView& v) {
     phase_ = Phase::Looting;
     return;
   }
-  if (vit.hp * 100.0 < c_.restHpPct * vit.maxHp || (vit.maxMp > 0 && vit.mp * 100.0 < c_.restMpPct * vit.maxMp)) {
+  if ((c_.restHpPct > 0 && vit.hp * 100.0 < c_.restHpPct * vit.maxHp) ||
+      (c_.restMpPct > 0 && vit.maxMp > 0 && vit.mp * 100.0 < c_.restMpPct * vit.maxMp)) {
     phase_ = Phase::Resting;
     restStartMs_ = now;
     lastSitMs_ = now - c_.sitRetryMs;  // sit on the next tick
