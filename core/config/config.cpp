@@ -64,7 +64,7 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   } catch (const toml::parse_error& e) {
     bad(file.string(), std::string(e.description()));
   }
-  onlyKeys(doc, file.string(), {"account", "client", "route", "leveling", "session", "challenge", "observability"});
+  onlyKeys(doc, file.string(), {"account", "client", "route", "leveling", "session", "challenge", "observability", "market"});
   AccountConfig c;
 
   auto& a = section(doc, "account", true);
@@ -216,6 +216,15 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
     c.challenge.imageAt = {static_cast<int>(at->at(0).value_or(std::int64_t{0})),
                            static_cast<int>(at->at(1).value_or(std::int64_t{0}))};
   }
+
+  auto& mk = section(doc, "market", false);
+  onlyKeys(mk, "market", {"sell"});
+  if (auto* arr = mk["sell"].as_array())
+    for (auto& e : *arr) {
+      auto n = e.value<std::int64_t>();
+      if (!n || *n <= 0) bad("market", "sell must list positive item ids");
+      c.marketSell.push_back(static_cast<std::uint32_t>(*n));
+    }
 
   auto& o = section(doc, "observability", false);
   onlyKeys(o, "observability", {"run_dir", "incident_cap_gb", "retention_days", "no_gathering_incident_s"});

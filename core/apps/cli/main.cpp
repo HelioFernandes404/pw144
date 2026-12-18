@@ -241,12 +241,15 @@ int main(int argc, char** argv) {
       auto acc = account(a);
       json tids = json::array();
       std::string items = a.flag("item", "");
+      if (items == "sell")  // the account's [market] sell list
+        for (auto t : acc.marketSell) items += (items == "sell" ? "" : ",") + std::to_string(t);
+      if (items.rfind("sell", 0) == 0) items = items.substr(4);
       for (std::size_t p = 0; p < items.size();) {
         auto q = items.find(',', p);
         tids.push_back(std::stoul(items.substr(p, q - p)));
         p = q == std::string::npos ? items.size() : q + 1;
       }
-      if (tids.empty()) return print({{"error", "usage: tcg market --item TID[,TID...] [--buying] [--top N]"}});
+      if (tids.empty()) return print({{"error", "usage: tcg market --item TID[,TID...]|sell [--buying] [--top N]"}});
       int mode = a.flags.count("buying") ? 2 : 1;
       auto before = ask(acc, {{"type", "market.results"}});
       auto sent = ask(acc, {{"type", "market.search"}, {"mode", mode}, {"tids", tids}});

@@ -38,6 +38,10 @@ The request is sent with `send_packet` (`0x93c220`):
 
 `market <mode> <tid>...` sets `market_seq` + 1, `market_mode`, `market_pending = 0`, and `market_state = 0`. The state reaches 2 (or 5) only when this reply arrives, so the caller cannot read the previous search's results.
 
+## Reply cap
+
+A reply holds **at most 100 offers**, whatever the number of items asked. A 9-item search returned exactly 100, and the 32-item scan lost whole items. To get every offer, search one item at a time (or a few).
+
 ## Not used
 
 `0x9eba90` / `0x9eac60` (globals `0x11132e0` / `0x11132f8`) is a different TC144 busca snapshot. It stayed empty during searches.

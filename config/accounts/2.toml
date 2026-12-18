@@ -1,0 +1,61 @@
+# Account 2 profile. Paths are relative to the repository root unless absolute or ~/.
+[account]
+id = 2
+role = ""                       # character name (fill in)
+area = "The Classic PW"         # server group, not the server name
+keyring_app = "theclassicpw-2"   # secret-tool lookup app <keyring_app> campo usuario|senha
+mode = "level"                  # "gather" (Route) | "level" (Auto Leveling); one activity per Account
+
+[client]
+original = "The Classic PW 1.4.4"   # never modified
+copy = "build/clients/account-2"
+wineprefix = "~/.local/share/wineprefixes/theclassicpw"
+choose_click = [379, 716]           # "Escolher" on the server list (911x1023 window)
+executor = "payload"                # "bridge" = Lua Bridge fallback
+no_tree_collision = true            # trees.pck <-> grasses.pck in the copy
+# payload_port = 47101              # default 47100 + account id
+
+[route]
+# Route Area (x, z polygon). Provisional rectangle over the west of the Floresta island; the
+# real outline is drawn with the user (phase 0.3 step 4).
+area = [[2150, -2690], [2500, -2690], [2500, -3430], [2150, -3430]]
+map_refresh_s = 30
+radius_m = 30                       # fallback patrol only
+categories = ["wood", "metal", "stone", "energy", "herb"]
+# weights = { metal = 1, wood = 1 }  # optional, default 1; 0 excludes a category
+# Fallback patrol when the server's map list is unavailable (x, z in metres).
+waypoints = [
+  [2335, -3060], [2400, -3048], [2410, -3088], [2408, -3111],
+  [2344, -3131], [2330, -3122], [2341, -2984], [2330, -2981],
+]
+
+[session]
+backoff_s = [60, 120, 300, 600]
+login_timeout_s = 240
+bridge_stale_s = 120
+
+[challenge]
+max_attempts = 4
+solve_timeout_s = 60
+image_at = [331, 399]     # Challenge image once its dialog is placed (911x1023 window)
+
+[market]
+# High-tier gathered materials worth selling to buy shops (scan 2026-12-18, ~6-11k each):
+# Esmeril, Coque Refinado, Aco Damasco, Essencia de Madeira, Aco Temperado, Liga de Aco,
+# Tabua de Qualidade, Coque, Po de Coridon. Check prices: tcg market --item TID --buying
+sell = [809, 819, 804, 799, 802, 803, 798, 818, 808]
+
+[observability]
+run_dir = "runs/account-2"
+incident_cap_gb = 100
+retention_days = 30
+no_gathering_incident_s = 300
+
+[leveling]                      # Auto Leveling (docs/design/phase-0.4.md)
+ground = [2685, -2760]          # placeholder: start with `tcg level-start --account 2 --here`
+radius_m = 40
+skills = [1111]                 # always in the Rotation (Mercenary: Ataque Continuo)
+auto_rotation = true            # + every learned attack/curse skill of the class (re/data/skills.jsonl)
+exclude_skills = [167]          # Portal da Cidade: emergencies only (future)
+buffs = []                      # self-buffs between fights, e.g. 1097 (lv14), 1098 (lv19) once learned
+# hp_potions / mp potions: default = every size, cheapest first (core/features/leveling.h)

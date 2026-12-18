@@ -8,6 +8,7 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace tcg::config {
 
@@ -40,6 +41,9 @@ struct AccountConfig {
   std::uint64_t incidentCapBytes = 100ull << 30;
   int retentionDays = 30;
   std::int64_t noGatheringIncidentMs = 5 * 60'000;
+
+  // [market] sell: material tids worth selling to player buy shops (tcg market --buying).
+  std::vector<std::uint32_t> marketSell;
 
   std::filesystem::path logsDir() const { return copy / "logs"; }
 };

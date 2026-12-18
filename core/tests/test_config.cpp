@@ -69,3 +69,9 @@ TEST_CASE("mode and [leveling]") {
   badMode.replace(badMode.find("role = \"Nick\""), 13, "role = \"Nick\"\nmode = \"pvp\"");
   CHECK_THROWS(config::loadAccount(write(badMode), "/r"));
 }
+
+TEST_CASE("[market] sell list") {
+  auto c = config::loadAccount(std::filesystem::path(TCG_SOURCE_DIR) / "config/accounts/1.toml", TCG_SOURCE_DIR);
+  REQUIRE(c.marketSell.size() == 9);
+  CHECK(c.marketSell[0] == 809u);
+}
