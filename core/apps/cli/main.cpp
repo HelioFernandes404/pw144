@@ -91,7 +91,7 @@ json ask(const tcg::config::AccountConfig& c, const json& req) {
 json stats(const tcg::config::AccountConfig& c, double hours) {
   auto cutoff = tcg::platform::isoUtc(tcg::platform::SystemClock().epochMs() - static_cast<std::int64_t>(hours * 3600'000));
   json byMaterial = json::object(), failReasons = json::object(), challenges = json::object(), disconnects = json::object();
-  json gone = json::object(), respawn = json::object();
+  json gone = json::object(), respawn = json::object(), aiCalls = json::object(), nav = json::object();
   int gathered = 0, failed = 0, sessions = 0, incidents = 0;
   std::string first, last;
   std::vector<fs::path> files;
@@ -142,6 +142,17 @@ json stats(const tcg::config::AccountConfig& c, double hours) {
         r["max_s"] = std::max(r["max_s"].get<int>(), v);
       } else if (name == "incident.recorded") {
         ++incidents;
+      } else if (name == "ai.call") {
+        auto& a = aiCalls[e.value("agent", "?")];
+        if (a.is_null()) a = {{"calls", 0}, {"failed", 0}, {"input_tokens", 0}, {"output_tokens", 0}, {"cost_usd", 0.0}};
+        a["calls"] = a["calls"].get<int>() + 1;
+        if (!e.value("ok", false)) a["failed"] = a["failed"].get<int>() + 1;
+        a["input_tokens"] = a["input_tokens"].get<std::int64_t>() + e.value("input_tokens", 0);
+        a["output_tokens"] = a["output_tokens"].get<std::int64_t>() + e.value("output_tokens", 0);
+        a["cost_usd"] = std::round((a["cost_usd"].get<double>() + e.value("cost_usd", 0.0)) * 1e4) / 1e4;
+      } else if (name.rfind("nav.", 0) == 0) {
+        auto key = name == "nav.stuck" ? "stuck_" + e.value("step", std::string{"?"}) : name.substr(4);
+        nav[key] = nav.value(key, 0) + 1;
       }
     }
   }
@@ -158,6 +169,8 @@ json stats(const tcg::config::AccountConfig& c, double hours) {
           {"mines_gone", gone},
           {"respawn_by_material", respawn},
           {"challenges", challenges},
+          {"ai_calls", aiCalls},
+          {"navigation", nav},
           {"disconnects", disconnects},
           {"incidents", incidents}};
 }
