@@ -456,3 +456,21 @@ TEST_CASE("ground at the character's level: stays") {
   r.tick();
   CHECK(r.bus.named("leveling.ground_changed").empty());
 }
+
+TEST_CASE("three unreachable targets in a row: the character steps out of where it is stuck") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 20, 0), r.mob(3, 25092, 7, 0, 20), r.mob(4, 25092, 7, -20, 0)};
+  for (std::uint32_t id : {2u, 3u, 4u}) {
+    r.tick();
+    r.v.character->selectedTarget = id;
+    for (auto& m : *r.v.monsters) m.hp = m.maxHp = 297;
+    for (int i = 0; i < 5; ++i) r.tick(4000);  // never closer, no damage
+    r.v.character->selectedTarget = 0;
+  }
+  auto s = r.bus.named("leveling.target_skipped");
+  REQUIRE(s.size() >= 4);
+  int escapes = 0;
+  for (auto& e : s) escapes += e.fields["reason"] == "escape";
+  CHECK(escapes == 1);
+  CHECK(r.exec.count("moveto 15 0") == 1);  // first escape: east, 15 m
+}

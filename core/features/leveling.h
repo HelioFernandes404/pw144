@@ -69,6 +69,9 @@ struct LevelingConfig {
   std::int64_t crowdedMs = 2 * 60'000;  // a player inside the ground this long: ground_crowded
   std::int64_t stuckMs = 15'000;        // no damage and not 1 m closer this long: unreachable
   std::int64_t unreachableSkipMs = 5 * 60'000;
+  int unreachableToEscape = 3;  // this many unreachable targets in a row: the character itself is stuck
+  float escapeStepM = 15;       // then walk this far, a different compass direction each time
+  std::int64_t escapeMs = 6000;
   // Death: HostMonitor revives in town; then meditate, walk back with the level band lowered by 1
   // for deathPenaltyMs. maxDeathsInRow deaths with fewer than killsToClearDeaths kills between: stop.
   int maxDeathsInRow = 3;
@@ -193,6 +196,8 @@ class LevelingEngine {
     std::int64_t ms;
   };
   std::vector<KillSpot> killSpots_;
+  int unreachableRow_ = 0, escapes_ = 0;
+  std::int64_t escapeUntilMs_ = 0;
   std::map<std::uint32_t, std::int64_t> lootIgnored_;
   std::uint32_t lootId_ = 0, lootTid_ = 0;
   std::int64_t lootStartMs_ = 0, lastPickupMs_ = 0;

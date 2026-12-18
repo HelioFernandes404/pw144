@@ -165,6 +165,7 @@ void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
     int gain = std::max(0, me.exp - expAtEngage_);
     expTotal_ += gain;
     ++kills_;
+    unreachableRow_ = 0;
     if (++killsSinceDeath_ >= c_.killsToClearDeaths) deathsInRow_ = 0;
     bus_.emit(ev::LevelingKill{targetTid_, nameOf(targetTid_), targetLevel_, gain, now - engagedMs_});
     killSpots_.push_back({targetPos_, now});
@@ -194,7 +195,19 @@ void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
   if (m->maxHp > 0) lastTargetHp_ = m->hp;
   if (damaged || d < bestDist_ - 1.0) lastProgressMs_ = now;
   bestDist_ = std::min(bestDist_, d);
-  if (now - lastProgressMs_ > c_.stuckMs) return skip(target_, targetTid_, "unreachable", c_.unreachableSkipMs);
+  if (now - lastProgressMs_ > c_.stuckMs) {
+    if (++unreachableRow_ >= c_.unreachableToEscape) {
+      // Rocks, crystal spikes: every target is unreachable from here, so step out first.
+      unreachableRow_ = 0;
+      double a = (escapes_++ % 8) * 0.7853981633974483;
+      const auto& p = v.host->position;
+      exec_.moveTo(
+          {p.x + c_.escapeStepM * static_cast<float>(std::cos(a)), p.y, p.z + c_.escapeStepM * static_cast<float>(std::sin(a))});
+      escapeUntilMs_ = now + c_.escapeMs;
+      bus_.emit(ev::LevelingTargetSkipped{target_, targetTid_, "escape"});
+    }
+    return skip(target_, targetTid_, "unreachable", c_.unreachableSkipMs);
+  }
   if (me.selectedTarget != target_) return;
   if (v.skills && m->maxHp > 0 && now - lastCastMs_ >= c_.skillGapMs && now >= nextCastMs_) {
     for (int id : rotation(v)) {
@@ -316,6 +329,7 @@ void LevelingEngine::tick(const LevelingView& v) {
     case Phase::Seeking: break;
     default: return;
   }
+  if (now < escapeUntilMs_ && !attacker) return;  // walking out of a stuck spot
 
   if (attacker) return engage(*attacker, me, *v.host, true);
   if (auto* item = lootCandidate(v)) {
