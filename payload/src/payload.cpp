@@ -83,7 +83,11 @@ void runOne() {
     ok = tcg::payload::sit(verb == "sit", error);
   else if (verb == "pickup" && f.size() >= 3)
     ok = tcg::payload::pickup(static_cast<int>(std::strtoul(arg(2), nullptr, 0)), error);
-  else if (verb == "revive")
+  else if (verb == "market" && f.size() >= 4) {
+    std::vector<std::uint32_t> tids;
+    for (std::size_t i = 3; i < f.size(); ++i) tids.push_back(static_cast<std::uint32_t>(std::strtoul(arg(i), nullptr, 10)));
+    ok = tcg::payload::marketSearch(std::atoi(arg(2)), tids, error);
+  } else if (verb == "revive")
     ok = tcg::payload::reviveInTown(error);
   else if (verb == "stop")
     ok = tcg::payload::stopMove(error);

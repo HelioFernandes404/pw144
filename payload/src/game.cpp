@@ -294,4 +294,37 @@ bool requestMapMines(int xMin, int zMin, int xMax, int zMax, std::string& error)
   return true;
 }
 
+// Market search ("Procurar nas lojas", TC144 busca; re/notes/market-search.md): C2S opcode 0x450
+// {u8 1, u8 mode (1 selling, 2 buying), u8 seq, u8 n, n x u32 tid} through send_packet. The Client's
+// handler (0xa5ae90) only accepts a reply whose seq and mode match its globals, so they are set first.
+bool marketSearch(int mode, const std::vector<std::uint32_t>& tids, std::string& error) {
+  namespace mk = offsets::constants::market;
+  constexpr std::uint32_t kOpcode = mk::opcode, kMode = off::globals::market_mode, kSeq = off::globals::market_seq,
+                          kPending = off::globals::market_pending;
+  if (!verified || !host()) return (error = "not in world"), false;
+  if (!(u32(kServerFeatures) & mk::feature_bit)) return (error = "server has no market search feature"), false;
+  if ((mode != 1 && mode != 2) || tids.empty() || tids.size() > mk::max_items) return (error = "bad mode or item list"), false;
+  auto* seq = reinterpret_cast<volatile unsigned char*>(kSeq);
+  *seq = static_cast<unsigned char>(*seq + 1);
+  *reinterpret_cast<volatile std::uint32_t*>(kMode) = static_cast<std::uint32_t>(mode);
+  *reinterpret_cast<volatile unsigned char*>(kPending) = 0;
+  *reinterpret_cast<volatile std::int32_t*>(off::globals::market_state) = 0;  // 2 (or 5) again only for this reply
+  unsigned char buf[4 + 4 * mk::max_items] = {1, static_cast<unsigned char>(mode), *seq, static_cast<unsigned char>(tids.size())};
+  for (std::size_t i = 0; i < tids.size(); ++i) std::memcpy(buf + 4 + 4 * i, &tids[i], 4);
+  std::uint32_t len = static_cast<std::uint32_t>(4 + 4 * tids.size());
+  std::uint32_t fn = kSendPacket, clobA, clobC, clobD;
+  __asm__ volatile(
+      "movl %%esp, %%esi\n\t"
+      "pushl %[len]\n\t"
+      "call *%%eax\n\t"
+      "movl %%esi, %%esp\n\t"
+      : "=a"(clobA), "=c"(clobC), "=d"(clobD)
+      : "0"(fn), "1"(kOpcode), "2"(buf), [len] "g"(len)
+      : "esi", "memory", "cc");
+  (void)clobA;
+  (void)clobC;
+  (void)clobD;
+  return true;
+}
+
 }  // namespace tcg::payload

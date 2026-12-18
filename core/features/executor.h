@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace tcg::features {
 
@@ -37,6 +38,8 @@ class ActionExecutor {
   virtual bool sit(bool /*down*/) { return false; }
   // Spend attribute points (C2S 0x16); the server checks the unspent count.
   virtual bool addStatusPoints(int /*vit*/, int /*intel*/, int /*str*/, int /*agi*/) { return false; }
+  // Market search (TC144 busca): mode 1 selling, 2 buying; results land in the Client's memory.
+  virtual bool marketSearch(int /*mode*/, const std::vector<std::uint32_t>& /*tids*/) { return false; }
   // Walk to an item on the ground and pick it up (Pickup mode 0).
   virtual bool pickup(std::uint32_t /*itemId*/) { return false; }
   // Debug: a raw executor command (Payload verb line). False when unsupported.

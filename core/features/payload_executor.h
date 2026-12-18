@@ -33,6 +33,7 @@ class PayloadExecutor final : public ActionExecutor {
   bool sit(bool down) override;
   bool pickup(std::uint32_t itemId) override;
   bool addStatusPoints(int vit, int intel, int str, int agi) override;
+  bool marketSearch(int mode, const std::vector<std::uint32_t>& tids) override;
 
   bool helloSeen() const { return hello_; }
   const std::string& peerInfo() const { return peer_; }

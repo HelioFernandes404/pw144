@@ -21,12 +21,14 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <fstream>
 #include <iostream>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -225,9 +227,9 @@ int pckCommand(const Args& a) {
 int main(int argc, char** argv) {
   auto a = parse(argc, argv);
   if (a.positional.empty()) {
-    std::cerr
-        << "usage: tcg "
-           "status|stats|relog|route-start|route-stop|level-start|level-stop|prepare-client|read-state|dump|dump-info|pck ...\n";
+    std::cerr << "usage: tcg "
+                 "status|stats|relog|route-start|route-stop|level-start|level-stop|market|prepare-client|read-state|dump|dump-"
+                 "info|pck ...\n";
     return 2;
   }
   const auto& cmd = a.positional[0];
@@ -235,6 +237,34 @@ int main(int argc, char** argv) {
     if (cmd == "status") return print(ask(account(a), {{"type", "status"}}));
     if (cmd == "relog") return print(ask(account(a), {{"type", "relog"}}));
     if (cmd == "map-mines") return print(ask(account(a), {{"type", "map.mines"}}));
+    if (cmd == "market") {  // tcg market --item 800[,801...] [--buying] [--top N]
+      auto acc = account(a);
+      json tids = json::array();
+      std::string items = a.flag("item", "");
+      for (std::size_t p = 0; p < items.size();) {
+        auto q = items.find(',', p);
+        tids.push_back(std::stoul(items.substr(p, q - p)));
+        p = q == std::string::npos ? items.size() : q + 1;
+      }
+      if (tids.empty()) return print({{"error", "usage: tcg market --item TID[,TID...] [--buying] [--top N]"}});
+      int mode = a.flags.count("buying") ? 2 : 1;
+      auto before = ask(acc, {{"type", "market.results"}});
+      auto sent = ask(acc, {{"type", "market.search"}, {"mode", mode}, {"tids", tids}});
+      if (!sent.value("sent", false)) return print({{"error", "search not sent (not in world, or no Payload)"}});
+      for (int i = 0; i < 40; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        auto r = ask(acc, {{"type", "market.results"}, {"tids", tids}});
+        if (r.value("seq", -1) != before.value("seq", -2) && r.value("mode", 0) == mode &&
+            (r.value("state", 0) == 2 || r.value("state", 0) == 5)) {
+          if (r.value("state", 0) == 5) return print({{"error", "the server refused the search"}});
+          auto offers = r["offers"];
+          auto top = static_cast<std::size_t>(std::stoul(a.flag("top", "20")));
+          if (offers.size() > top) offers.erase(offers.begin() + static_cast<std::ptrdiff_t>(top), offers.end());
+          return print({{"mode", mode == 2 ? "buying" : "selling"}, {"offers", offers}});
+        }
+      }
+      return print({{"error", "no reply from the server in 10 s"}});
+    }
     if (cmd == "map-request")
       return print(ask(account(a), {{"type", "map.request"},
                                     {"x_min", std::stoi(a.flag("x-min", "1000"))},

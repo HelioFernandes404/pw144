@@ -20,6 +20,35 @@ found_by = "live memory walk; stable across sessions"
 note     = "re/notes/object-graph.md"
 
 # Server map Mine list (S2C/C2S 1120), re/notes/map-materials.md; validated live (phase 0.3).
+[globals.market_results_begin]
+address = 0x010ce2b8
+type    = "u32"
+status  = "confirmed"
+note    = "std::vector<market_result> begin (TC144 busca, \"Procurar nas lojas\"); end at +4; filled by 0xa5ae90"
+[globals.market_results_end]
+address = 0x010ce2bc
+type    = "u32"
+status  = "confirmed"
+[globals.market_mode]
+address = 0x01080778
+type    = "u32"
+status  = "confirmed"
+note    = "1 = selling (Vendendo), 2 = buying (Comprando); a reply is accepted only for this mode"
+[globals.market_seq]
+address = 0x0112c421
+type    = "u8"
+status  = "confirmed"
+note    = "request sequence; a reply is accepted only for this seq"
+[globals.market_pending]
+address = 0x0112c423
+type    = "u8"
+status  = "confirmed"
+note    = "must be 0 for the reply to be accepted"
+[globals.market_state]
+address = 0x0112c408
+type    = "i32"
+status  = "confirmed"
+note    = "2 = results stored, 4 = reply arriving, 5 = request failed"
 [globals.map_mines_valid]
 address = 0x0112d3d3
 type    = "u8"
@@ -240,6 +269,22 @@ idle   = 0x0
 move   = 0x2
 gather = 0xb
 
+[constants.market]
+status       = "confirmed"
+opcode       = 0x450   # C2S market search {u8 1, u8 mode, u8 seq, u8 n, n x u32 tid}, ecx of send_packet
+feature_bit  = 0x4     # globals.server_features
+max_items    = 32
+result_size  = 0x24
+state_done   = 2
+state_failed = 5
+owner        = 0x00    # market_result fields
+x            = 0x04
+y            = 0x08
+z            = 0x0c
+tid          = 0x10
+price        = 0x14
+units        = 0x18
+name         = 0x1c    # wchar_t* shop name
 [constants.map_mines]
 status      = "confirmed"
 entry_size  = 0xc

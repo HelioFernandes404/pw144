@@ -9,6 +9,7 @@
 #include "features/payload_executor.h"
 #include "features/session.h"
 #include "game/map_mines.h"
+#include "game/market.h"
 #include "game/mobs.h"
 #include "game/reader.h"
 #include "game/weapons.h"
@@ -399,6 +400,32 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         bool sent =
             exec.requestMapMines(req.value("x_min", 0), req.value("z_min", 0), req.value("x_max", 0), req.value("z_max", 0));
         server.send(msg.client, json{{"type", "map.request"}, {"sent", sent}}.dump());
+      } else if (type == "market.search") {  // TC144 busca: results read with market.results
+        std::vector<std::uint32_t> tids;
+        for (auto& t : req.value("tids", json::array())) tids.push_back(t.get<std::uint32_t>());
+        bool sent = view.host.has_value() && exec.marketSearch(req.value("mode", 2), tids);
+        server.send(msg.client, json{{"type", "market.search"}, {"sent", sent}}.dump());
+      } else if (type == "market.results") {
+        json out{{"type", "market.results"}};
+        auto r = memory ? game::readMarketResults(*memory) : std::nullopt;
+        if (!r) {
+          out["error"] = "memory not readable";
+        } else {
+          std::vector<std::uint32_t> tids;
+          for (auto& t : req.value("tids", json::array())) tids.push_back(t.get<std::uint32_t>());
+          json list = json::array();
+          for (auto& offer : game::bestOffers(r->offers, r->mode, tids))
+            list.push_back({{"price", offer.price},
+                            {"units", offer.units},
+                            {"shop", offer.shop},
+                            {"owner", offer.owner},
+                            {"tid", offer.tid},
+                            {"x", offer.x},
+                            {"z", offer.z},
+                            {"map", {std::lround(offer.x / 10 + 400), std::lround(offer.z / 10 + 550)}}});
+          out.update({{"mode", r->mode}, {"state", r->state}, {"seq", r->seq}, {"offers", list}});
+        }
+        server.send(msg.client, out.dump());
       } else if (type == "move.to") {  // debug: only with the Route stopped (tcg route-stop)
         bool ok = !routeWanted && view.host.has_value();
         if (ok) exec.moveTo({req.value("x", 0.0F), req.value("y", view.host->position.y), req.value("z", 0.0F)});
