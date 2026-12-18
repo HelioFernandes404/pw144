@@ -16,16 +16,17 @@ no_tree_collision = true            # trees.pck <-> grasses.pck in the copy
 # payload_port = 47101              # default 47100 + account id
 
 [route]
-# Aco Temperado run (~8.2k/un at buy shops): Ferro-manganes Mines (tid 3081, Requer nivel 40)
-# around Cidade das Feras; ~11 Mines in the box (coord_data + live map list, 2026-12-18).
-area = [[2100, -1200], [2950, -1200], [2950, -1980], [2100, -1980]]
+# Aco Temperado run (~8.2k/un at buy shops): Ferro-manganes Mines (tid 3081, Requer nivel 40).
+# Quiet sand area west of the map, around (-2622, 406); 12 Mines in the box (coord_data, 2026-12-18).
+area = [[-3150, -550], [-2050, -550], [-2050, 1600], [-3150, 1600]]
 map_refresh_s = 30
 radius_m = 30                       # fallback patrol only
 categories = ["metal"]
 mines = [3081]                      # Minerio de Ferro-manganes only
 # Fallback patrol when the server's map list is unavailable (x, z in metres).
 waypoints = [
-  [2604, -1578], [2790, -1660], [2904, -1607], [2656, -1909], [2265, -1350], [2411, -1221],
+  [-2650, 634], [-2862, 487], [-3052, 409], [-2739, 183], [-2479, 210], [-2396, 67],
+  [-2158, 692], [-2362, 1164], [-2863, 1269],
 ]
 
 [session]
