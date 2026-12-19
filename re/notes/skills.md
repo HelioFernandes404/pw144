@@ -59,3 +59,11 @@ All values are from the dump (lv = required level).
 | 1180 | attack | 29 | 40 | 15 |
 
 The live character (level 9) has learned only 1111 and 167. Skills are learned at the trainer NPC.
+
+## Skill icons (2026-12-19) [static, verified on 114 class-3 skills]
+- Icon filename per skill: `elementskill.dll` export `GNET::ElementSkill::GetIcon(id)` -> GBK char*
+  (e.g. "剧毒蛊.dds"). Do not derive it from the skill name: 72 of 114 class-3 names differ.
+- Frame = index of that filename in `surfaces\iconset\iconlist_skill.txt` after the 4-line header
+  (`32 32 19 64`: 32 px cells, 64 columns); atlas `iconlist_skill.dds` in surfaces.pck.
+- Class 3: 106 resolved; 8 point to files absent from the list (1986, 1987, 2230-2235), shown
+  as frame 0 (unknown.dds). Output (outside git): build/ui/icons/skill/<id>.png + index.json.
