@@ -34,42 +34,73 @@ const Waypoint* TeleportNetwork::waypoint(std::uint32_t id) const {
 
 std::optional<TeleportRoute> TeleportNetwork::plan(float ax, float az, float bx, float bz, const TeleportLimits& lim,
                                                    const TeleportPlanConfig& cfg) const {
-  TeleportRoute best;
-  best.walkM = dist(ax, az, bx, bz);
-  best.costM = best.walkM;
-  bool found = false;
-  std::vector<TeleportHop> path;
-  auto usable = [&](const Teleporter& t, const TeleportDest& d, int feeSoFar) -> const Waypoint* {
-    if (d.level > lim.level || feeSoFar + d.fee > lim.money) return nullptr;
+  // Dijkstra over teleporters: reach one on foot, or by landing from another and walking to it.
+  // A transmit costs hopCostM; each fee must be affordable on its own and the total at the end.
+  const auto n = teleporters_.size();
+  constexpr double inf = 1e18;
+  std::vector<double> best(n, inf);
+  std::vector<int> hops(n, 0), fee(n, 0);
+  struct Prev {
+    int from = -1;  // teleporter we transmitted from (-1: walked from the start)
+    int dest = -1;  // its destination index
+  };
+  std::vector<Prev> prev(n);
+  std::vector<bool> done(n, false);
+  auto usable = [&](const Teleporter& t, const TeleportDest& d) -> const Waypoint* {
+    if (d.level > lim.level || d.fee > lim.money) return nullptr;
     if (std::find(lim.activated.begin(), lim.activated.end(), d.waypoint) == lim.activated.end()) return nullptr;
     if (lim.blocked.count({t.tid, d.waypoint})) return nullptr;
     return waypoint(d.waypoint);
   };
-  // Depth-first over teleporters: walk to one, transmit, then walk to the goal or to the next one.
-  auto search = [&](auto& self, float px, float pz, double cost, int fee) -> void {
-    if (static_cast<int>(path.size()) >= cfg.maxHops) return;
-    for (const auto& t : teleporters_) {
-      double toT = cost + dist(px, pz, t.x, t.z) + cfg.hopCostM;
-      if (toT >= best.costM) continue;
-      for (const auto& d : t.dests) {
-        const Waypoint* w = usable(t, d, fee);
-        if (!w) continue;
-        path.push_back({t.tid, t.x, t.z, d.index, d.waypoint, w->x, w->z, d.fee});
-        double total = toT + dist(w->x, w->z, bx, bz);
-        if (total < best.costM) {
-          best.costM = total;
-          best.hops = path;
-          best.fee = fee + d.fee;
-          found = true;
+  for (std::size_t i = 0; i < n; ++i) best[i] = dist(ax, az, teleporters_[i].x, teleporters_[i].z);
+  double goalCost = dist(ax, az, bx, bz);  // walking all the way
+  int goalFrom = -1, goalDest = -1;
+  for (;;) {
+    int u = -1;
+    for (std::size_t i = 0; i < n; ++i)
+      if (!done[i] && best[i] < inf && (u < 0 || best[i] < best[static_cast<std::size_t>(u)])) u = static_cast<int>(i);
+    if (u < 0 || best[static_cast<std::size_t>(u)] >= goalCost) break;
+    auto ui = static_cast<std::size_t>(u);
+    done[ui] = true;
+    if (hops[ui] >= cfg.maxHops) continue;
+    const auto& t = teleporters_[ui];
+    for (std::size_t k = 0; k < t.dests.size(); ++k) {
+      const auto& d = t.dests[k];
+      const Waypoint* w = usable(t, d);
+      if (!w || fee[ui] + d.fee > lim.money) continue;
+      double landed = best[ui] + cfg.hopCostM;
+      if (double g = landed + dist(w->x, w->z, bx, bz); g < goalCost) {
+        goalCost = g;
+        goalFrom = u;
+        goalDest = static_cast<int>(k);
+      }
+      for (std::size_t j = 0; j < n; ++j) {
+        if (done[j]) continue;
+        double c = landed + dist(w->x, w->z, teleporters_[j].x, teleporters_[j].z);
+        if (c < best[j]) {
+          best[j] = c;
+          hops[j] = hops[ui] + 1;
+          fee[j] = fee[ui] + d.fee;
+          prev[j] = {u, static_cast<int>(k)};
         }
-        self(self, w->x, w->z, toT, fee + d.fee);
-        path.pop_back();
       }
     }
-  };
-  search(search, ax, az, 0.0, 0);
-  if (!found) return std::nullopt;
-  return best;
+  }
+  if (goalFrom < 0) return std::nullopt;
+  TeleportRoute r;
+  r.walkM = dist(ax, az, bx, bz);
+  r.costM = goalCost;
+  for (int at = goalFrom, k = goalDest; at >= 0;) {
+    const auto& t = teleporters_[static_cast<std::size_t>(at)];
+    const auto& d = t.dests[static_cast<std::size_t>(k)];
+    const Waypoint* w = waypoint(d.waypoint);
+    r.hops.insert(r.hops.begin(), {t.tid, t.x, t.z, d.index, d.waypoint, w->x, w->z, d.fee});
+    r.fee += d.fee;
+    const auto& p = prev[static_cast<std::size_t>(at)];
+    at = p.from;
+    k = p.dest;
+  }
+  return r;
 }
 
 std::vector<Teleporter> parseTeleporters(std::string_view text) {

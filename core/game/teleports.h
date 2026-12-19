@@ -55,8 +55,8 @@ struct TeleportLimits {
 };
 
 struct TeleportPlanConfig {
-  double hopCostM = 150;  // a transmit (talk, cast, load) is worth this much walking
-  int maxHops = 2;
+  double hopCostM = 60;  // a transmit (talk, cast, load) is worth this much walking
+  int maxHops = 5;
 };
 
 class TeleportNetwork {
@@ -64,7 +64,8 @@ class TeleportNetwork {
   TeleportNetwork() = default;
   TeleportNetwork(std::vector<Teleporter> teleporters, const std::vector<Waypoint>& waypoints);
 
-  // Cheapest route from a to b using up to maxHops transmits; nullopt when walking is cheaper.
+  // Cheapest route from a to b using up to maxHops transmits (Dijkstra over teleporters);
+  // nullopt when walking is cheaper.
   std::optional<TeleportRoute> plan(float ax, float az, float bx, float bz, const TeleportLimits& limits,
                                     const TeleportPlanConfig& cfg = {}) const;
 

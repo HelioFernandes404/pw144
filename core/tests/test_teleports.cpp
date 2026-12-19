@@ -63,7 +63,7 @@ TEST_CASE("world_targets.txt: UTF-16 rows, world 1 only") {
   CHECK(w[0].z == Catch::Approx(988.4));
 }
 
-TEST_CASE("real data: Kergan's index 5 is 4301; from Ponte Quebrada the far ground takes two hops") {
+TEST_CASE("real data: Kergan's index 5 is 4301; from Ponte Quebrada the far ground starts at the village teleporter") {
   auto root = std::filesystem::path(TCG_SOURCE_DIR);
   auto wt = root / "The Classic PW 1.4.4" / "maps" / "world" / "world_targets.txt";
   if (!std::filesystem::exists(wt)) SKIP("Client install not present");
@@ -82,7 +82,8 @@ TEST_CASE("real data: Kergan's index 5 is 4301; from Ponte Quebrada the far grou
   l.level = 13;
   auto r = n.plan(-1704, 98, 2895, -3065, l);
   REQUIRE(r);
-  CHECK(r->hops.size() == 2);
+  CHECK(r->hops.front().tid != 2202);  // starts at the village teleporter, not by walking to Kergan
+  CHECK(r->hops.size() >= 2);
   CHECK(r->costM < 1500);
   CHECK(r->walkM > 5000);
 }

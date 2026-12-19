@@ -31,6 +31,8 @@ stays off (`tcg quest-start` is manual) and Auto Farm goes on. To pick up then:
 
 - Auto Farm will be discontinued; teleport navigation is the priority. Removing the farm code is
   not decided yet (ask first).
+- Teleport stone: same waypoint mapping, usable anywhere when not in combat (user). Item and use
+  path not mapped yet.
 
 ## 2. Agreed features not built
 
