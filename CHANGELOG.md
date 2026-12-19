@@ -14,7 +14,8 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 - Navigator teleports: a goal at least 1.5 km away goes through the teleporters when that saves
   at least 800 m (shortest route over all teleporters, up to 5 transmits; only activated waypoints, affordable fees, the level asked).
   It walks to the teleporter, greets it, transmits, waits for the jump and walks on. A transmit
-  that does not happen is not tried again on that trip. Data: `re/data/teleporters.json` and the
+  that does not happen is sent twice (stopped 1 s before the greeting, 2.5 s before the transmit);
+  then a trip still longer than 1.5 km stops (`nav.failed teleport_failed`) instead of walking. Data: `re/data/teleporters.json` and the
   Client's `world_targets.txt`; live: activated waypoints (host `+0x1480`) and money (`+0x5a0`).
   Events `nav.teleport_planned`, `nav.teleported`, `nav.teleport_failed`.
 

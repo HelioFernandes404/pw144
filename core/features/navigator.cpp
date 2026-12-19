@@ -106,6 +106,7 @@ void Navigator::startHop(const platform::Vec3& from) {
   dest_ = {h.x, from.y, h.z};
   tstate_ = TState::Walk;
   tstateMs_ = 0;
+  tries_ = 0;
   step_ = recoveries_ = detours_ = 0;
   replan(from);
 }
@@ -124,7 +125,13 @@ void Navigator::teleportFailed(const std::string& reason, const platform::Vec3& 
   const auto& h = route_[hop_];
   blocked_.insert({h.tid, h.waypoint});
   bus_.emit(ev::NavTeleportFailed{static_cast<int>(h.tid), static_cast<int>(h.waypoint), reason});
-  endTeleport(from);  // walk the rest; routeChecked_ stays set: no second try on this trip
+  if (d2(from, goal_.x, goal_.z) >= c_.teleportMinWalkM) {
+    tstate_ = TState::None;
+    route_.clear();
+    dest_ = {goal_.x, from.y, goal_.z};
+    return fail("teleport_failed", from);  // a long walk is not the fallback: stop and say so
+  }
+  endTeleport(from);  // short enough: walk the rest; routeChecked_ stays set
 }
 
 bool Navigator::teleportTick(const NavView& v) {
@@ -149,12 +156,18 @@ bool Navigator::teleportTick(const NavView& v) {
   const auto& h = route_[hop_];
   if (tstate_ == TState::Walk) {
     if (d2(p, h.x, h.z) > c_.teleportReachM) return false;  // still walking: the normal tick
-    if (!tstateMs_) tstateMs_ = now, exec_.stop();
+    exec_.stop();
+    tstate_ = TState::Settle;  // the server ignores a hello from a character still moving
+    tstateMs_ = now;
+    return true;
+  }
+  if (tstate_ == TState::Settle) {
+    if (now - tstateMs_ < c_.settleMs) return true;
     const game::ServiceNpc* npc = nullptr;
     for (const auto& n : tctx_.npcs)
       if (n.tid == h.tid && d2(p, n.position.x, n.position.z) < 30) npc = &n;
     if (!npc) {
-      if (now - tstateMs_ > c_.teleportNpcWaitMs) teleportFailed("npc_not_found", p);
+      if (now - tstateMs_ > c_.teleportNpcWaitMs + c_.settleMs) teleportFailed("npc_not_found", p);
       return true;
     }
     if (!exec_.npcHello(npc->id)) {
@@ -174,6 +187,7 @@ bool Navigator::teleportTick(const NavView& v) {
     tstate_ = TState::Wait;
     tstateMs_ = now;
     tfrom_ = p;
+    ++tries_;
     return true;
   }
   // Wait for the jump
@@ -188,7 +202,14 @@ bool Navigator::teleportTick(const NavView& v) {
     }
     return true;
   }
-  if (now - tstateMs_ > c_.teleportJumpWaitMs) teleportFailed("no_jump", p);
+  if (now - tstateMs_ > c_.teleportJumpWaitMs) {
+    if (tries_ < c_.transmitAttempts) {
+      tstate_ = TState::Settle;  // greet again and send it once more
+      tstateMs_ = now;
+    } else {
+      teleportFailed("no_jump", p);
+    }
+  }
   return true;
 }
 

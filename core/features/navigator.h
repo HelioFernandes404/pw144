@@ -58,7 +58,9 @@ struct NavConfig {
   double teleportMinWalkM = 1500, teleportMinSaveM = 800;
   double teleportReachM = 5;                // close enough to the teleporter to talk
   std::int64_t teleportNpcWaitMs = 10'000;  // at the teleporter, its NPC not loaded: give up the hop
-  std::int64_t helloHoldMs = 1500;          // between npcHello and transmit
+  std::int64_t settleMs = 1000;             // stopped at the teleporter before npcHello
+  std::int64_t helloHoldMs = 2500;          // between npcHello and transmit
+  int transmitAttempts = 2;                 // per hop, before giving it up
   std::int64_t teleportJumpWaitMs = 15'000;
   std::int64_t adviceTimeoutMs = 90'000;
 };
@@ -122,7 +124,7 @@ class Navigator {
   bool takeAdviceRequest();
   // Teleports: whether the next tick needs the live context, and whether it needs the NPCs.
   bool wantsTeleportContext() const;
-  bool wantsNpcs() const { return tstate_ == TState::Walk; }
+  bool wantsNpcs() const { return tstate_ == TState::Walk || tstate_ == TState::Settle; }
   void setTeleportContext(TeleportContext ctx) { tctx_ = std::move(ctx); }
 
  private:
@@ -131,7 +133,7 @@ class Navigator {
   void recover(const NavView& v, const std::string& signal);
   void fail(const std::string& reason, const platform::Vec3& at);
   double legDist(const platform::Vec3& p) const;
-  enum class TState { None, Walk, Hello, Wait };
+  enum class TState { None, Walk, Settle, Hello, Wait };
   bool teleportTick(const NavView& v);  // true: the tick is handled
   void startHop(const platform::Vec3& from);
   void endTeleport(const platform::Vec3& from);
@@ -172,6 +174,7 @@ class Navigator {
   TState tstate_ = TState::None;
   std::int64_t tstateMs_ = 0;
   platform::Vec3 tfrom_{};
+  int tries_ = 0;  // transmits sent on this hop
   std::set<std::pair<std::uint32_t, std::uint32_t>> blocked_;
   TeleportContext tctx_;
 };

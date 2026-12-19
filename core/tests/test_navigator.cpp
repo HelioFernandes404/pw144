@@ -179,11 +179,14 @@ TEST_CASE("navigator: a far goal walks to the teleporter, greets, transmits, jum
   r.v.position = {8, 0, 0};               // 2 m from it
   r.clock.advance(1000);
   nav.tick(r.v);
+  CHECK(r.exec.last() == "stop");  // settles before greeting
+  r.clock.advance(1000);
+  nav.tick(r.v);
   CHECK(r.exec.last() == "hello " + std::to_string(0x80108d8eU));
   r.clock.advance(500);
   nav.tick(r.v);
   CHECK(r.exec.count("transmit") == 0);  // holds between hello and transmit
-  r.clock.advance(1500);
+  r.clock.advance(2500);
   nav.tick(r.v);
   CHECK(r.exec.last() == "transmit 3");
   r.v.position = {5000, 0, 0};  // landed
@@ -198,7 +201,7 @@ TEST_CASE("navigator: a far goal walks to the teleporter, greets, transmits, jum
   CHECK(nav.tick(r.v) == features::Navigator::Status::Arrived);
 }
 
-TEST_CASE("navigator: near goals walk; a transmit without a jump walks the rest and is not retried") {
+TEST_CASE("navigator: near goals walk; a transmit without a jump is sent twice, then the far trip stops") {
   Rig r;
   auto net = teleNet();
   features::NavConfig c = Rig::cfg(&r);
@@ -212,21 +215,17 @@ TEST_CASE("navigator: near goals walk; a transmit without a jump walks the rest 
 
   nav.go(5100, 0, "far", r.v.position);
   r.v.position = {9, 0, 0};
-  r.clock.advance(1000);
-  nav.tick(r.v);  // plans and is already at the teleporter: hello
-  r.clock.advance(2000);
-  nav.tick(r.v);  // transmit
-  CHECK(r.exec.count("transmit") == 1);
-  for (int i = 0; i < 20; ++i) r.clock.advance(1000), nav.tick(r.v);  // never jumps
+  for (int i = 0; i < 60; ++i) r.clock.advance(1000), nav.tick(r.v);  // never jumps
+  CHECK(r.exec.count("hello") == 2);
+  CHECK(r.exec.count("transmit") == 2);
   auto f = r.bus.named("nav.teleport_failed");
   REQUIRE(f.size() == 1);
   CHECK(f[0].fields["reason"] == "no_jump");
-  CHECK(r.exec.count("transmit") == 1);
-  CHECK(r.exec.last().rfind("moveto", 0) == 0);  // walking now
-  CHECK_FALSE(nav.wantsTeleportContext());
+  CHECK(nav.status() == features::Navigator::Status::Failed);  // no 5 km walk instead
+  CHECK(r.named("nav.failed", "reason") == std::vector<std::string>{"teleport_failed"});
 }
 
-TEST_CASE("navigator: the teleporter's NPC never shows up: walk instead") {
+TEST_CASE("navigator: the teleporter's NPC never shows up: the far trip stops") {
   Rig r;
   auto net = teleNet();
   features::NavConfig c = Rig::cfg(&r);
@@ -240,4 +239,5 @@ TEST_CASE("navigator: the teleporter's NPC never shows up: walk instead") {
   REQUIRE(f.size() == 1);
   CHECK(f[0].fields["reason"] == "npc_not_found");
   CHECK(r.exec.count("hello") == 0);
+  CHECK(nav.status() == features::Navigator::Status::Failed);
 }

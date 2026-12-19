@@ -234,4 +234,8 @@ Points in another region file count as another landmass. `game::MoveMap` (core/g
   Quebrada, money 12352 -> 12152 (fee 200). Index 5 of service 2919 is 4301: **the C2S index is
   the index into the NPC's transmit service list** (data order), not the dialog list.
   Money: host +0x5a0 (cap +0x5a4 = 2e9) read live as 12352.
+- [live, 2026-12-19] Village teleporter 4172 (runtime 0x80109b08, 2 m away): `npchello`, 2 s,
+  `transmit 0` -> Cidade das Feras (-1480, 988), money 12152 -> 11952. The same pair failed from
+  the Navigator (hello sent the tick the character stopped, transmit 1.5 s later): it now waits
+  1 s stopped before the hello, 2.5 s before the transmit, and sends it twice.
 - Open: the third field as a level.
