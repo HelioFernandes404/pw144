@@ -1,0 +1,7441 @@
+{
+ "sources": {
+  "npc_essence": {
+   "count_off": "0x175aed2",
+   "stride": "0x370"
+  },
+  "transmit": {
+   "count_off": "0x170d7ba",
+   "stride": "0x1cc"
+  }
+ },
+ "teleporters": [
+  {
+   "tid": 2171,
+   "name": "Teleportadora Elly",
+   "services": {
+    "waypoint_to_discover": 2101,
+    "task_out": 3393,
+    "task_in": 3115,
+    "transmit": 2918,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 478.76,
+     "y": 258.91,
+     "z": 3248.16
+    }
+   ],
+   "task_npc": {
+    "x": 478,
+    "z": 3248
+   },
+   "own_waypoint": {
+    "id": 2101,
+    "name": "Cidade das Espadas",
+    "world": 1,
+    "x": 486.999,
+    "y": 259.024,
+    "z": 3239.123,
+    "domain": 10
+   },
+   "dist_to_own_waypoint": 12.2,
+   "transmit": {
+    "id": 2918,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 3501,
+      "name": "Cidade das Feras",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 5201,
+      "name": "Cidade das Plumas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 2103,
+      "name": "Vila dos Eremitas",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 2201,
+      "name": "Vila Quadrada",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 1301,
+      "name": "Galpão dos Lenhadores",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 2801,
+      "name": "Tribo dos Ventos",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 2301,
+      "name": "Vila dos Pescadores",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 6802,
+      "name": "Cidade de Tellus",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7001,
+      "name": null,
+      "fee": 10000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 2187,
+   "name": "Teleportadora Kyn",
+   "services": {
+    "waypoint_to_discover": 5201,
+    "task_in": 3246,
+    "transmit": 2920,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -755.17,
+     "y": 221.85,
+     "z": -1353.94
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 5201,
+    "name": "Cidade das Plumas",
+    "world": 1,
+    "x": -758.535,
+    "y": 221.795,
+    "z": -1342.069,
+    "domain": 35
+   },
+   "dist_to_own_waypoint": 12.3,
+   "transmit": {
+    "id": 2920,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 3501,
+      "name": "Cidade das Feras",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 2101,
+      "name": "Cidade das Espadas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 6001,
+      "name": "Vila do Bambu",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 5901,
+      "name": "Vila Nanke",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 5101,
+      "name": "Montanha dos Cisnes",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 6802,
+      "name": "Cidade de Tellus",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7001,
+      "name": null,
+      "fee": 10000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 2202,
+   "name": "Teleportador Kergan",
+   "services": {
+    "waypoint_to_discover": 3501,
+    "task_out": 2946,
+    "task_in": 2950,
+    "transmit": 2919,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -1481.99,
+     "y": 255.37,
+     "z": 976.47
+    }
+   ],
+   "task_npc": {
+    "x": -1480,
+    "z": 975
+   },
+   "own_waypoint": {
+    "id": 3501,
+    "name": "Cidade das Feras",
+    "world": 1,
+    "x": -1479.506,
+    "y": 255.6,
+    "z": 988.488,
+    "domain": 20
+   },
+   "dist_to_own_waypoint": 12.3,
+   "transmit": {
+    "id": 2919,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 2101,
+      "name": "Cidade das Espadas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3701,
+      "name": "Vila a Beira D'Água",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 4401,
+      "name": "Garganta dos Ventos Ancestrais",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 5201,
+      "name": "Cidade das Plumas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 4301,
+      "name": "Vila da Ponte Quebrada",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 4201,
+      "name": "Cidade do Pôr-do-Sol",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 6802,
+      "name": "Cidade de Tellus",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7001,
+      "name": null,
+      "fee": 10000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 2218,
+   "name": "Teleportadora",
+   "services": {
+    "transmit": 2921,
+    "0x350": 2056
+   },
+   "positions": [],
+   "task_npc": null,
+   "transmit": {
+    "id": 2921,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 2101,
+      "name": "Cidade das Espadas",
+      "fee": 5000,
+      "level": 20
+     },
+     {
+      "waypoint": 3501,
+      "name": "Cidade das Feras",
+      "fee": 5000,
+      "level": 20
+     },
+     {
+      "waypoint": 5201,
+      "name": "Cidade das Plumas",
+      "fee": 5000,
+      "level": 20
+     },
+     {
+      "waypoint": 2901,
+      "name": "Cidade do Vento Alísio",
+      "fee": 5000,
+      "level": 35
+     },
+     {
+      "waypoint": 3101,
+      "name": "Acampamento Aliado",
+      "fee": 5000,
+      "level": 30
+     },
+     {
+      "waypoint": 4502,
+      "name": "Residência do Lago Espelhado",
+      "fee": 5000,
+      "level": 20
+     }
+    ]
+   }
+  },
+  {
+   "tid": 3578,
+   "name": "Teleportadora Galena",
+   "services": {
+    "waypoint_to_discover": 2201,
+    "transmit": 3589,
+    "0x350": 8
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 1666.41,
+     "y": 234.03,
+     "z": 3250.91
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 2201,
+    "name": "Vila Quadrada",
+    "world": 1,
+    "x": 1663.124,
+    "y": 234.018,
+    "z": 3250.909,
+    "domain": 12
+   },
+   "dist_to_own_waypoint": 3.3,
+   "transmit": {
+    "id": 3589,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 2101,
+      "name": "Cidade das Espadas",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 2103,
+      "name": "Vila dos Eremitas",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 1301,
+      "name": "Galpão dos Lenhadores",
+      "fee": 200,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 3579,
+   "name": "Teleportadora Iritia",
+   "services": {
+    "waypoint_to_discover": 2301,
+    "transmit": 3590,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 2375.09,
+     "y": 219.1,
+     "z": 2829.99
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 2301,
+    "name": "Vila dos Pescadores",
+    "world": 1,
+    "x": 2378.086,
+    "y": 218.935,
+    "z": 2824.619,
+    "domain": 13
+   },
+   "dist_to_own_waypoint": 6.2,
+   "transmit": {
+    "id": 3590,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 1501,
+      "name": "Cidade da Perdição",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 3101,
+      "name": "Acampamento Aliado",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 2101,
+      "name": "Cidade das Espadas",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 3580,
+   "name": "Teleportadora Lauren",
+   "services": {
+    "waypoint_to_discover": 2901,
+    "transmit": 3591,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 287.74,
+     "y": 221.0,
+     "z": 1877.58
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 2901,
+    "name": "Cidade do Vento Alísio",
+    "world": 1,
+    "x": 295.511,
+    "y": 221.0,
+    "z": 1879.26,
+    "domain": 17
+   },
+   "dist_to_own_waypoint": 8.0,
+   "transmit": {
+    "id": 3591,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 2801,
+      "name": "Tribo dos Ventos",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 3000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 3581,
+   "name": "Teleportadora Evan",
+   "services": {
+    "waypoint_to_discover": 2001,
+    "transmit": 3588,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -664.44,
+     "y": 219.89,
+     "z": 2737.1
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 2001,
+    "name": "Campo de Su Muer",
+    "world": 1,
+    "x": -672.108,
+    "y": 219.841,
+    "z": 2748.688,
+    "domain": 9
+   },
+   "dist_to_own_waypoint": 13.9,
+   "transmit": {
+    "id": 3588,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 2801,
+      "name": "Tribo dos Ventos",
+      "fee": 5000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 3582,
+   "name": "Teleportadora Karla",
+   "services": {
+    "waypoint_to_discover": 4401,
+    "task_out": 35872,
+    "task_in": 35873,
+    "transmit": 3593,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -141.78,
+     "y": 218.72,
+     "z": -304.22
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 4401,
+    "name": "Garganta dos Ventos Ancestrais",
+    "world": 1,
+    "x": -132.664,
+    "y": 218.753,
+    "z": -309.447,
+    "domain": 28
+   },
+   "dist_to_own_waypoint": 10.5,
+   "transmit": {
+    "id": 3593,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 3501,
+      "name": "Cidade das Feras",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 4301,
+      "name": "Vila da Ponte Quebrada",
+      "fee": 200,
+      "level": 0
+     },
+     {
+      "waypoint": 3701,
+      "name": "Vila a Beira D'Água",
+      "fee": 200,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 3583,
+   "name": "Teleportadora Victoria",
+   "services": {
+    "waypoint_to_discover": 3701,
+    "transmit": 3592,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 274.95,
+     "y": 220.26,
+     "z": 973.34
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 3701,
+    "name": "Vila a Beira D'Água",
+    "world": 1,
+    "x": 267.682,
+    "y": 219.474,
+    "z": 973.912,
+    "domain": 22
+   },
+   "dist_to_own_waypoint": 7.3,
+   "transmit": {
+    "id": 3592,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 3501,
+      "name": "Cidade das Feras",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 4401,
+      "name": "Garganta dos Ventos Ancestrais",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 4301,
+      "name": "Vila da Ponte Quebrada",
+      "fee": 200,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 3584,
+   "name": "Teleportadora Bruna",
+   "services": {
+    "waypoint_to_discover": 3401,
+    "transmit": 3597,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -2813.57,
+     "y": 534.88,
+     "z": 907.37
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 3401,
+    "name": "Cidade de Fei Wei",
+    "world": 1,
+    "x": -2800.763,
+    "y": 533.22,
+    "z": 906.03,
+    "domain": 19
+   },
+   "dist_to_own_waypoint": 12.9,
+   "transmit": {
+    "id": 3597,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 4201,
+      "name": "Cidade do Pôr-do-Sol",
+      "fee": 5000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 3585,
+   "name": "Teleportadora Julia",
+   "services": {
+    "waypoint_to_discover": 5901,
+    "transmit": 3596,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -1967.7,
+     "y": 525.0,
+     "z": -2271.56
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 5901,
+    "name": "Vila Nanke",
+    "world": 1,
+    "x": -1958.673,
+    "y": 525.069,
+    "z": -2269.38,
+    "domain": 40
+   },
+   "dist_to_own_waypoint": 9.3,
+   "transmit": {
+    "id": 3596,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 5201,
+      "name": "Cidade das Plumas",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 5101,
+      "name": "Montanha dos Cisnes",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 6001,
+      "name": "Vila do Bambu",
+      "fee": 200,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 3586,
+   "name": "Teleportadora Hanna",
+   "services": {
+    "waypoint_to_discover": 6101,
+    "transmit": 3595,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 466.09,
+     "y": 282.09,
+     "z": -2141.52
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 6101,
+    "name": "Cidade da Presa",
+    "world": 1,
+    "x": 473.857,
+    "y": 282.011,
+    "z": -2133.737,
+    "domain": 42
+   },
+   "dist_to_own_waypoint": 11.0,
+   "transmit": {
+    "id": 3595,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 5302,
+      "name": "Vila das Espadas",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 6201,
+      "name": "Vila dos Sonhos",
+      "fee": 6000,
+      "level": 1
+     },
+     {
+      "waypoint": 5303,
+      "name": "Reino de Yu",
+      "fee": 3000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 3587,
+   "name": "Teleportadora Mirana",
+   "services": {
+    "waypoint_to_discover": 5302,
+    "transmit": 3594,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 329.91,
+     "y": 219.97,
+     "z": -905.27
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 5302,
+    "name": "Vila das Espadas",
+    "world": 1,
+    "x": 321.946,
+    "y": 219.968,
+    "z": -909.332,
+    "domain": 36
+   },
+   "dist_to_own_waypoint": 8.9,
+   "transmit": {
+    "id": 3594,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 6101,
+      "name": "Cidade da Presa",
+      "fee": 6000,
+      "level": 1
+     },
+     {
+      "waypoint": 4502,
+      "name": "Residência do Lago Espelhado",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 5303,
+      "name": "Reino de Yu",
+      "fee": 3000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 4117,
+   "name": "Teleportador Carna",
+   "services": {
+    "waypoint_to_discover": 1501,
+    "transmit": 4204,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 2632.02,
+     "y": 252.09,
+     "z": 4187.15
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 1501,
+    "name": "Cidade da Perdição",
+    "world": 1,
+    "x": 2638.999,
+    "y": 252.093,
+    "z": 4187.146,
+    "domain": 6
+   },
+   "dist_to_own_waypoint": 7.0,
+   "transmit": {
+    "id": 4204,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 2301,
+      "name": "Vila dos Pescadores",
+      "fee": 3000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 4142,
+   "name": "Teleportadora Charys",
+   "services": {
+    "waypoint_to_discover": 2801,
+    "transmit": 4206,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -279.66,
+     "y": 223.01,
+     "z": 2121.89
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 2801,
+    "name": "Tribo dos Ventos",
+    "world": 1,
+    "x": -282.43,
+    "y": 223.084,
+    "z": 2126.672,
+    "domain": 16
+   },
+   "dist_to_own_waypoint": 5.5,
+   "transmit": {
+    "id": 4206,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 2001,
+      "name": "Campo de Su Muer",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 2901,
+      "name": "Cidade do Vento Alísio",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 2101,
+      "name": "Cidade das Espadas",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 4160,
+   "name": "Teleportadora Muriel",
+   "services": {
+    "waypoint_to_discover": 3101,
+    "transmit": 4207,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 2200.65,
+     "y": 222.01,
+     "z": 1748.0
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 3101,
+    "name": "Acampamento Aliado",
+    "world": 1,
+    "x": 2197.207,
+    "y": 222.0,
+    "z": 1741.022,
+    "domain": 13
+   },
+   "dist_to_own_waypoint": 7.8,
+   "transmit": {
+    "id": 4207,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 2301,
+      "name": "Vila dos Pescadores",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 3000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 4162,
+   "name": "Teleportadora Bella",
+   "services": {
+    "waypoint_to_discover": 4601,
+    "transmit": 4211,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 1876.27,
+     "y": 240.18,
+     "z": 151.51
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 4601,
+    "name": "Vila das Orquídeas",
+    "world": 1,
+    "x": 1864.714,
+    "y": 240.037,
+    "z": 155.064,
+    "domain": 31
+   },
+   "dist_to_own_waypoint": 12.1,
+   "transmit": {
+    "id": 4211,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 4502,
+      "name": "Residência do Lago Espelhado",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 3000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 4170,
+   "name": "Teleportadora Fran",
+   "services": {
+    "waypoint_to_discover": 4201,
+    "transmit": 4208,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -2749.88,
+     "y": 523.01,
+     "z": 404.87
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 4201,
+    "name": "Cidade do Pôr-do-Sol",
+    "world": 1,
+    "x": -2750.892,
+    "y": 523.075,
+    "z": 395.719,
+    "domain": 25
+   },
+   "dist_to_own_waypoint": 9.2,
+   "transmit": {
+    "id": 4208,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 3401,
+      "name": "Cidade de Fei Wei",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 3501,
+      "name": "Cidade das Feras",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 4172,
+   "name": "Teleportadora Lena",
+   "services": {
+    "waypoint_to_discover": 4301,
+    "transmit": 4209,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -1698.53,
+     "y": 219.62,
+     "z": 102.37
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 4301,
+    "name": "Vila da Ponte Quebrada",
+    "world": 1,
+    "x": -1703.701,
+    "y": 219.608,
+    "z": 97.81,
+    "domain": 20
+   },
+   "dist_to_own_waypoint": 6.9,
+   "transmit": {
+    "id": 4209,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 3501,
+      "name": "Cidade das Feras",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 3701,
+      "name": "Vila a Beira D'Água",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 4401,
+      "name": "Garganta dos Ventos Ancestrais",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 4402,
+      "name": "Declive do Dragão",
+      "fee": 3000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 4184,
+   "name": "Teleportadora Clara",
+   "services": {
+    "waypoint_to_discover": 6001,
+    "transmit": 4212,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -305.92,
+     "y": 222.81,
+     "z": -1998.27
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 6001,
+    "name": "Vila do Bambu",
+    "world": 1,
+    "x": -305.631,
+    "y": 223.818,
+    "z": -1992.817,
+    "domain": 35
+   },
+   "dist_to_own_waypoint": 5.5,
+   "transmit": {
+    "id": 4212,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 5201,
+      "name": "Cidade das Plumas",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 5901,
+      "name": "Vila Nanke",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 5101,
+      "name": "Montanha dos Cisnes",
+      "fee": 200,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 4187,
+   "name": "Teleportadora Flávia",
+   "services": {
+    "waypoint_to_discover": 4502,
+    "task_out": 37030,
+    "transmit": 4210,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 498.61,
+     "y": 221.01,
+     "z": 174.63
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 4502,
+    "name": "Residência do Lago Espelhado",
+    "world": 1,
+    "x": 490.75,
+    "y": 220.651,
+    "z": 179.278,
+    "domain": 29
+   },
+   "dist_to_own_waypoint": 9.1,
+   "transmit": {
+    "id": 4210,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 4601,
+      "name": "Vila das Orquídeas",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 5302,
+      "name": "Vila das Espadas",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 3000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 4193,
+   "name": "Teleportadora Hefis",
+   "services": {
+    "waypoint_to_discover": 2103,
+    "transmit": 4205,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 992.05,
+     "y": 225.11,
+     "z": 3177.56
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 2103,
+    "name": "Vila dos Eremitas",
+    "world": 1,
+    "x": 973.886,
+    "y": 225.056,
+    "z": 3201.253,
+    "domain": 10
+   },
+   "dist_to_own_waypoint": 29.9,
+   "transmit": {
+    "id": 4205,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 2101,
+      "name": "Cidade das Espadas",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 2201,
+      "name": "Vila Quadrada",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 1301,
+      "name": "Galpão dos Lenhadores",
+      "fee": 200,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 4383,
+   "name": "Teleportadora Karin",
+   "services": {
+    "waypoint_to_discover": 1301,
+    "transmit": 4384,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 998.79,
+     "y": 219.4,
+     "z": 4167.44
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 1301,
+    "name": "Galpão dos Lenhadores",
+    "world": 1,
+    "x": 989.864,
+    "y": 219.043,
+    "z": 4172.403,
+    "domain": 4
+   },
+   "dist_to_own_waypoint": 10.2,
+   "transmit": {
+    "id": 4384,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 2101,
+      "name": "Cidade das Espadas",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 2201,
+      "name": "Vila Quadrada",
+      "fee": 200,
+      "level": 0
+     },
+     {
+      "waypoint": 2103,
+      "name": "Vila dos Eremitas",
+      "fee": 200,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 4453,
+   "name": "Teleportadora Karen",
+   "services": {
+    "waypoint_to_discover": 3803,
+    "transmit": 5369,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 1638.78,
+     "y": 219.64,
+     "z": 816.26
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 3803,
+    "name": "Cid.do Dragão S",
+    "world": 1,
+    "x": 1631.274,
+    "y": 219.666,
+    "z": 816.075,
+    "domain": 23
+   },
+   "dist_to_own_waypoint": 7.5,
+   "transmit": {
+    "id": 5369,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 2101,
+      "name": "Cidade das Espadas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 3501,
+      "name": "Cidade das Feras",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 5201,
+      "name": "Cidade das Plumas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 2901,
+      "name": "Cidade do Vento Alísio",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 3101,
+      "name": "Acampamento Aliado",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 4502,
+      "name": "Residência do Lago Espelhado",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 500,
+      "level": 1
+     },
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 500,
+      "level": 1
+     },
+     {
+      "waypoint": 6301,
+      "name": "Porto dos Sonhos",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1801,
+      "name": "Cidade Universal",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 4601,
+      "name": "Vila das Orquídeas",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3001,
+      "name": "Templo das Orquídeas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 6802,
+      "name": "Cidade de Tellus",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7001,
+      "name": null,
+      "fee": 10000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 4454,
+   "name": "Teleportador Lumere",
+   "services": {
+    "waypoint_to_discover": 3802,
+    "transmit": 5370,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 1292.45,
+     "y": 219.62,
+     "z": 1139.93
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 3802,
+    "name": "Cid.do Dragão O",
+    "world": 1,
+    "x": 1285.395,
+    "y": 219.608,
+    "z": 1139.265,
+    "domain": 23
+   },
+   "dist_to_own_waypoint": 7.1,
+   "transmit": {
+    "id": 5370,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 2101,
+      "name": "Cidade das Espadas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 3501,
+      "name": "Cidade das Feras",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 5201,
+      "name": "Cidade das Plumas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 2901,
+      "name": "Cidade do Vento Alísio",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 3101,
+      "name": "Acampamento Aliado",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 4502,
+      "name": "Residência do Lago Espelhado",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 500,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 500,
+      "level": 1
+     },
+     {
+      "waypoint": 6301,
+      "name": "Porto dos Sonhos",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1801,
+      "name": "Cidade Universal",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 4601,
+      "name": "Vila das Orquídeas",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3001,
+      "name": "Templo das Orquídeas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 6802,
+      "name": "Cidade de Tellus",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7001,
+      "name": null,
+      "fee": 10000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 4460,
+   "name": "Teleportadora Karlee",
+   "services": {
+    "waypoint_to_discover": 3801,
+    "transmit": 5368,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 1496.72,
+     "y": 219.61,
+     "z": 1200.18
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 3801,
+    "name": "Cid.do Dragão N",
+    "world": 1,
+    "x": 1470.49,
+    "y": 219.608,
+    "z": 1180.864,
+    "domain": 23
+   },
+   "dist_to_own_waypoint": 32.6,
+   "transmit": {
+    "id": 5368,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 2101,
+      "name": "Cidade das Espadas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 3501,
+      "name": "Cidade das Feras",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 5201,
+      "name": "Cidade das Plumas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 2901,
+      "name": "Cidade do Vento Alísio",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 3101,
+      "name": "Acampamento Aliado",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 4502,
+      "name": "Residência do Lago Espelhado",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 500,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 500,
+      "level": 1
+     },
+     {
+      "waypoint": 6301,
+      "name": "Porto dos Sonhos",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1801,
+      "name": "Cidade Universal",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 4601,
+      "name": "Vila das Orquídeas",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3001,
+      "name": "Templo das Orquídeas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 6802,
+      "name": "Cidade de Tellus",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7001,
+      "name": null,
+      "fee": 10000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 5362,
+   "name": "Teleportadora Hermie",
+   "services": {
+    "waypoint_to_discover": 5101,
+    "transmit": 5372,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -1796.92,
+     "y": 524.01,
+     "z": -1349.32
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 5101,
+    "name": "Montanha dos Cisnes",
+    "world": 1,
+    "x": -1797.476,
+    "y": 524.405,
+    "z": -1356.713,
+    "domain": 34
+   },
+   "dist_to_own_waypoint": 7.4,
+   "transmit": {
+    "id": 5372,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 5201,
+      "name": "Cidade das Plumas",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 6001,
+      "name": "Vila do Bambu",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 5901,
+      "name": "Vila Nanke",
+      "fee": 200,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7335,
+   "name": "Teleportadora Noiri Polok",
+   "services": {
+    "waypoint_to_discover": 1001,
+    "task_out": 7783,
+    "task_in": 7782,
+    "transmit": 7658,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -2549.88,
+     "y": 215.67,
+     "z": 4109.94
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 1001,
+    "name": "Vila Nevada",
+    "world": 1,
+    "x": -2545.362,
+    "y": 215.254,
+    "z": 4116.355,
+    "domain": 1
+   },
+   "dist_to_own_waypoint": 7.8,
+   "transmit": {
+    "id": 7658,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 1101,
+      "name": "Vila de Gelo",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1801,
+      "name": "Cidade Universal",
+      "fee": 8000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7343,
+   "name": "Teleportadora Nixten",
+   "services": {
+    "waypoint_to_discover": 1101,
+    "task_out": 7798,
+    "task_in": 7799,
+    "transmit": 7659,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -1497.57,
+     "y": 221.77,
+     "z": 4239.82
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 1101,
+    "name": "Vila de Gelo",
+    "world": 1,
+    "x": -1507.853,
+    "y": 221.732,
+    "z": 4240.106,
+    "domain": 2
+   },
+   "dist_to_own_waypoint": 10.3,
+   "transmit": {
+    "id": 7659,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 1001,
+      "name": "Vila Nevada",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1201,
+      "name": "Vila da Avalanche",
+      "fee": 8000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7347,
+   "name": "Teleportadora Mirth",
+   "services": {
+    "waypoint_to_discover": 1201,
+    "task_out": 7780,
+    "task_in": 7781,
+    "transmit": 7660,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -752.06,
+     "y": 230.84,
+     "z": 4224.76
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 1201,
+    "name": "Vila da Avalanche",
+    "world": 1,
+    "x": -748.192,
+    "y": 232.988,
+    "z": 4233.242,
+    "domain": 3
+   },
+   "dist_to_own_waypoint": 9.3,
+   "transmit": {
+    "id": 7660,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 1101,
+      "name": "Vila de Gelo",
+      "fee": 8000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7355,
+   "name": "Teleportadora Athir",
+   "services": {
+    "waypoint_to_discover": 1802,
+    "task_out": 7816,
+    "task_in": 7817,
+    "transmit": 7662,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -2472.92,
+     "y": 218.1,
+     "z": 3441.77
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 1802,
+    "name": "Cidade de Beiping",
+    "world": 1,
+    "x": -2472.598,
+    "y": 218.104,
+    "z": 3434.835,
+    "domain": 7
+   },
+   "dist_to_own_waypoint": 6.9,
+   "transmit": {
+    "id": 7662,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 1801,
+      "name": "Cidade Universal",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1803,
+      "name": "Cidade de Dongpin",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1804,
+      "name": "Cidade de Nanping",
+      "fee": 8000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7365,
+   "name": "Teleportadora Cloyce",
+   "services": {
+    "waypoint_to_discover": 1803,
+    "task_out": 7834,
+    "task_in": 7835,
+    "transmit": 7663,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -2113.48,
+     "y": 241.31,
+     "z": 3141.46
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 1803,
+    "name": "Cidade de Dongpin",
+    "world": 1,
+    "x": -2120.043,
+    "y": 241.31,
+    "z": 3141.281,
+    "domain": 7
+   },
+   "dist_to_own_waypoint": 6.6,
+   "transmit": {
+    "id": 7663,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 1801,
+      "name": "Cidade Universal",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1802,
+      "name": "Cidade de Beiping",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1804,
+      "name": "Cidade de Nanping",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1901,
+      "name": "Campo da Expedição",
+      "fee": 8000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7375,
+   "name": "Teleportadora Elaine",
+   "services": {
+    "waypoint_to_discover": 1804,
+    "task_out": 7852,
+    "task_in": 7853,
+    "transmit": 7664,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -2474.1,
+     "y": 218.31,
+     "z": 2730.14
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 1804,
+    "name": "Cidade de Nanping",
+    "world": 1,
+    "x": -2473.461,
+    "y": 218.278,
+    "z": 2719.753,
+    "domain": 7
+   },
+   "dist_to_own_waypoint": 10.4,
+   "transmit": {
+    "id": 7664,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 1801,
+      "name": "Cidade Universal",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1802,
+      "name": "Cidade de Beiping",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1803,
+      "name": "Cidade de Dongpin",
+      "fee": 8000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7385,
+   "name": "Teleportadora Maris",
+   "services": {
+    "waypoint_to_discover": 1801,
+    "task_out": 7870,
+    "task_in": 7871,
+    "transmit": 7661,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -2832.11,
+     "y": 379.05,
+     "z": 3091.85
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 1801,
+    "name": "Cidade Universal",
+    "world": 1,
+    "x": -2825.774,
+    "y": 379.02,
+    "z": 3092.21,
+    "domain": 7
+   },
+   "dist_to_own_waypoint": 6.3,
+   "transmit": {
+    "id": 7661,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 1001,
+      "name": "Vila Nevada",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1802,
+      "name": "Cidade de Beiping",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1803,
+      "name": "Cidade de Dongpin",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 1804,
+      "name": "Cidade de Nanping",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 2601,
+      "name": "Vila do Fogo",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 5001,
+      "name": "Sítio na Vila da Areia",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 2701,
+      "name": "Rio da Tranquilidade",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 3000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7397,
+   "name": "Teleportadora Emma",
+   "services": {
+    "waypoint_to_discover": 1901,
+    "task_out": 7878,
+    "task_in": 7879,
+    "transmit": 7665,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -1417.36,
+     "y": 218.14,
+     "z": 2638.22
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 1901,
+    "name": "Campo da Expedição",
+    "world": 1,
+    "x": -1450.183,
+    "y": 221.104,
+    "z": 2655.743,
+    "domain": 8
+   },
+   "dist_to_own_waypoint": 37.2,
+   "transmit": {
+    "id": 7665,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 1803,
+      "name": "Cidade de Dongpin",
+      "fee": 8000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7407,
+   "name": "Teleportador Karius",
+   "services": {
+    "waypoint_to_discover": 2601,
+    "task_out": 7898,
+    "task_in": 7899,
+    "transmit": 7666,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -2700.25,
+     "y": 218.01,
+     "z": 1966.26
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 2601,
+    "name": "Vila do Fogo",
+    "world": 1,
+    "x": -2691.53,
+    "y": 218.014,
+    "z": 1967.518,
+    "domain": 14
+   },
+   "dist_to_own_waypoint": 8.8,
+   "transmit": {
+    "id": 7666,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 1801,
+      "name": "Cidade Universal",
+      "fee": 8000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7415,
+   "name": "Teleportadora Aldric",
+   "services": {
+    "waypoint_to_discover": 2701,
+    "task_out": 7922,
+    "task_in": 7923,
+    "transmit": 7667,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -1626.82,
+     "y": 218.23,
+     "z": 2249.69
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 2701,
+    "name": "Rio da Tranquilidade",
+    "world": 1,
+    "x": -1637.869,
+    "y": 218.189,
+    "z": 2249.479,
+    "domain": 15
+   },
+   "dist_to_own_waypoint": 11.1,
+   "transmit": {
+    "id": 7667,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 1801,
+      "name": "Cidade Universal",
+      "fee": 8000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7423,
+   "name": "Teleportadora Luly",
+   "services": {
+    "waypoint_to_discover": 3901,
+    "task_out": 7934,
+    "task_in": 7935,
+    "transmit": 7668,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 2750.52,
+     "y": 220.87,
+     "z": 664.75
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 3901,
+    "name": "Vila Langour",
+    "world": 1,
+    "x": 2759.727,
+    "y": 218.816,
+    "z": 665.586,
+    "domain": 24
+   },
+   "dist_to_own_waypoint": 9.2,
+   "transmit": {
+    "id": 7668,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 4701,
+      "name": "Cidade de Arcádia",
+      "fee": 6000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7427,
+   "name": "Teleportadora Mila",
+   "services": {
+    "waypoint_to_discover": 4701,
+    "task_out": 7942,
+    "task_in": 7943,
+    "transmit": 7669,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 2455.28,
+     "y": 219.52,
+     "z": 115.71
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 4701,
+    "name": "Cidade de Arcádia",
+    "world": 1,
+    "x": 2459.055,
+    "y": 219.549,
+    "z": 121.932,
+    "domain": 32
+   },
+   "dist_to_own_waypoint": 7.3,
+   "transmit": {
+    "id": 7669,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 3901,
+      "name": "Vila Langour",
+      "fee": 6000,
+      "level": 1
+     },
+     {
+      "waypoint": 5501,
+      "name": "Vila Perdida",
+      "fee": 6000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7444,
+   "name": "Teleportadora Gina",
+   "services": {
+    "waypoint_to_discover": 5001,
+    "task_out": 7960,
+    "task_in": 7961,
+    "transmit": 7670,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -2219.77,
+     "y": 490.37,
+     "z": -813.05
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 5001,
+    "name": "Sítio na Vila da Areia",
+    "world": 1,
+    "x": -2225.729,
+    "y": 490.49,
+    "z": -819.583,
+    "domain": 33
+   },
+   "dist_to_own_waypoint": 8.8,
+   "transmit": {
+    "id": 7670,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 1801,
+      "name": "Cidade Universal",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 5801,
+      "name": "Vila Yelang",
+      "fee": 8000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7452,
+   "name": "Teleportadora Berta",
+   "services": {
+    "waypoint_to_discover": 5401,
+    "task_out": 7974,
+    "task_in": 7975,
+    "transmit": 7671,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 1386.03,
+     "y": 218.87,
+     "z": -1368.82
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 5401,
+    "name": "Vila de Pedra",
+    "world": 1,
+    "x": 1384.167,
+    "y": 218.779,
+    "z": -1359.285,
+    "domain": 37
+   },
+   "dist_to_own_waypoint": 9.7,
+   "transmit": {
+    "id": 7671,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 6301,
+      "name": "Porto dos Sonhos",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 5501,
+      "name": "Vila Perdida",
+      "fee": 6000,
+      "level": 1
+     },
+     {
+      "waypoint": 6201,
+      "name": "Vila dos Sonhos",
+      "fee": 6000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7460,
+   "name": "Teleportadora Pan",
+   "services": {
+    "waypoint_to_discover": 5501,
+    "task_out": 7986,
+    "task_in": 7987,
+    "transmit": 7672,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 2417.52,
+     "y": 235.8,
+     "z": -786.07
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 5501,
+    "name": "Vila Perdida",
+    "world": 1,
+    "x": 2411.27,
+    "y": 234.372,
+    "z": -777.739,
+    "domain": 38
+   },
+   "dist_to_own_waypoint": 10.4,
+   "transmit": {
+    "id": 7672,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 4701,
+      "name": "Cidade de Arcádia",
+      "fee": 6000,
+      "level": 1
+     },
+     {
+      "waypoint": 6301,
+      "name": "Porto dos Sonhos",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 5401,
+      "name": "Vila de Pedra",
+      "fee": 6000,
+      "level": 1
+     },
+     {
+      "waypoint": 6201,
+      "name": "Vila dos Sonhos",
+      "fee": 6000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7464,
+   "name": "Teleportadora Vivian",
+   "services": {
+    "waypoint_to_discover": 6201,
+    "task_out": 8006,
+    "task_in": 8007,
+    "transmit": 7674,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 1456.3,
+     "y": 231.7,
+     "z": -1756.7
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 6201,
+    "name": "Vila dos Sonhos",
+    "world": 1,
+    "x": 1465.155,
+    "y": 229.139,
+    "z": -1756.321,
+    "domain": 43
+   },
+   "dist_to_own_waypoint": 8.9,
+   "transmit": {
+    "id": 7674,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 6301,
+      "name": "Porto dos Sonhos",
+      "fee": 8000,
+      "level": 1
+     },
+     {
+      "waypoint": 6101,
+      "name": "Cidade da Presa",
+      "fee": 6000,
+      "level": 1
+     },
+     {
+      "waypoint": 5501,
+      "name": "Vila Perdida",
+      "fee": 6000,
+      "level": 1
+     },
+     {
+      "waypoint": 5401,
+      "name": "Vila de Pedra",
+      "fee": 6000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7472,
+   "name": "Teleportadora Trixy",
+   "services": {
+    "waypoint_to_discover": 6301,
+    "task_out": 8020,
+    "task_in": 8021,
+    "transmit": 7675,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 2675.36,
+     "y": 228.03,
+     "z": -1793.25
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 6301,
+    "name": "Porto dos Sonhos",
+    "world": 1,
+    "x": 2672.815,
+    "y": 228.042,
+    "z": -1786.64,
+    "domain": 44
+   },
+   "dist_to_own_waypoint": 7.1,
+   "transmit": {
+    "id": 7675,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 6201,
+      "name": "Vila dos Sonhos",
+      "fee": 6000,
+      "level": 1
+     },
+     {
+      "waypoint": 5401,
+      "name": "Vila de Pedra",
+      "fee": 6000,
+      "level": 1
+     },
+     {
+      "waypoint": 5501,
+      "name": "Vila Perdida",
+      "fee": 6000,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 3000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 7650,
+   "name": "Teleportadora Kiel",
+   "services": {
+    "waypoint_to_discover": 5801,
+    "task_out": 7992,
+    "task_in": 7993,
+    "transmit": 7673,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -2863.74,
+     "y": 526.01,
+     "z": -2367.37
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 5801,
+    "name": "Vila Yelang",
+    "world": 1,
+    "x": -2874.756,
+    "y": 523.858,
+    "z": -2367.675,
+    "domain": 39
+   },
+   "dist_to_own_waypoint": 11.0,
+   "transmit": {
+    "id": 7673,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 5001,
+      "name": "Sítio na Vila da Areia",
+      "fee": 8000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 12237,
+   "name": "Teleportador",
+   "services": {
+    "task_out": 12242
+   },
+   "positions": [
+    {
+     "map": "a21",
+     "x": 757.05,
+     "y": 193.46,
+     "z": -486.59
+    }
+   ],
+   "task_npc": {
+    "x": 0,
+    "z": 0
+   },
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 12238,
+   "name": "Teleportador",
+   "services": {
+    "task_out": 12241
+   },
+   "positions": [
+    {
+     "map": "a21",
+     "x": -550.91,
+     "y": 199.66,
+     "z": 461.63
+    }
+   ],
+   "task_npc": {
+    "x": 0,
+    "z": 0
+   },
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 12239,
+   "name": "Teleportador",
+   "services": {
+    "task_out": 12243
+   },
+   "positions": [
+    {
+     "map": "a22",
+     "x": -635.99,
+     "y": 249.29,
+     "z": -773.86
+    }
+   ],
+   "task_npc": {
+    "x": 0,
+    "z": 0
+   },
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 12240,
+   "name": "Teleportador",
+   "services": {
+    "task_out": 12244
+   },
+   "positions": [
+    {
+     "map": "a22",
+     "x": 691.88,
+     "y": 163.14,
+     "z": 733.23
+    }
+   ],
+   "task_npc": {
+    "x": 0,
+    "z": 0
+   },
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 13937,
+   "name": "Teleportadora Alison",
+   "services": {
+    "waypoint_to_discover": 3001,
+    "transmit": 13940,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 1792.28,
+     "y": 283.99,
+     "z": 2152.28
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 3001,
+    "name": "Templo das Orquídeas",
+    "world": 1,
+    "x": 1793.222,
+    "y": 283.999,
+    "z": 2147.087,
+    "domain": 18
+   },
+   "dist_to_own_waypoint": 5.3,
+   "transmit": {
+    "id": 13940,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 13938,
+   "name": "Teleportadora Paula",
+   "services": {
+    "waypoint_to_discover": 4402,
+    "transmit": 13941,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -1194.71,
+     "y": 522.2,
+     "z": 175.48
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 4402,
+    "name": "Declive do Dragão",
+    "world": 1,
+    "x": -1193.517,
+    "y": 522.48,
+    "z": 163.87,
+    "domain": 27
+   },
+   "dist_to_own_waypoint": 11.7,
+   "transmit": {
+    "id": 13941,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 4301,
+      "name": "Vila da Ponte Quebrada",
+      "fee": 3000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 21867,
+   "name": "Teleportador 52 do Destino",
+   "services": {
+    "task_out": 21945,
+    "task_in": 22023
+   },
+   "positions": [
+    {
+     "map": "a32",
+     "x": -51.01,
+     "y": 0.01,
+     "z": 1334.57
+    }
+   ],
+   "task_npc": {
+    "x": 0,
+    "z": 0
+   },
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 21873,
+   "name": "Teleportador 53 do Destino",
+   "services": {
+    "task_out": 21951,
+    "task_in": 22029
+   },
+   "positions": [
+    {
+     "map": "a32",
+     "x": 271.74,
+     "y": 0.05,
+     "z": 938.75
+    }
+   ],
+   "task_npc": {
+    "x": 0,
+    "z": 0
+   },
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 21875,
+   "name": "Teleportador 54 do Destino",
+   "services": {
+    "task_out": 21953,
+    "task_in": 22031
+   },
+   "positions": [
+    {
+     "map": "a32",
+     "x": -256.32,
+     "y": 0.01,
+     "z": 1278.32
+    }
+   ],
+   "task_npc": {
+    "x": 0,
+    "z": 0
+   },
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 21876,
+   "name": "Teleportador 55 do Destino",
+   "services": {
+    "task_out": 21954,
+    "task_in": 22032
+   },
+   "positions": [
+    {
+     "map": "a32",
+     "x": -313.71,
+     "y": 0.01,
+     "z": 1076.42
+    }
+   ],
+   "task_npc": {
+    "x": 0,
+    "z": 0
+   },
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 21877,
+   "name": "Teleportador 56 do Destino",
+   "services": {
+    "task_out": 21955,
+    "task_in": 22033
+   },
+   "positions": [
+    {
+     "map": "a32",
+     "x": 460.12,
+     "y": 0.01,
+     "z": 1075.29
+    }
+   ],
+   "task_npc": {
+    "x": 0,
+    "z": 0
+   },
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 21882,
+   "name": "Teleportador 51 do Destino",
+   "services": {
+    "task_out": 21960,
+    "task_in": 22038
+   },
+   "positions": [
+    {
+     "map": "a32",
+     "x": 190.67,
+     "y": 0.01,
+     "z": 1085.44
+    },
+    {
+     "map": "a32",
+     "x": 242.76,
+     "y": 0.01,
+     "z": 1242.36
+    },
+    {
+     "map": "a32",
+     "x": 88.28,
+     "y": 0.01,
+     "z": 1242.26
+    },
+    {
+     "map": "a32",
+     "x": -65.73,
+     "y": 0.01,
+     "z": 1242.16
+    }
+   ],
+   "task_npc": {
+    "x": 0,
+    "z": 0
+   },
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 21883,
+   "name": "Teleportador 57 do Destino",
+   "services": {
+    "task_out": 21961,
+    "task_in": 22039
+   },
+   "positions": [
+    {
+     "map": "a32",
+     "x": -342.03,
+     "y": 0.01,
+     "z": 1297.49
+    }
+   ],
+   "task_npc": {
+    "x": 0,
+    "z": 0
+   },
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 25533,
+   "name": "Teleportador",
+   "services": {
+    "waypoint_to_discover": 7901,
+    "task_out": 25536,
+    "task_in": 25537,
+    "transmit": 26177,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 2681.09,
+     "y": 238.82,
+     "z": -4266.61
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 7901,
+    "name": "Cidade das Tormentas",
+    "world": 1,
+    "x": 2681.93,
+    "y": 241.793,
+    "z": -4268.359,
+    "domain": 47
+   },
+   "dist_to_own_waypoint": 1.9,
+   "transmit": {
+    "id": 26177,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 7102,
+      "name": "Altar do Fogo Noturno",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 7101,
+      "name": "Montanha Nebulosa",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 7902,
+      "name": "Acampamento Quebra Onda",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7801,
+      "name": "Arrecife da Nuvem Solitária",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 7802,
+      "name": "Posto Lança Cega",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 3501,
+      "name": "Cidade das Feras",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 2101,
+      "name": "Cidade das Espadas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 5201,
+      "name": "Cidade das Plumas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 6802,
+      "name": "Cidade de Tellus",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7001,
+      "name": null,
+      "fee": 10000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 25811,
+   "name": "Teleportador Kuan Koji",
+   "services": {
+    "waypoint_to_discover": 7101,
+    "transmit": 26174,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 2293.55,
+     "y": 252.6,
+     "z": -3072.64
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 7101,
+    "name": "Montanha Nebulosa",
+    "world": 1,
+    "x": 2295.373,
+    "y": 253.629,
+    "z": -3073.782,
+    "domain": 45
+   },
+   "dist_to_own_waypoint": 2.2,
+   "transmit": {
+    "id": 26174,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 7102,
+      "name": "Altar do Fogo Noturno",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7902,
+      "name": "Acampamento Quebra Onda",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 25812,
+   "name": "Teleportador Yang Mingyu",
+   "services": {
+    "waypoint_to_discover": 7102,
+    "transmit": 26176,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 2881.44,
+     "y": 257.69,
+     "z": -2946.51
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 7102,
+    "name": "Altar do Fogo Noturno",
+    "world": 1,
+    "x": 2879.347,
+    "y": 252.453,
+    "z": -2932.103,
+    "domain": 45
+   },
+   "dist_to_own_waypoint": 14.6,
+   "transmit": {
+    "id": 26176,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 7101,
+      "name": "Montanha Nebulosa",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7902,
+      "name": "Acampamento Quebra Onda",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 25831,
+   "name": "Teleportadora Danqing",
+   "services": {
+    "waypoint_to_discover": 7801,
+    "task_out": 25848,
+    "task_in": 25857,
+    "transmit": 26179,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 1502.18,
+     "y": 219.74,
+     "z": -4553.27
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 7801,
+    "name": "Arrecife da Nuvem Solitária",
+    "world": 1,
+    "x": 1492.917,
+    "y": 222.889,
+    "z": -4513.99,
+    "domain": 46
+   },
+   "dist_to_own_waypoint": 40.4,
+   "transmit": {
+    "id": 26179,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 7902,
+      "name": "Acampamento Quebra Onda",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7802,
+      "name": "Posto Lança Cega",
+      "fee": 5000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 25843,
+   "name": "Teleportador Shimizu",
+   "services": {
+    "transmit": 26174,
+    "0x350": 2056
+   },
+   "positions": [],
+   "task_npc": null,
+   "transmit": {
+    "id": 26174,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 7102,
+      "name": "Altar do Fogo Noturno",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7902,
+      "name": "Acampamento Quebra Onda",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 25844,
+   "name": "Teleportador Lan Xiao-night",
+   "services": {
+    "transmit": 26176,
+    "0x350": 2056
+   },
+   "positions": [],
+   "task_npc": null,
+   "transmit": {
+    "id": 26176,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 7101,
+      "name": "Montanha Nebulosa",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7902,
+      "name": "Acampamento Quebra Onda",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 25845,
+   "name": "Teleportador leisurely",
+   "services": {
+    "waypoint_to_discover": 7902,
+    "transmit": 26178,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 2715.7,
+     "y": 239.99,
+     "z": -3747.84
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 7902,
+    "name": "Acampamento Quebra Onda",
+    "world": 1,
+    "x": 2714.839,
+    "y": 243.003,
+    "z": -3740.826,
+    "domain": 47
+   },
+   "dist_to_own_waypoint": 7.1,
+   "transmit": {
+    "id": 26178,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 7101,
+      "name": "Montanha Nebulosa",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 7102,
+      "name": "Altar do Fogo Noturno",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7801,
+      "name": "Arrecife da Nuvem Solitária",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 7802,
+      "name": "Posto Lança Cega",
+      "fee": 5000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 25866,
+   "name": "Teleportador Wei",
+   "services": {
+    "waypoint_to_discover": 7802,
+    "transmit": 26180,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 1234.05,
+     "y": 240.01,
+     "z": -3872.37
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 7802,
+    "name": "Posto Lança Cega",
+    "world": 1,
+    "x": 1226.012,
+    "y": 243.01,
+    "z": -3875.635,
+    "domain": 46
+   },
+   "dist_to_own_waypoint": 8.7,
+   "transmit": {
+    "id": 26180,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 7801,
+      "name": "Arrecife da Nuvem Solitária",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 7902,
+      "name": "Acampamento Quebra Onda",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 29170,
+   "name": "Teleportadora Liang",
+   "services": {
+    "waypoint_to_discover": 6901,
+    "transmit": 30201,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 127.34,
+     "y": 228.21,
+     "z": -3458.96
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 6901,
+    "name": "Galeroar Town",
+    "world": 1,
+    "x": 130.724,
+    "y": 226.5,
+    "z": -3452.501,
+    "domain": 51
+   },
+   "dist_to_own_waypoint": 7.3,
+   "transmit": {
+    "id": 30201,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 6802,
+      "name": "Cidade de Tellus",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 29192,
+   "name": "Teleportadora Yuan Xiang",
+   "services": {
+    "waypoint_to_discover": 6602,
+    "transmit": 30197,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -2543.71,
+     "y": 135.01,
+     "z": -3109.26
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 6602,
+    "name": "Spire of Awakening",
+    "world": 1,
+    "x": -2543.0,
+    "y": 135.225,
+    "z": -3105.0,
+    "domain": 48
+   },
+   "dist_to_own_waypoint": 4.3,
+   "transmit": {
+    "id": 30197,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 6802,
+      "name": "Cidade de Tellus",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 6701,
+      "name": "Santuário dos Antepassados",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 6801,
+      "name": "Guardian's Keep",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 29193,
+   "name": "Teleportadora Yu Chi",
+   "services": {
+    "waypoint_to_discover": 6701,
+    "transmit": 30198,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -1720.5,
+     "y": 221.06,
+     "z": -3213.77
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 6701,
+    "name": "Santuário dos Antepassados",
+    "world": 1,
+    "x": -1723.385,
+    "y": 222.221,
+    "z": -3214.715,
+    "domain": 49
+   },
+   "dist_to_own_waypoint": 3.0,
+   "transmit": {
+    "id": 30198,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 6602,
+      "name": "Spire of Awakening",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 6802,
+      "name": "Cidade de Tellus",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 6801,
+      "name": "Guardian's Keep",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 29194,
+   "name": "Teleportadora Cheng He",
+   "services": {
+    "waypoint_to_discover": 6801,
+    "transmit": 30199,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -901.38,
+     "y": 223.73,
+     "z": -3165.52
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 6801,
+    "name": "Guardian's Keep",
+    "world": 1,
+    "x": -908.157,
+    "y": 224.201,
+    "z": -3162.449,
+    "domain": 50
+   },
+   "dist_to_own_waypoint": 7.4,
+   "transmit": {
+    "id": 30199,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 6701,
+      "name": "Santuário dos Antepassados",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 6802,
+      "name": "Cidade de Tellus",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 6602,
+      "name": "Spire of Awakening",
+      "fee": 200,
+      "level": 0
+     }
+    ]
+   }
+  },
+  {
+   "tid": 29195,
+   "name": "Teleportadora Qian Li",
+   "services": {
+    "waypoint_to_discover": 6802,
+    "task_in": 30136,
+    "transmit": 30200,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -222.95,
+     "y": 239.56,
+     "z": -3202.21
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 6802,
+    "name": "Cidade de Tellus",
+    "world": 1,
+    "x": -229.354,
+    "y": 240.3,
+    "z": -3202.394,
+    "domain": 50
+   },
+   "dist_to_own_waypoint": 6.4,
+   "transmit": {
+    "id": 30200,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 6601,
+      "name": "Santuário dos Imortais",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 6602,
+      "name": "Spire of Awakening",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 6701,
+      "name": "Santuário dos Antepassados",
+      "fee": 200,
+      "level": 1
+     },
+     {
+      "waypoint": 6801,
+      "name": "Guardian's Keep",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 6901,
+      "name": "Galeroar Town",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 6902,
+      "name": "Forgotten Sanctuary",
+      "fee": 5000,
+      "level": 1
+     },
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 2101,
+      "name": "Cidade das Espadas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 3501,
+      "name": "Cidade das Feras",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 5201,
+      "name": "Cidade das Plumas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7001,
+      "name": null,
+      "fee": 10000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 29197,
+   "name": "Teleportadora Hao Ju",
+   "services": {
+    "waypoint_to_discover": 6902,
+    "transmit": 30202,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 724.15,
+     "y": 166.9,
+     "z": -2878.22
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 6902,
+    "name": "Forgotten Sanctuary",
+    "world": 1,
+    "x": 723.8,
+    "y": 167.5,
+    "z": -2886.582,
+    "domain": 51
+   },
+   "dist_to_own_waypoint": 8.4,
+   "transmit": {
+    "id": 30202,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 6802,
+      "name": "Cidade de Tellus",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 29198,
+   "name": "Teleportadora Yuan Ji",
+   "services": {
+    "waypoint_to_discover": 6601,
+    "transmit": 30196,
+    "0x350": 2056
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": -2878.97,
+     "y": 199.59,
+     "z": -2917.9
+    }
+   ],
+   "task_npc": null,
+   "own_waypoint": {
+    "id": 6601,
+    "name": "Santuário dos Imortais",
+    "world": 1,
+    "x": -2877.245,
+    "y": 200.254,
+    "z": -2932.609,
+    "domain": 48
+   },
+   "dist_to_own_waypoint": 14.8,
+   "transmit": {
+    "id": 30196,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 6802,
+      "name": "Cidade de Tellus",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 30638,
+   "name": "Teleporte - Câmara do Amanhecer",
+   "services": {
+    "task_out": 30699
+   },
+   "positions": [
+    {
+     "map": "a35",
+     "x": -1536.46,
+     "y": 32.79,
+     "z": 1859.8
+    }
+   ],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 30639,
+   "name": "Teleporte - Câmara do Anoitecer",
+   "services": {
+    "task_out": 30700
+   },
+   "positions": [
+    {
+     "map": "a35",
+     "x": -1544.28,
+     "y": 32.79,
+     "z": 1866.88
+    }
+   ],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 30640,
+   "name": "Teleporte - Câmara da Madrugada",
+   "services": {
+    "task_out": 30701
+   },
+   "positions": [
+    {
+     "map": "a35",
+     "x": -1543.99,
+     "y": 32.79,
+     "z": 1899.93
+    }
+   ],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 30641,
+   "name": "Teleporte - Câmara da Noite",
+   "services": {
+    "task_out": 30702
+   },
+   "positions": [
+    {
+     "map": "a35",
+     "x": -1536.67,
+     "y": 32.79,
+     "z": 1906.79
+    }
+   ],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 30642,
+   "name": "Teleporte - Calabouço do Ferro",
+   "services": {
+    "task_out": 30703
+   },
+   "positions": [
+    {
+     "map": "a35",
+     "x": -1506.43,
+     "y": 32.79,
+     "z": 1906.84
+    }
+   ],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 30643,
+   "name": "Teleporte Calabouço dos Pecados",
+   "services": {
+    "task_out": 30704
+   },
+   "positions": [
+    {
+     "map": "a35",
+     "x": -1497.97,
+     "y": 32.79,
+     "z": 1899.64
+    }
+   ],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 30644,
+   "name": "Teleporte Calab das Penalidades",
+   "services": {
+    "task_out": 30705
+   },
+   "positions": [
+    {
+     "map": "a35",
+     "x": -1498.26,
+     "y": 32.79,
+     "z": 1866.45
+    }
+   ],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 30645,
+   "name": "Teleporte - Calabouço do Sangue",
+   "services": {
+    "task_out": 30706
+   },
+   "positions": [
+    {
+     "map": "a35",
+     "x": -1502.78,
+     "y": 32.79,
+     "z": 1859.88
+    }
+   ],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 30649,
+   "name": "Teleporte - Altar Espiritual",
+   "services": {
+    "task_out": 30707
+   },
+   "positions": [
+    {
+     "map": "a35",
+     "x": -1509.09,
+     "y": 32.79,
+     "z": 1859.84
+    }
+   ],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 31915,
+   "name": "Teleportadora",
+   "services": {
+    "task_out": 31928
+   },
+   "positions": [],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 31999,
+   "name": "Teleportadora",
+   "services": {
+    "task_out": 32001
+   },
+   "positions": [],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 32000,
+   "name": "Teleportadora",
+   "services": {
+    "task_out": 32002
+   },
+   "positions": [],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 32230,
+   "name": "Teleportador Mon Suer",
+   "services": {
+    "waypoint_to_discover": 7001,
+    "task_out": 32236,
+    "task_in": 32243,
+    "transmit": 32759,
+    "0x350": 8
+   },
+   "positions": [
+    {
+     "map": "world",
+     "x": 1349.6,
+     "y": 238.93,
+     "z": -2979.88
+    }
+   ],
+   "task_npc": null,
+   "transmit": {
+    "id": 32759,
+    "name": "Serviço de Teletransporte",
+    "destinations": [
+     {
+      "waypoint": 3801,
+      "name": "Cid.do Dragão N",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3802,
+      "name": "Cid.do Dragão O",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 3803,
+      "name": "Cid.do Dragão S",
+      "fee": 3000,
+      "level": 1
+     },
+     {
+      "waypoint": 2101,
+      "name": "Cidade das Espadas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 3501,
+      "name": "Cidade das Feras",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 5201,
+      "name": "Cidade das Plumas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 7901,
+      "name": "Cidade das Tormentas",
+      "fee": 1000,
+      "level": 1
+     },
+     {
+      "waypoint": 6802,
+      "name": "Cidade de Tellus",
+      "fee": 1000,
+      "level": 1
+     }
+    ]
+   }
+  },
+  {
+   "tid": 32605,
+   "name": "Mestre Teleporte·Sinalizador",
+   "services": {
+    "task_out": 32615,
+    "task_in": 32625
+   },
+   "positions": [],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 32674,
+   "name": "Mestre do Teleporte·Eternidade",
+   "services": {
+    "task_out": 32677,
+    "task_in": 32678
+   },
+   "positions": [],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 32839,
+   "name": "Mestre do Teleporte·Ssuhsiang",
+   "services": {
+    "task_out": 32840,
+    "task_in": 32842
+   },
+   "positions": [],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 35076,
+   "name": "Cristal de Teleporte",
+   "services": {
+    "task_out": 35192,
+    "task_in": 35196
+   },
+   "positions": [],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 35078,
+   "name": "Cristal de Teleporte",
+   "services": {
+    "task_out": 35192,
+    "task_in": 35196
+   },
+   "positions": [],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  },
+  {
+   "tid": 35080,
+   "name": "Cristal de Teleporte",
+   "services": {
+    "task_out": 35192,
+    "task_in": 35196
+   },
+   "positions": [],
+   "task_npc": null,
+   "transmit": null,
+   "note": "no transmit service (dialog/task-driven teleport; destinations unknown)"
+  }
+ ],
+ "transmit_services": {
+  "2091": {
+   "name": "Serviço de Teletransporte",
+   "destinations": []
+  },
+  "2918": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 2103,
+     "name": "Vila dos Eremitas",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 2201,
+     "name": "Vila Quadrada",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 1301,
+     "name": "Galpão dos Lenhadores",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 2801,
+     "name": "Tribo dos Ventos",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 2301,
+     "name": "Vila dos Pescadores",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7001,
+     "name": null,
+     "fee": 10000,
+     "level": 1
+    }
+   ]
+  },
+  "2919": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3701,
+     "name": "Vila a Beira D'Água",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 4401,
+     "name": "Garganta dos Ventos Ancestrais",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 4301,
+     "name": "Vila da Ponte Quebrada",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 4201,
+     "name": "Cidade do Pôr-do-Sol",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7001,
+     "name": null,
+     "fee": 10000,
+     "level": 1
+    }
+   ]
+  },
+  "2920": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 6001,
+     "name": "Vila do Bambu",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 5901,
+     "name": "Vila Nanke",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 5101,
+     "name": "Montanha dos Cisnes",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7001,
+     "name": null,
+     "fee": 10000,
+     "level": 1
+    }
+   ]
+  },
+  "2921": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 5000,
+     "level": 20
+    },
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 5000,
+     "level": 20
+    },
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 5000,
+     "level": 20
+    },
+    {
+     "waypoint": 2901,
+     "name": "Cidade do Vento Alísio",
+     "fee": 5000,
+     "level": 35
+    },
+    {
+     "waypoint": 3101,
+     "name": "Acampamento Aliado",
+     "fee": 5000,
+     "level": 30
+    },
+    {
+     "waypoint": 4502,
+     "name": "Residência do Lago Espelhado",
+     "fee": 5000,
+     "level": 20
+    }
+   ]
+  },
+  "3588": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2801,
+     "name": "Tribo dos Ventos",
+     "fee": 5000,
+     "level": 1
+    }
+   ]
+  },
+  "3589": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 2103,
+     "name": "Vila dos Eremitas",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 1301,
+     "name": "Galpão dos Lenhadores",
+     "fee": 200,
+     "level": 1
+    }
+   ]
+  },
+  "3590": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 1501,
+     "name": "Cidade da Perdição",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 3101,
+     "name": "Acampamento Aliado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  },
+  "3591": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2801,
+     "name": "Tribo dos Ventos",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 3000,
+     "level": 1
+    }
+   ]
+  },
+  "3592": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 4401,
+     "name": "Garganta dos Ventos Ancestrais",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 4301,
+     "name": "Vila da Ponte Quebrada",
+     "fee": 200,
+     "level": 1
+    }
+   ]
+  },
+  "3593": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 4301,
+     "name": "Vila da Ponte Quebrada",
+     "fee": 200,
+     "level": 0
+    },
+    {
+     "waypoint": 3701,
+     "name": "Vila a Beira D'Água",
+     "fee": 200,
+     "level": 1
+    }
+   ]
+  },
+  "3594": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 6101,
+     "name": "Cidade da Presa",
+     "fee": 6000,
+     "level": 1
+    },
+    {
+     "waypoint": 4502,
+     "name": "Residência do Lago Espelhado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 5303,
+     "name": "Reino de Yu",
+     "fee": 3000,
+     "level": 1
+    }
+   ]
+  },
+  "3595": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 5302,
+     "name": "Vila das Espadas",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 6201,
+     "name": "Vila dos Sonhos",
+     "fee": 6000,
+     "level": 1
+    },
+    {
+     "waypoint": 5303,
+     "name": "Reino de Yu",
+     "fee": 3000,
+     "level": 1
+    }
+   ]
+  },
+  "3596": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 5101,
+     "name": "Montanha dos Cisnes",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 6001,
+     "name": "Vila do Bambu",
+     "fee": 200,
+     "level": 1
+    }
+   ]
+  },
+  "3597": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 4201,
+     "name": "Cidade do Pôr-do-Sol",
+     "fee": 5000,
+     "level": 1
+    }
+   ]
+  },
+  "4204": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2301,
+     "name": "Vila dos Pescadores",
+     "fee": 3000,
+     "level": 1
+    }
+   ]
+  },
+  "4205": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 2201,
+     "name": "Vila Quadrada",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 1301,
+     "name": "Galpão dos Lenhadores",
+     "fee": 200,
+     "level": 1
+    }
+   ]
+  },
+  "4206": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2001,
+     "name": "Campo de Su Muer",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 2901,
+     "name": "Cidade do Vento Alísio",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  },
+  "4207": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2301,
+     "name": "Vila dos Pescadores",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 3000,
+     "level": 1
+    }
+   ]
+  },
+  "4208": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 3401,
+     "name": "Cidade de Fei Wei",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  },
+  "4209": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 3701,
+     "name": "Vila a Beira D'Água",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 4401,
+     "name": "Garganta dos Ventos Ancestrais",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 4402,
+     "name": "Declive do Dragão",
+     "fee": 3000,
+     "level": 1
+    }
+   ]
+  },
+  "4210": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 4601,
+     "name": "Vila das Orquídeas",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 5302,
+     "name": "Vila das Espadas",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 3000,
+     "level": 1
+    }
+   ]
+  },
+  "4211": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 4502,
+     "name": "Residência do Lago Espelhado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 3000,
+     "level": 1
+    }
+   ]
+  },
+  "4212": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 5901,
+     "name": "Vila Nanke",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 5101,
+     "name": "Montanha dos Cisnes",
+     "fee": 200,
+     "level": 1
+    }
+   ]
+  },
+  "4384": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 2201,
+     "name": "Vila Quadrada",
+     "fee": 200,
+     "level": 0
+    },
+    {
+     "waypoint": 2103,
+     "name": "Vila dos Eremitas",
+     "fee": 200,
+     "level": 1
+    }
+   ]
+  },
+  "5368": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 2901,
+     "name": "Cidade do Vento Alísio",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 3101,
+     "name": "Acampamento Aliado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 4502,
+     "name": "Residência do Lago Espelhado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 500,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 500,
+     "level": 1
+    },
+    {
+     "waypoint": 6301,
+     "name": "Porto dos Sonhos",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1801,
+     "name": "Cidade Universal",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 4601,
+     "name": "Vila das Orquídeas",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3001,
+     "name": "Templo das Orquídeas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7001,
+     "name": null,
+     "fee": 10000,
+     "level": 1
+    }
+   ]
+  },
+  "5369": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 2901,
+     "name": "Cidade do Vento Alísio",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 3101,
+     "name": "Acampamento Aliado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 4502,
+     "name": "Residência do Lago Espelhado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 500,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 500,
+     "level": 1
+    },
+    {
+     "waypoint": 6301,
+     "name": "Porto dos Sonhos",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1801,
+     "name": "Cidade Universal",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 4601,
+     "name": "Vila das Orquídeas",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3001,
+     "name": "Templo das Orquídeas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7001,
+     "name": null,
+     "fee": 10000,
+     "level": 1
+    }
+   ]
+  },
+  "5370": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 2901,
+     "name": "Cidade do Vento Alísio",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 3101,
+     "name": "Acampamento Aliado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 4502,
+     "name": "Residência do Lago Espelhado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 500,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 500,
+     "level": 1
+    },
+    {
+     "waypoint": 6301,
+     "name": "Porto dos Sonhos",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1801,
+     "name": "Cidade Universal",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 4601,
+     "name": "Vila das Orquídeas",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3001,
+     "name": "Templo das Orquídeas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7001,
+     "name": null,
+     "fee": 10000,
+     "level": 1
+    }
+   ]
+  },
+  "5371": {
+   "name": "Serviço de Teletransporte",
+   "destinations": []
+  },
+  "5372": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 6001,
+     "name": "Vila do Bambu",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 5901,
+     "name": "Vila Nanke",
+     "fee": 200,
+     "level": 1
+    }
+   ]
+  },
+  "7658": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 1101,
+     "name": "Vila de Gelo",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1801,
+     "name": "Cidade Universal",
+     "fee": 8000,
+     "level": 1
+    }
+   ]
+  },
+  "7659": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 1001,
+     "name": "Vila Nevada",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1201,
+     "name": "Vila da Avalanche",
+     "fee": 8000,
+     "level": 1
+    }
+   ]
+  },
+  "7660": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 1101,
+     "name": "Vila de Gelo",
+     "fee": 8000,
+     "level": 1
+    }
+   ]
+  },
+  "7661": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 1001,
+     "name": "Vila Nevada",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1802,
+     "name": "Cidade de Beiping",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1803,
+     "name": "Cidade de Dongpin",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1804,
+     "name": "Cidade de Nanping",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 2601,
+     "name": "Vila do Fogo",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 5001,
+     "name": "Sítio na Vila da Areia",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 2701,
+     "name": "Rio da Tranquilidade",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 3000,
+     "level": 1
+    }
+   ]
+  },
+  "7662": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 1801,
+     "name": "Cidade Universal",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1803,
+     "name": "Cidade de Dongpin",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1804,
+     "name": "Cidade de Nanping",
+     "fee": 8000,
+     "level": 1
+    }
+   ]
+  },
+  "7663": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 1801,
+     "name": "Cidade Universal",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1802,
+     "name": "Cidade de Beiping",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1804,
+     "name": "Cidade de Nanping",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1901,
+     "name": "Campo da Expedição",
+     "fee": 8000,
+     "level": 1
+    }
+   ]
+  },
+  "7664": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 1801,
+     "name": "Cidade Universal",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1802,
+     "name": "Cidade de Beiping",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1803,
+     "name": "Cidade de Dongpin",
+     "fee": 8000,
+     "level": 1
+    }
+   ]
+  },
+  "7665": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 1803,
+     "name": "Cidade de Dongpin",
+     "fee": 8000,
+     "level": 1
+    }
+   ]
+  },
+  "7666": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 1801,
+     "name": "Cidade Universal",
+     "fee": 8000,
+     "level": 1
+    }
+   ]
+  },
+  "7667": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 1801,
+     "name": "Cidade Universal",
+     "fee": 8000,
+     "level": 1
+    }
+   ]
+  },
+  "7668": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 4701,
+     "name": "Cidade de Arcádia",
+     "fee": 6000,
+     "level": 1
+    }
+   ]
+  },
+  "7669": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 3901,
+     "name": "Vila Langour",
+     "fee": 6000,
+     "level": 1
+    },
+    {
+     "waypoint": 5501,
+     "name": "Vila Perdida",
+     "fee": 6000,
+     "level": 1
+    }
+   ]
+  },
+  "7670": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 1801,
+     "name": "Cidade Universal",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 5801,
+     "name": "Vila Yelang",
+     "fee": 8000,
+     "level": 1
+    }
+   ]
+  },
+  "7671": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 6301,
+     "name": "Porto dos Sonhos",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 5501,
+     "name": "Vila Perdida",
+     "fee": 6000,
+     "level": 1
+    },
+    {
+     "waypoint": 6201,
+     "name": "Vila dos Sonhos",
+     "fee": 6000,
+     "level": 1
+    }
+   ]
+  },
+  "7672": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 4701,
+     "name": "Cidade de Arcádia",
+     "fee": 6000,
+     "level": 1
+    },
+    {
+     "waypoint": 6301,
+     "name": "Porto dos Sonhos",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 5401,
+     "name": "Vila de Pedra",
+     "fee": 6000,
+     "level": 1
+    },
+    {
+     "waypoint": 6201,
+     "name": "Vila dos Sonhos",
+     "fee": 6000,
+     "level": 1
+    }
+   ]
+  },
+  "7673": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 5001,
+     "name": "Sítio na Vila da Areia",
+     "fee": 8000,
+     "level": 1
+    }
+   ]
+  },
+  "7674": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 6301,
+     "name": "Porto dos Sonhos",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 6101,
+     "name": "Cidade da Presa",
+     "fee": 6000,
+     "level": 1
+    },
+    {
+     "waypoint": 5501,
+     "name": "Vila Perdida",
+     "fee": 6000,
+     "level": 1
+    },
+    {
+     "waypoint": 5401,
+     "name": "Vila de Pedra",
+     "fee": 6000,
+     "level": 1
+    }
+   ]
+  },
+  "7675": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 6201,
+     "name": "Vila dos Sonhos",
+     "fee": 6000,
+     "level": 1
+    },
+    {
+     "waypoint": 5401,
+     "name": "Vila de Pedra",
+     "fee": 6000,
+     "level": 1
+    },
+    {
+     "waypoint": 5501,
+     "name": "Vila Perdida",
+     "fee": 6000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 3000,
+     "level": 1
+    }
+   ]
+  },
+  "13940": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  },
+  "13941": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 4301,
+     "name": "Vila da Ponte Quebrada",
+     "fee": 3000,
+     "level": 1
+    }
+   ]
+  },
+  "13942": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 5302,
+     "name": "Vila das Espadas",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 6101,
+     "name": "Cidade da Presa",
+     "fee": 3000,
+     "level": 1
+    }
+   ]
+  },
+  "26174": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 7102,
+     "name": "Altar do Fogo Noturno",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7902,
+     "name": "Acampamento Quebra Onda",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  },
+  "26176": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 7101,
+     "name": "Montanha Nebulosa",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7902,
+     "name": "Acampamento Quebra Onda",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  },
+  "26177": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 7102,
+     "name": "Altar do Fogo Noturno",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 7101,
+     "name": "Montanha Nebulosa",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 7902,
+     "name": "Acampamento Quebra Onda",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7801,
+     "name": "Arrecife da Nuvem Solitária",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 7802,
+     "name": "Posto Lança Cega",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7001,
+     "name": null,
+     "fee": 10000,
+     "level": 1
+    }
+   ]
+  },
+  "26178": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 7101,
+     "name": "Montanha Nebulosa",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 7102,
+     "name": "Altar do Fogo Noturno",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7801,
+     "name": "Arrecife da Nuvem Solitária",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 7802,
+     "name": "Posto Lança Cega",
+     "fee": 5000,
+     "level": 1
+    }
+   ]
+  },
+  "26179": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 7902,
+     "name": "Acampamento Quebra Onda",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7802,
+     "name": "Posto Lança Cega",
+     "fee": 5000,
+     "level": 1
+    }
+   ]
+  },
+  "26180": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 7801,
+     "name": "Arrecife da Nuvem Solitária",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 7902,
+     "name": "Acampamento Quebra Onda",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  },
+  "30196": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  },
+  "30197": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 6701,
+     "name": "Santuário dos Antepassados",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 6801,
+     "name": "Guardian's Keep",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  },
+  "30198": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 6602,
+     "name": "Spire of Awakening",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 6801,
+     "name": "Guardian's Keep",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  },
+  "30199": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 6701,
+     "name": "Santuário dos Antepassados",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 6602,
+     "name": "Spire of Awakening",
+     "fee": 200,
+     "level": 0
+    }
+   ]
+  },
+  "30200": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 6601,
+     "name": "Santuário dos Imortais",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 6602,
+     "name": "Spire of Awakening",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 6701,
+     "name": "Santuário dos Antepassados",
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 6801,
+     "name": "Guardian's Keep",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 6901,
+     "name": "Galeroar Town",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 6902,
+     "name": "Forgotten Sanctuary",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7001,
+     "name": null,
+     "fee": 10000,
+     "level": 1
+    }
+   ]
+  },
+  "30201": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  },
+  "30202": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  },
+  "32759": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  },
+  "33302": {
+   "name": "Teletransporte Morai",
+   "destinations": [
+    {
+     "waypoint": 9012,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9013,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9022,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9014,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9023,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    }
+   ]
+  },
+  "33303": {
+   "name": "Teletransporte Morai",
+   "destinations": [
+    {
+     "waypoint": 9011,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9013,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9022,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9014,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    }
+   ]
+  },
+  "33327": {
+   "name": "Teletransporte Morai",
+   "destinations": [
+    {
+     "waypoint": 9011,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9012,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9021,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9014,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    }
+   ]
+  },
+  "33328": {
+   "name": "Teletransporte Morai",
+   "destinations": [
+    {
+     "waypoint": 9013,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9022,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9034,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    }
+   ]
+  },
+  "33329": {
+   "name": "Teletransporte Morai",
+   "destinations": [
+    {
+     "waypoint": 9012,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9021,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9034,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9011,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    }
+   ]
+  },
+  "33330": {
+   "name": "Teletransporte Morai",
+   "destinations": [
+    {
+     "waypoint": 9011,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9034,
+     "name": null,
+     "fee": 3000,
+     "level": 95
+    },
+    {
+     "waypoint": 9033,
+     "name": null,
+     "fee": 3000,
+     "level": 95
+    },
+    {
+     "waypoint": 9032,
+     "name": null,
+     "fee": 3000,
+     "level": 95
+    },
+    {
+     "waypoint": 9035,
+     "name": null,
+     "fee": 3000,
+     "level": 95
+    }
+   ]
+  },
+  "33331": {
+   "name": "Teletransporte Morai",
+   "destinations": [
+    {
+     "waypoint": 9011,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9012,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9013,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    }
+   ]
+  },
+  "33332": {
+   "name": "Teletransporte Morai",
+   "destinations": [
+    {
+     "waypoint": 9023,
+     "name": null,
+     "fee": 3000,
+     "level": 95
+    },
+    {
+     "waypoint": 9035,
+     "name": null,
+     "fee": 3000,
+     "level": 95
+    }
+   ]
+  },
+  "33333": {
+   "name": "Teletransporte Morai",
+   "destinations": [
+    {
+     "waypoint": 9021,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9022,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9023,
+     "name": null,
+     "fee": 3000,
+     "level": 95
+    },
+    {
+     "waypoint": 9035,
+     "name": null,
+     "fee": 3000,
+     "level": 95
+    }
+   ]
+  },
+  "33334": {
+   "name": "Teletransporte Morai",
+   "destinations": [
+    {
+     "waypoint": 9023,
+     "name": null,
+     "fee": 3000,
+     "level": 95
+    },
+    {
+     "waypoint": 9035,
+     "name": null,
+     "fee": 3000,
+     "level": 95
+    }
+   ]
+  },
+  "34578": {
+   "name": "Teletransporte Morai",
+   "destinations": [
+    {
+     "waypoint": 9011,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    },
+    {
+     "waypoint": 9034,
+     "name": null,
+     "fee": 3000,
+     "level": 95
+    },
+    {
+     "waypoint": 9033,
+     "name": null,
+     "fee": 3000,
+     "level": 95
+    },
+    {
+     "waypoint": 9032,
+     "name": null,
+     "fee": 3000,
+     "level": 95
+    },
+    {
+     "waypoint": 9023,
+     "name": null,
+     "fee": 2500,
+     "level": 95
+    }
+   ]
+  },
+  "42331": {
+   "name": "Kirin Town Teleportation",
+   "destinations": [
+    {
+     "waypoint": 9037,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9038,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9039,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9040,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    }
+   ]
+  },
+  "42332": {
+   "name": "Dragon Tower Teleportation",
+   "destinations": [
+    {
+     "waypoint": 9036,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9038,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9039,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9040,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    }
+   ]
+  },
+  "42333": {
+   "name": "Bamboo Raccoon Teleportation",
+   "destinations": [
+    {
+     "waypoint": 9036,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9037,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9039,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9040,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    }
+   ]
+  },
+  "42334": {
+   "name": "Tree Raccoon Teleportation",
+   "destinations": [
+    {
+     "waypoint": 9036,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9037,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9038,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9040,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    }
+   ]
+  },
+  "42335": {
+   "name": "Autumn Village Teleportation",
+   "destinations": [
+    {
+     "waypoint": 9036,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9037,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9038,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9039,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    }
+   ]
+  },
+  "43622": {
+   "name": "Teleporte do Posto Av. do Poder",
+   "destinations": [
+    {
+     "waypoint": 9042,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9043,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9036,
+     "name": null,
+     "fee": 3000,
+     "level": 1
+    }
+   ]
+  },
+  "43623": {
+   "name": "Teleporte Vila do Inverno",
+   "destinations": [
+    {
+     "waypoint": 9041,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9043,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    }
+   ]
+  },
+  "43624": {
+   "name": "Teleporte A. do Goblin do Gelo",
+   "destinations": [
+    {
+     "waypoint": 9041,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9042,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9054,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    }
+   ]
+  },
+  "45054": {
+   "name": "Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 2901,
+     "name": "Cidade do Vento Alísio",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 3101,
+     "name": "Acampamento Aliado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 4502,
+     "name": "Residência do Lago Espelhado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 500,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 500,
+     "level": 1
+    },
+    {
+     "waypoint": 6301,
+     "name": "Porto dos Sonhos",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1801,
+     "name": "Cidade Universal",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 4601,
+     "name": "Vila das Orquídeas",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3001,
+     "name": "Templo das Orquídeas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7001,
+     "name": null,
+     "fee": 10000,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 500,
+     "level": 1
+    },
+    {
+     "waypoint": 9045,
+     "name": "Cidade da Névoa Sombria",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  },
+  "46107": {
+   "name": "Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 9044,
+     "name": "Cid.do Dragão L",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 9046,
+     "name": null,
+     "fee": 200,
+     "level": 1
+    },
+    {
+     "waypoint": 7001,
+     "name": null,
+     "fee": 10000,
+     "level": 1
+    }
+   ]
+  },
+  "46108": {
+   "name": "Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 9045,
+     "name": "Cidade da Névoa Sombria",
+     "fee": 200,
+     "level": 1
+    }
+   ]
+  },
+  "46137": {
+   "name": "Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 9048,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9049,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9050,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9051,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    }
+   ]
+  },
+  "46138": {
+   "name": "Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 9047,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9049,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9050,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9051,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    }
+   ]
+  },
+  "46139": {
+   "name": "Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 9047,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9048,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9050,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9051,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    }
+   ]
+  },
+  "46140": {
+   "name": "Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 9047,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9048,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9049,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9051,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    }
+   ]
+  },
+  "46141": {
+   "name": "Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 9047,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9048,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9049,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    },
+    {
+     "waypoint": 9050,
+     "name": null,
+     "fee": 50,
+     "level": 1
+    }
+   ]
+  },
+  "47399": {
+   "name": "Teleportador da Frota",
+   "destinations": [
+    {
+     "waypoint": 9054,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    }
+   ]
+  },
+  "47400": {
+   "name": "Teleportador Incandecente",
+   "destinations": [
+    {
+     "waypoint": 9054,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    }
+   ]
+  },
+  "47401": {
+   "name": "Teleportador Maré Forte",
+   "destinations": [
+    {
+     "waypoint": 9036,
+     "name": null,
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 9052,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9043,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    },
+    {
+     "waypoint": 9053,
+     "name": null,
+     "fee": 2500,
+     "level": 1
+    }
+   ]
+  },
+  "51242": {
+   "name": "Teleporte do Retiro Isolado",
+   "destinations": [
+    {
+     "waypoint": 9056,
+     "name": null,
+     "fee": 3000,
+     "level": 0
+    }
+   ]
+  },
+  "51243": {
+   "name": "Tele. da Resid. da Lótus Branca",
+   "destinations": [
+    {
+     "waypoint": 9055,
+     "name": null,
+     "fee": 3000,
+     "level": 0
+    }
+   ]
+  },
+  "51244": {
+   "name": "Teleporte da Vila da Ganância",
+   "destinations": [
+    {
+     "waypoint": 9058,
+     "name": null,
+     "fee": 3000,
+     "level": 0
+    }
+   ]
+  },
+  "51245": {
+   "name": "Telep. do Acamp. da Fênix Caída",
+   "destinations": [
+    {
+     "waypoint": 9057,
+     "name": null,
+     "fee": 3000,
+     "level": 0
+    }
+   ]
+  },
+  "54255": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 2901,
+     "name": "Cidade do Vento Alísio",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 3101,
+     "name": "Acampamento Aliado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 4502,
+     "name": "Residência do Lago Espelhado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 500,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 500,
+     "level": 1
+    },
+    {
+     "waypoint": 6301,
+     "name": "Porto dos Sonhos",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1801,
+     "name": "Cidade Universal",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 4601,
+     "name": "Vila das Orquídeas",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3001,
+     "name": "Templo das Orquídeas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7001,
+     "name": null,
+     "fee": 10000,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 500,
+     "level": 1
+    }
+   ]
+  },
+  "54256": {
+   "name": "Serviço de Teletransporte",
+   "destinations": [
+    {
+     "waypoint": 2101,
+     "name": "Cidade das Espadas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 3501,
+     "name": "Cidade das Feras",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 5201,
+     "name": "Cidade das Plumas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 2901,
+     "name": "Cidade do Vento Alísio",
+     "fee": 5000,
+     "level": 1
+    },
+    {
+     "waypoint": 3101,
+     "name": "Acampamento Aliado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 4502,
+     "name": "Residência do Lago Espelhado",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3802,
+     "name": "Cid.do Dragão O",
+     "fee": 500,
+     "level": 1
+    },
+    {
+     "waypoint": 3803,
+     "name": "Cid.do Dragão S",
+     "fee": 500,
+     "level": 1
+    },
+    {
+     "waypoint": 6301,
+     "name": "Porto dos Sonhos",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 1801,
+     "name": "Cidade Universal",
+     "fee": 8000,
+     "level": 1
+    },
+    {
+     "waypoint": 4601,
+     "name": "Vila das Orquídeas",
+     "fee": 3000,
+     "level": 1
+    },
+    {
+     "waypoint": 3001,
+     "name": "Templo das Orquídeas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7901,
+     "name": "Cidade das Tormentas",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 6802,
+     "name": "Cidade de Tellus",
+     "fee": 1000,
+     "level": 1
+    },
+    {
+     "waypoint": 7001,
+     "name": null,
+     "fee": 10000,
+     "level": 1
+    },
+    {
+     "waypoint": 3801,
+     "name": "Cid.do Dragão N",
+     "fee": 500,
+     "level": 1
+    },
+    {
+     "waypoint": 9045,
+     "name": "Cidade da Névoa Sombria",
+     "fee": 1000,
+     "level": 1
+    }
+   ]
+  }
+ }
+}

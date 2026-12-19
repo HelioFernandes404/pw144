@@ -216,3 +216,17 @@ Points in another region file count as another landmass. `game::MoveMap` (core/g
   everything is unlocked: those 19 are probably not in use on this server (unconfirmed).
 - Open: whether the C2S transmit index counts the dialog list or the NPC service list (0x7374a0
   partly read).
+
+## Teleporters (2026-12-19) [static; re/data/teleporters.json]
+- NPC_ESSENCE table: count 3591 at elements.data 0x175aed2, stride 0x370. +0x2d8 = the NPC's own
+  waypoint, +0x30c = transmit service. NPC_TRANSMIT_SERVICE: count 101 at 0x170d7ba, stride 0x1cc,
+  count @0x44, `{u32 waypoint, i32 fee, i32 level}[]` @0x48.
+- Ids such as 2950 "Teleportador Selvagem" are TASK service records that reuse the NPC's name
+  (NPC +0x2f8/+0x2fc), not NPCs: that is why they read no transmit service.
+- NPC positions: `configs.pck` -> `configs\coord_data.txt` (GBK, rows `tid map x y z`, every NPC),
+  loaded by 0x4b82f0 into a map at 0x10a99c4. `data\task_npc.data` holds quest NPCs only
+  (`{u32 size, u32 ts, u16 ver, u16 count}` + 12-byte `{u32 tid, i16 x, i16 z, i16 0, u16 ?}`).
+- 47 teleporters with a transmit service, each 2-40 m from its own waypoint. Cidade das Feras:
+  Kergan tid 2202 at (-1482, 976), service 2919 (2101 Espadas 1000, 5201 Plumas 1000, Dragão
+  3801/3802/3803 3000, 3701 200, 4401 200, 4301 200, 4201 5000, 7901 1000, 6802 1000, 7001 10000).
+- Open: the C2S transmit index (service list vs dialog list); the third field as a level.
