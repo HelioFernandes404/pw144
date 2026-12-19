@@ -1,6 +1,6 @@
 # The Classic Games: PW 1.4.4 client automation
 
-External (white-box) automation of The Classic server's Perfect World 1.4.4 client: material gathering, Auto Leveling, anti-bot challenge solving and keeping the session in the game.
+External (white-box) automation of The Classic server's Perfect World 1.4.4 client: material gathering, Auto Farm, anti-bot challenge solving and keeping the session in the game.
 
 ## Language
 
@@ -68,7 +68,7 @@ _Avoid_: lap, rodada, ciclo, loop, run
 The game process (`ELEMENTCLIENT.EXE`) of one account, running from its own copy of the game files.
 _Avoid_: game, jogo, exe
 
-**Auto Leveling**:
+**Auto Farm**:
 The mode in which an Account levels its character by killing mobs, choosing where to hunt by its level and using potions, skills and attribute points on its own.
 _Avoid_: Auto Cultivo, cultivo, grind, farm, hunt, update
 
@@ -81,7 +81,7 @@ A quest as the game defines it: given by one NPC, with objectives, returned at a
 _Avoid_: quest, missão (in code and docs)
 
 **Hunting Ground**:
-An area where Auto Leveling kills mobs, derived from where mobs of a level band spawn.
+An area where Auto Farm kills mobs, derived from where mobs of a level band spawn.
 _Avoid_: área de mobs, spot, farm area, map zone
 
 **Rotation**:

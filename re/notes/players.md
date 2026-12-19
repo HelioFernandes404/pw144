@@ -17,6 +17,6 @@ The host is not in this map.
 
 Live (2026-12-17): one other player, 114 m away, id 0x70fb0.
 
-Auto Leveling uses the list in two ways:
+Auto Farm uses the list in two ways:
 - it does not choose mobs within `playerAvoidM` of another player;
 - it reports a crowded Hunting Ground when a player stays inside it.

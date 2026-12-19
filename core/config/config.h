@@ -2,8 +2,8 @@
 // Account profile (config/accounts/<N>.toml), validated strictly at startup: unknown keys,
 // wrong types and impossible values are errors (ADR: Q13).
 #include "features/challenge.h"
+#include "features/farm.h"
 #include "features/gathering.h"
-#include "features/leveling.h"
 #include "features/session.h"
 
 #include <filesystem>
@@ -17,7 +17,7 @@ struct AccountConfig {
   std::string role;
   std::string area = "The Classic PW";
   std::string keyringApp = "theclassicpw";
-  enum class Mode { Gather, Level };  // [account] mode: one activity per Account
+  enum class Mode { Gather, Farm };  // [account] mode: one activity per Account
   Mode mode = Mode::Gather;
 
   std::filesystem::path original;  // untouched install, read only
@@ -31,7 +31,7 @@ struct AccountConfig {
   bool noTreeCollision = false;   // [client] no_tree_collision: swap trees.pck/grasses.pck in the copy
 
   features::RouteConfig route;
-  features::LevelingConfig leveling;  // [leveling]; required when mode = "level"
+  features::FarmConfig farm;  // [farm]; required when mode = "farm"
   features::SessionConfig session;
   features::ChallengeConfig challenge;
 

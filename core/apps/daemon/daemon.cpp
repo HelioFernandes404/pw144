@@ -2,10 +2,10 @@
 
 #include "features/bridge.h"
 #include "features/challenge.h"
+#include "features/farm.h"
 #include "features/gathering.h"
 #include "features/host_monitor.h"
 #include "features/hunting_grounds.h"
-#include "features/leveling.h"
 #include "features/navigator.h"
 #include "features/payload_executor.h"
 #include "features/questing.h"
@@ -356,16 +356,16 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   features::SessionSupervisor session(acc.session, control, bus, clock, o.observe);
   features::GatheringEngine gathering(acc.route, exec, bus, clock);
   features::HostMonitor hostMonitor({}, exec, bus, clock);
-  const bool levelMode = acc.mode == config::AccountConfig::Mode::Level;
+  const bool farmMode = acc.mode == config::AccountConfig::Mode::Farm;
   std::unordered_map<std::uint32_t, game::MonsterTemplate> templates;
-  auto levelingConfig = acc.leveling;
+  auto farmConfig = acc.farm;
   features::QuestConfig questConfig;
   std::shared_ptr<game::MoveMap> moves;
   std::shared_ptr<game::Terrain> terrain;
   std::unordered_map<std::uint32_t, game::MonsterTemplate> monsterInfo;
   constexpr float kWaterLevel = 216;  // sea surface around the start islands (live probe); per map later
   features::NavConfig navConfig;
-  if (levelMode) {
+  if (farmMode) {
     auto mobData = game::loadMobData(acc.original);
     questConfig.catalog = game::loadTaskFile(acc.original / "data" / "tasks.data");
     moves = std::make_shared<game::MoveMap>(acc.original / "maps" / "world" / "movemap");
@@ -423,7 +423,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       // Off the walkable ground of a known region: only a planned trip gets out (crossable).
       return moves->connected(a.x, a.z, b.x, b.z).value_or(!moves->covers(a.x, a.z));
     };
-    levelingConfig.reachable = [moves](float ax, float az, float bx, float bz) {
+    farmConfig.reachable = [moves](float ax, float az, float bx, float bz) {
       return moves->connected(ax, az, bx, bz).value_or(!moves->covers(ax, az));
     };
     for (const auto& s : mobData.spawns) {
@@ -431,31 +431,33 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       questConfig.npcSpawns[s.tid].push_back({s.x, s.y, s.z});  // NPCs and monsters share coord_data
       questConfig.mobSpawns[s.tid].push_back({s.x, s.y, s.z});
     }
-    levelingConfig.route = [plan = navConfig.plan](float ax, float az, float bx, float bz) {
+    farmConfig.route = [plan = navConfig.plan](float ax, float az, float bx, float bz) {
       std::vector<std::pair<float, float>> out;
       for (const auto& l : plan(ax, az, bx, bz, {})) out.emplace_back(l.x, l.z);
       return out;
     };
     features::GroundFilter gf;  // candidates around the configured ground (one island)
-    gf.xMin = acc.leveling.x - levelingConfig.groundMaxDistM - 200;
-    gf.xMax = acc.leveling.x + levelingConfig.groundMaxDistM + 200;
-    gf.zMin = acc.leveling.z - levelingConfig.groundMaxDistM - 200;
-    gf.zMax = acc.leveling.z + levelingConfig.groundMaxDistM + 200;
+    gf.xMin = acc.farm.x - farmConfig.groundMaxDistM - 200;
+    gf.xMax = acc.farm.x + farmConfig.groundMaxDistM + 200;
+    gf.zMin = acc.farm.z - farmConfig.groundMaxDistM - 200;
+    gf.zMax = acc.farm.z + farmConfig.groundMaxDistM + 200;
     for (const auto& g : features::buildHuntingGrounds(mobData, gf))
       if (!g.aggressive && !g.elite && !g.single)
-        levelingConfig.grounds.push_back({g.x, g.z, g.radius, g.level, static_cast<int>(g.points.size()), g.name});
+        farmConfig.grounds.push_back({g.x, g.z, g.radius, g.level, static_cast<int>(g.points.size()), g.name});
     questConfig.monsterRank = game::rankMonsters(mobData.monsters);
     for (auto& t : mobData.monsters) monsterInfo.emplace(t.tid, t);
     for (auto& t : mobData.monsters) questConfig.monsterLevel[t.tid] = t.level;
     for (auto& t : mobData.monsters) templates.emplace(t.tid, t);
-    levelingConfig.weapons = game::loadDaggers(acc.original);
-    levelingConfig.skillTable = game::loadSkillTable(acc.skillTable);
+    farmConfig.weapons = game::loadDaggers(acc.original);
+    farmConfig.arcaneArmor = game::loadArcaneArmor(acc.original);
+    farmConfig.classId = -1;  // from the learned skills (below), before any rotation or points
+    farmConfig.skillTable = game::loadSkillTable(acc.skillTable);
   }
   features::Navigator nav(navConfig, exec, bus, clock);
-  if (levelMode) levelingConfig.nav = &nav;
-  features::LevelingEngine leveling(levelingConfig, std::move(templates), exec, bus, clock);
+  if (farmMode) farmConfig.nav = &nav;
+  features::FarmEngine farm(farmConfig, std::move(templates), exec, bus, clock);
   nav.setHazards(loadHazards(hazardsPath(acc)));
-  if (levelMode) questConfig.nav = &nav;
+  if (farmMode) questConfig.nav = &nav;
   std::vector<AiLink> ai;
   for (const auto& w : o.aiWorkers) ai.push_back(AiLink{w.role, w.command, -1, {}, 0, -1'000'000});
   auto aiLink = [&](const std::string& role) -> AiLink* {
@@ -471,11 +473,11 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     auto j = json::parse(in, nullptr, false);
     if (j.is_array())
       for (const auto& t : j)
-        if (t.is_array() && t.size() == 3) leveling.addTrap({t[0].get<float>(), t[1].get<float>(), t[2].get<float>()});
+        if (t.is_array() && t.size() == 3) farm.addTrap({t[0].get<float>(), t[1].get<float>(), t[2].get<float>()});
   }
-  std::size_t trapCount = leveling.traps().size();
+  std::size_t trapCount = farm.traps().size();
   features::QuestEngine quest(std::move(questConfig), exec, bus, clock);
-  const auto ranks = levelMode ? quest.monsterRanks() : std::unordered_map<std::uint32_t, game::MonsterRank>{};
+  const auto ranks = farmMode ? quest.monsterRanks() : std::unordered_map<std::uint32_t, game::MonsterRank>{};
   auto rankName = [&](std::uint32_t tid) -> std::string {
     auto it = ranks.find(tid);
     if (it == ranks.end()) return "unknown";
@@ -501,8 +503,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     if (name == ev::HostDied::kName) {
       log.recordIncident("death", "the character died", dumpPid);
       platform::notify("tcg: character died", "reviving in town, Incident recorded");
-    } else if (name == ev::LevelingStopped::kName && f.value("reason", "").rfind("died_", 0) == 0) {
-      platform::notify("tcg: Auto Leveling stopped", f.value("reason", ""));
+    } else if (name == ev::FarmStopped::kName && f.value("reason", "").rfind("died_", 0) == 0) {
+      platform::notify("tcg: Auto Farm stopped", f.value("reason", ""));
     } else if (name == ev::InventoryFull::kName) {
       log.recordIncident("inventory_full", "no free inventory slot", dumpPid);
       platform::notify("tcg: inventory full", "Route stopped until slots are freed");
@@ -555,8 +557,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   }
   std::int64_t lastMapRequestMs = -1'000'000, lastMapSentOkMs = -1'000'000;
   std::int64_t nextSnapshotMs = 0, nextPruneMs = clock.monoMs() + 3600'000, memoryWarnMs = 0;
-  bool routeWanted = !levelMode && o.startRoute && !o.observe;
-  bool levelWanted = levelMode && o.startRoute && !o.observe;
+  bool routeWanted = !farmMode && o.startRoute && !o.observe;
+  bool levelWanted = farmMode && o.startRoute && !o.observe;
   bool questWanted = false;
   bool memoryOk = false;
   int solverPid = 0;
@@ -568,8 +570,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
               {"mode", o.observe ? "observe" : "active"},
               {"session", session.status()},
               {"gathering", gathering.status()},
-              {"activity", levelMode ? "level" : "gather"},
-              {"leveling", leveling.status()},
+              {"activity", farmMode ? "farm" : "gather"},
+              {"farm", farm.status()},
               {"quest", quest.status()},
               {"host", hostMonitor.status()},
               {"challenge", challenge.status()},
@@ -755,30 +757,28 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       } else if (type == "relog") {
         session.requestRelog("cli");
         server.send(msg.client, json{{"type", "ok"}}.dump());
-      } else if (type == "quest.start" || type == "quest.stop") {  // Auto Quest drives Auto Leveling
-        questWanted = type == "quest.start" && levelMode && !o.observe;
+      } else if (type == "quest.start" || type == "quest.stop") {  // Auto Quest drives Auto Farm
+        questWanted = type == "quest.start" && farmMode && !o.observe;
         if (questWanted) {
           levelWanted = false;
-          leveling.stop("quest_started");
+          farm.stop("quest_started");
         } else {
           quest.stop();
-          leveling.stop("quest_stopped");
-          leveling.setTargets({});
+          farm.stop("quest_stopped");
+          farm.setTargets({});
           questHunt.reset();
         }
-        server.send(msg.client,
-                    json{{"type", levelMode ? "ok" : "error"}, {"error", levelMode ? "" : "mode is not level"}}.dump());
-      } else if (type == "level.start" || type == "level.stop") {
-        levelWanted = type == "level.start" && levelMode && !o.observe;
+        server.send(msg.client, json{{"type", farmMode ? "ok" : "error"}, {"error", farmMode ? "" : "mode is not level"}}.dump());
+      } else if (type == "farm.start" || type == "farm.stop") {
+        levelWanted = type == "farm.start" && farmMode && !o.observe;
         if (levelWanted && req.value("here", false) && view.host) {
-          leveling.stop("ground_moved");
-          leveling.setGround(view.host->position.x, view.host->position.z);
+          farm.stop("ground_moved");
+          farm.setGround(view.host->position.x, view.host->position.z);
         }
-        if (!levelWanted) leveling.stop();
-        server.send(msg.client,
-                    json{{"type", levelMode ? "ok" : "error"}, {"error", levelMode ? "" : "mode is not level"}}.dump());
+        if (!levelWanted) farm.stop();
+        server.send(msg.client, json{{"type", farmMode ? "ok" : "error"}, {"error", farmMode ? "" : "mode is not level"}}.dump());
       } else if (type == "route.start" || type == "route.stop") {
-        if (levelMode && type == "route.start") {
+        if (farmMode && type == "route.start") {
           server.send(msg.client, json{{"type", "error"}, {"error", "mode is level"}}.dump());
           continue;
         }
@@ -877,7 +877,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         inventory = reader.inventory(*view.host);
         memoryOk = true;
         auto now = clock.monoMs();
-        if (!levelMode && execState && now - lastMapRequestMs >= acc.route.mapRefreshMs) {
+        if (!farmMode && execState && now - lastMapRequestMs >= acc.route.mapRefreshMs) {
           lastMapRequestMs = now;
           if (exec.requestMapMines(mapRect[0], mapRect[1], mapRect[2], mapRect[3])) lastMapSentOkMs = now;
         }
@@ -917,7 +917,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     gathering.tick(view);
     if (questWanted && ready && quest.phase() == features::QuestEngine::Phase::Stopped) quest.start();
     quest.setPaused(!ready || challenge.active());
-    if (levelMode && ready && !quest.factsLoaded() && memory && memory->ok() && view.host &&
+    if (farmMode && ready && !quest.factsLoaded() && memory && memory->ok() && view.host &&
         clock.monoMs() - factsTriedMs > 30'000) {
       // Templates are static: read once the Client has loaded them (most tasks found).
       factsTriedMs = clock.monoMs();
@@ -925,6 +925,15 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       if (found * 2 > static_cast<int>(quest.catalog().size())) {
         quest.setFactsLoaded();
         bus.emit(ev::QuestFactsLoaded{static_cast<int>(quest.catalog().size()), found});
+      }
+    }
+    if (farmMode && classId < 0 && memory && memory->ok() && view.host) {
+      game::GameReader reader(*memory);
+      if (auto sk = reader.skills(*view.host)) {
+        std::vector<int> ids;
+        for (const auto& s : *sk) ids.push_back(s.id);
+        classId = game::classOf(ids, farmConfig.skillTable);
+        if (classId >= 0) farm.setClassId(classId);
       }
     }
     if (questWanted && quest.phase() != features::QuestEngine::Phase::Stopped && memory && memory->ok() && view.host) {
@@ -937,13 +946,6 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                              reader.items(*view.host),
                              reader.motion(*view.host)};
       if (auto t = reader.taskItems(*view.host); t && qv.items) qv.items->insert(qv.items->end(), t->begin(), t->end());
-      if (classId < 0)
-        if (auto sk = reader.skills(*view.host)) {
-          std::vector<int> ids;
-          for (const auto& s : *sk) ids.push_back(s.id);
-          classId = game::classOf(ids, levelingConfig.skillTable);
-          if (classId >= 0) leveling.setClassId(classId);
-        }
       quest.tick(qv);
       // Quest Planner: asked again whenever the candidate list changes (ADR 0009).
       if (auto* ql = aiLink("quest-planner");
@@ -1001,45 +1003,45 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       }
       auto h = quest.hunt();
       if (h && (!questHunt || !(*questHunt == *h))) {
-        leveling.stop("quest_target");
-        leveling.setTargets(h->tids);
-        leveling.setGround(h->x, h->z);
+        farm.stop("quest_target");
+        farm.setTargets(h->tids);
+        farm.setGround(h->x, h->z);
         questHunt = h;
       } else if (!h && questHunt) {
-        leveling.stop("quest_objective_done");
-        leveling.setTargets({});
+        farm.stop("quest_objective_done");
+        farm.setTargets({});
         questHunt.reset();
       }
     }
     // No task to work on: level normally until one becomes available (level ups unlock tasks).
     bool questIdle = questWanted && quest.phase() == features::QuestEngine::Phase::Idle;
-    if (questWanted && !questIdle && !questHunt && leveling.phase() != features::LevelingEngine::Phase::Stopped)
-      leveling.stop("quest_service");
-    if (leveling.traps().size() != trapCount) {
-      trapCount = leveling.traps().size();
+    if (questWanted && !questIdle && !questHunt && farm.phase() != features::FarmEngine::Phase::Stopped)
+      farm.stop("quest_service");
+    if (farm.traps().size() != trapCount) {
+      trapCount = farm.traps().size();
       json j = json::array();
-      for (const auto& t : leveling.traps()) j.push_back({t.x, t.y, t.z});
+      for (const auto& t : farm.traps()) j.push_back({t.x, t.y, t.z});
       std::ofstream(trapsPath) << j.dump();
     }
-    if ((levelWanted || questHunt || questIdle) && ready && leveling.phase() == features::LevelingEngine::Phase::Stopped)
-      leveling.start(character ? character->level : 0);
-    leveling.setPaused(!ready || challenge.active());
-    if (levelMode && leveling.phase() != features::LevelingEngine::Phase::Stopped && memory && memory->ok() && view.host) {
+    if ((levelWanted || questHunt || questIdle) && ready && farm.phase() == features::FarmEngine::Phase::Stopped)
+      farm.start(character ? character->level : 0);
+    farm.setPaused(!ready || challenge.active());
+    if (farmMode && farm.phase() != features::FarmEngine::Phase::Stopped && memory && memory->ok() && view.host) {
       game::GameReader reader(*memory);
-      features::LevelingView lv{view.host,
-                                view.action,
-                                character,
-                                vitals,
-                                reader.monsters(*view.host),
-                                reader.skills(*view.host),
-                                reader.items(*view.host),
-                                reader.groundItems(*view.host),
-                                reader.players(*view.host),
-                                reader.motion(*view.host)};
-      leveling.tick(lv);
+      features::FarmView lv{view.host,
+                            view.action,
+                            character,
+                            vitals,
+                            reader.monsters(*view.host),
+                            reader.skills(*view.host),
+                            reader.items(*view.host),
+                            reader.groundItems(*view.host),
+                            reader.players(*view.host),
+                            reader.motion(*view.host)};
+      farm.tick(lv);
     }
     // The Navigator serves both engines: its advisor and its learned hazards, whoever drives it.
-    if (levelMode && memory && memory->ok() && view.host) {
+    if (farmMode && memory && memory->ok() && view.host) {
       auto* nl = aiLink("navigator-advisor");
       nav.setAdvisor(nl && nl->available());
       if (nav.takeAdviceRequest() && nl && nl->available())
@@ -1080,7 +1082,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     }
   }
   gathering.stop();
-  leveling.stop();
+  farm.stop();
   if (solverPid > 0) platform::terminate(solverPid);
   for (auto& l : ai)
     if (l.pid > 0) platform::terminate(l.pid);

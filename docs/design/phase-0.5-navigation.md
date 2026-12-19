@@ -2,7 +2,7 @@
 
 Decisions from the design session (2026-12-18). Terms: GLOSSARY.md. RE: re/notes/movement.md.
 
-## Navigator (one component for leveling, Auto Quest, gathering)
+## Navigator (one component for farm, Auto Quest, gathering)
 
 1. **World-wide, data-driven**: terrain heights for every map (`*.t2bk`); where a movemap exists
    (`.prmap` walkable + `.pdhmap` platform heights) it is the walkable truth; elsewhere walkability
@@ -49,7 +49,7 @@ Done and live-tested on the Heliox:
   walls win on land. Movemap routes avoid hazards.
 - `features::Navigator`: legs, detour vs. stuck, ladder (re-plan + hazard, step aside, jump,
   back, recall with cooldown), advisor hook; shared hazards in `runs/shared/hazards-world.json`.
-  Auto Quest trips and the leveling way back use it. Live: 230 m across town in ~60 s; a ground on
+  Auto Quest trips and the farm way back use it. Live: 230 m across town in ~60 s; a ground on
   another island is swapped for a reachable one, then reached with no stuck event.
 - Quest filters (timed, party, boss, elite > +2, no exp) and facts from the Client; the Quest
   Planner ranks the candidates (live: picks a talk task in the started chain, leaves out a

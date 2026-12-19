@@ -1,5 +1,5 @@
 #include "fakes.h"
-#include "features/leveling.h"
+#include "features/farm.h"
 
 #include <catch_amalgamated.hpp>
 
@@ -23,11 +23,11 @@ struct Rig {
   platform::FakeClock clock;
   observability::RecordingBus bus;
   test::FakeExecutor exec;
-  features::LevelingEngine eng;
-  features::LevelingView v;
+  features::FarmEngine eng;
+  features::FarmView v;
 
-  static features::LevelingConfig cfg() {
-    features::LevelingConfig c;
+  static features::FarmConfig cfg() {
+    features::FarmConfig c;
     c.x = 0;
     c.z = 0;
     c.radiusM = 40;
@@ -39,7 +39,7 @@ struct Rig {
             {25108, tmpl(25108, "Medusa", 9, 475, 47)},
             {30000, tmpl(30000, "Boss", 15, 5000, 900)}};
   }
-  explicit Rig(features::LevelingConfig c = cfg()) : eng(c, templates(), exec, bus, clock) {
+  explicit Rig(features::FarmConfig c = cfg()) : eng(c, templates(), exec, bus, clock) {
     v.host = game::HostState{1, 2, {0, 0, 0}};
     v.action = game::ActionState{};
     v.character = game::Character{kMe, 8, 1000, 0, 7, 5, 7, 41, 0};
@@ -71,7 +71,7 @@ TEST_CASE("picks the best exp/HP mob nearby, skips others' fights, too high and 
   REQUIRE(r.exec.count("select") == 1);
   CHECK(r.exec.log[0] == "select 2");
   CHECK(r.exec.log[1] == "attack");
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Fighting);
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Fighting);
 }
 
 TEST_CASE("fight: skill on cooldown 0, kill counted with exp gain") {
@@ -91,7 +91,7 @@ TEST_CASE("fight: skill on cooldown 0, kill counted with exp gain") {
   r.v.character->exp = 1039;
   r.v.character->selectedTarget = 0;
   r.tick();
-  auto k = r.bus.named("leveling.kill");
+  auto k = r.bus.named("farm.kill");
   REQUIRE(k.size() == 1);
   CHECK(k[0].fields["exp"] == 39);
   CHECK(k[0].fields["name"] == "Sereia Fantasma");
@@ -104,8 +104,8 @@ TEST_CASE("select refused three times: the mob is skipped") {
   r.tick();
   for (int i = 0; i < 4; ++i) r.tick(1600);
   CHECK(r.exec.count("select") == 3);
-  REQUIRE(r.bus.named("leveling.target_skipped").size() == 1);
-  CHECK(r.bus.named("leveling.target_skipped")[0].fields["reason"] == "select_refused");
+  REQUIRE(r.bus.named("farm.target_skipped").size() == 1);
+  CHECK(r.bus.named("farm.target_skipped")[0].fields["reason"] == "select_refused");
   r.tick();
   CHECK(r.exec.count("select") == 3);  // ignored for a while
 }
@@ -116,7 +116,7 @@ TEST_CASE("a mob attacking us comes first, even an excluded one") {
   (*r.v.monsters)[1].target = kMe;
   r.tick();
   CHECK(r.exec.log[0] == "select 3");
-  CHECK(r.bus.named("leveling.target_chosen")[0].fields["defending"] == true);
+  CHECK(r.bus.named("farm.target_chosen")[0].fields["defending"] == true);
 }
 
 TEST_CASE("potion below 50% HP; out of potions goes on and meditates at 30%") {
@@ -129,11 +129,11 @@ TEST_CASE("potion below 50% HP; out of potions goes on and meditates at 30%") {
   r.v.items->clear();
   r.tick(10'000);
   r.tick(10'000);
-  CHECK(r.bus.named("leveling.out_of_potions").size() == 1);  // once
-  CHECK(r.eng.phase() != features::LevelingEngine::Phase::Stopped);
+  CHECK(r.bus.named("farm.out_of_potions").size() == 1);  // once
+  CHECK(r.eng.phase() != features::FarmEngine::Phase::Stopped);
   r.v.vitals->hp = 80;  // 28%, nobody on us
   r.tick();
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Resting);
 }
 
 TEST_CASE("the cheapest HP potion in the bag is used first") {
@@ -152,18 +152,18 @@ TEST_CASE("no meditation in the loop by default: 64% HP keeps fighting") {
   r.v.vitals->hp = 180;
   r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
   r.tick();
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Fighting);
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Fighting);
   CHECK(r.exec.count("sit") == 0);
 }
 
 TEST_CASE("rest (when enabled) below 70% HP, retry sitting, stand when recovered") {
-  features::LevelingConfig c = Rig::cfg();
+  features::FarmConfig c = Rig::cfg();
   c.restHpPct = 70;
   c.restMpPct = 50;
   Rig r(c);
   r.v.vitals->hp = 180;  // 64%
   r.tick();
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Resting);
   r.tick();
   CHECK(r.exec.last() == "sit");
   r.tick(2100);  // the server refused: retry
@@ -172,7 +172,7 @@ TEST_CASE("rest (when enabled) below 70% HP, retry sitting, stand when recovered
   r.v.vitals->hp = 275;
   r.tick(2100);
   CHECK(r.exec.last() == "stand");
-  CHECK(r.bus.named("leveling.rest_ended")[0].fields["reason"] == "recovered");
+  CHECK(r.bus.named("farm.rest_ended")[0].fields["reason"] == "recovered");
 }
 
 TEST_CASE("outside the ground: walk back to its center") {
@@ -183,21 +183,21 @@ TEST_CASE("outside the ground: walk back to its center") {
   CHECK(r.exec.last() == "moveto 0 0");
   r.v.host->position = {10, 5, 0};
   r.tick();
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Seeking);
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Seeking);
 }
 
 TEST_CASE("death: wait for the revive, meditate, walk back; 3 deaths in a row stop it") {
   Rig r;
   r.v.vitals->dead = true;
   r.tick();
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Dead);
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Dead);
   r.tick(5000);
   CHECK(r.exec.log.empty());  // HostMonitor sends the revive
   r.v.vitals = game::Vitals{35, 281, 25, 204, false, false};
   r.v.host->position = {300, 0, 300};  // in town
   r.tick();
-  CHECK(r.bus.named("leveling.recovered").size() == 1);
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
+  CHECK(r.bus.named("farm.recovered").size() == 1);
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Resting);
   r.tick();
   CHECK(r.exec.last() == "sit");
   r.v.vitals->sitting = true;
@@ -205,7 +205,7 @@ TEST_CASE("death: wait for the revive, meditate, walk back; 3 deaths in a row st
   r.tick(2100);
   r.tick();
   r.tick();
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Returning);
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Returning);
   CHECK(r.exec.last() == "moveto 0 0");
 
   // lower band for 30 min: a lv 11 mob (8 + 3) is not chosen now
@@ -221,8 +221,8 @@ TEST_CASE("death: wait for the revive, meditate, walk back; 3 deaths in a row st
     r.v.vitals->dead = false;
     r.tick();
   }
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Stopped);
-  CHECK(r.bus.named("leveling.stopped")[0].fields["reason"] == "died_3_in_a_row");
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Stopped);
+  CHECK(r.bus.named("farm.stopped")[0].fields["reason"] == "died_3_in_a_row");
 }
 
 TEST_CASE("kill seen as a cleared selection plus an exp gain (HP reads 0/0 again)") {
@@ -239,8 +239,8 @@ TEST_CASE("kill seen as a cleared selection plus an exp gain (HP reads 0/0 again
   r.v.character->selectedTarget = 0;
   r.v.character->exp = 1039;
   r.tick();
-  CHECK(r.bus.named("leveling.kill").size() == 1);
-  CHECK(r.bus.named("leveling.target_skipped").empty());
+  CHECK(r.bus.named("farm.kill").size() == 1);
+  CHECK(r.bus.named("farm.target_skipped").empty());
 }
 
 TEST_CASE("an unselectable target does not spend select attempts") {
@@ -250,7 +250,7 @@ TEST_CASE("an unselectable target does not spend select attempts") {
   (*r.v.monsters)[0].selectable = false;
   for (int i = 0; i < 6; ++i) r.tick(1600);
   CHECK(r.exec.count("select") == 1);
-  CHECK(r.bus.named("leveling.target_skipped").empty());
+  CHECK(r.bus.named("farm.target_skipped").empty());
   (*r.v.monsters)[0].selectable = true;
   r.tick(1600);
   CHECK(r.exec.count("select") == 2);
@@ -273,11 +273,11 @@ TEST_CASE("loot: potions near our kill are picked up; far ones and other items a
   r.tick();                                                                   // kill
   r.tick();
   CHECK(r.exec.last() == "pickup 193");
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Looting);
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Looting);
   r.v.groundItems->erase(r.v.groundItems->begin());
   r.tick();
-  REQUIRE(r.bus.named("leveling.looted").size() == 1);
-  CHECK(r.bus.named("leveling.looted")[0].fields["tid"] == 8618);
+  REQUIRE(r.bus.named("farm.looted").size() == 1);
+  CHECK(r.bus.named("farm.looted")[0].fields["tid"] == 8618);
   r.tick();
   CHECK(r.exec.count("pickup") == 1);
 }
@@ -295,7 +295,7 @@ TEST_CASE("loot: an item that stays (another player's) is given up after the tim
   r.tick();
   r.tick();
   for (int i = 0; i < 9; ++i) r.tick(2500);
-  CHECK(r.bus.named("leveling.loot_skipped").size() == 1);
+  CHECK(r.bus.named("farm.loot_skipped").size() == 1);
   CHECK(r.exec.count("pickup") > 1);  // re-issued while idle
   auto picks = r.exec.count("pickup");
   r.tick();
@@ -312,8 +312,8 @@ TEST_CASE("mobs near another player are left alone; a player staying in the grou
   r.eng.start(8);
   r.v.monsters->clear();
   for (int i = 0; i < 26; ++i) r.tick(5000);
-  REQUIRE(r.bus.named("leveling.ground_crowded").size() == 1);
-  CHECK(r.bus.named("leveling.ground_crowded")[0].fields["player_id"] == 0x70fb0);
+  REQUIRE(r.bus.named("farm.ground_crowded").size() == 1);
+  CHECK(r.bus.named("farm.ground_crowded")[0].fields["player_id"] == 0x70fb0);
 }
 
 TEST_CASE("stuck on a target (no damage, not closer) for 15 s: unreachable, skipped for 5 min") {
@@ -326,7 +326,7 @@ TEST_CASE("stuck on a target (no damage, not closer) for 15 s: unreachable, skip
   r.v.host->position = {5, 0, 0};  // walked closer: progress
   r.tick(5000);
   for (int i = 0; i < 4; ++i) r.tick(4000);  // stays 15 m away, no damage
-  auto s = r.bus.named("leveling.target_skipped");
+  auto s = r.bus.named("farm.target_skipped");
   REQUIRE(s.size() == 1);
   CHECK(s[0].fields["reason"] == "unreachable");
   r.tick(120'000);
@@ -340,15 +340,15 @@ TEST_CASE("HP <= 20%, mobs on us, no HP potion: flee away from them, then medita
   r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, -2, 0)};
   (*r.v.monsters)[0].target = kMe;
   r.tick();
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Fleeing);
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Fleeing);
   CHECK(r.exec.last() == "moveto 60 0");  // away from the mob at x = -2
-  REQUIRE(r.bus.named("leveling.flee_started").size() == 1);
+  REQUIRE(r.bus.named("farm.flee_started").size() == 1);
   r.tick(3100);
   CHECK(r.exec.count("moveto") == 2);
   (*r.v.monsters)[0].target = M::kNoTarget;  // gave up the chase
   r.tick();
-  CHECK(r.bus.named("leveling.flee_ended")[0].fields["reason"] == "safe");
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
+  CHECK(r.bus.named("farm.flee_ended")[0].fields["reason"] == "safe");
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Resting);
   r.tick();
   CHECK(r.exec.last() == "sit");
 }
@@ -359,11 +359,11 @@ TEST_CASE("at 30% HP with mobs on us and potions in the bag: keeps fighting, nev
   r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
   r.tick();
   CHECK(r.exec.count("select") == 0);  // not attacked: meditate instead of a new fight
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Resting);
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Resting);
 }
 
 TEST_CASE("Full DEX points at level up: STR up to the weapon requirement, rest DEX; retried, then reported") {
-  features::LevelingConfig c = Rig::cfg();
+  features::FarmConfig c = Rig::cfg();
   c.weapons = {{1, 4, 5, 9, 32}, {2, 7, 7, 15, 32}, {3, 10, 9, 22, 32}};
   Rig r(c);
   r.v.character->level = 10;
@@ -371,7 +371,7 @@ TEST_CASE("Full DEX points at level up: STR up to the weapon requirement, rest D
   r.v.character->unspentPoints = 5;
   r.tick();
   CHECK(r.exec.log[0] == "points 0 0 2 3");
-  auto e = r.bus.named("leveling.points_spent");
+  auto e = r.bus.named("farm.points_spent");
   REQUIRE(e.size() == 1);
   CHECK(e[0].fields["str_target"] == 9);
   r.tick(1000);
@@ -382,7 +382,7 @@ TEST_CASE("Full DEX points at level up: STR up to the weapon requirement, rest D
   r.tick(5000);
   r.tick(5000);
   CHECK(r.exec.count("points") == 3);
-  CHECK(r.bus.named("leveling.points_failed").size() == 1);
+  CHECK(r.bus.named("farm.points_failed").size() == 1);
   r.v.character->unspentPoints = 0;
   r.tick(5000);
   r.v.character->unspentPoints = 5;  // next level
@@ -390,8 +390,41 @@ TEST_CASE("Full DEX points at level up: STR up to the weapon requirement, rest D
   CHECK(r.exec.count("points") == 4);
 }
 
+TEST_CASE("Feiticeira points: STR up to the arcane armor requirement, capped, rest INT; unknown class: none") {
+  features::FarmConfig c = Rig::cfg();
+  c.classId = 3;
+  c.arcaneArmor = {{157, 12, 9, 0, 8}, {1871, 60, 34, 0, 8}, {25946, 100, 54, 0, 8}, {9, 103, 57, 0, 8}};
+  Rig r(c);
+  r.v.character->level = 12;
+  r.v.character->str = 7;
+  r.v.character->unspentPoints = 5;
+  r.tick();
+  CHECK(r.exec.log[0] == "points 0 3 2 0");
+  auto e = r.bus.named("farm.points_spent");
+  REQUIRE(e.size() == 1);
+  CHECK(e[0].fields["str_target"] == 9);
+  CHECK(e[0].fields["intel"] == 3);
+
+  features::FarmConfig c2 = Rig::cfg();
+  c2.classId = 3;
+  c2.arcaneArmor = c.arcaneArmor;
+  Rig r2(c2);
+  r2.v.character->level = 105;
+  r2.v.character->str = 54;
+  r2.v.character->unspentPoints = 5;
+  r2.tick();
+  CHECK(r2.exec.log[0] == "points 0 5 0 0");  // 57 needed at 103, capped at 54
+
+  features::FarmConfig c3 = Rig::cfg();
+  c3.classId = -1;
+  Rig r3(c3);
+  r3.v.character->unspentPoints = 5;
+  r3.tick();
+  CHECK(r3.exec.count("points") == 0);
+}
+
 TEST_CASE("auto Rotation: learned curse first, then longest cooldown; MP and exclusions respected; buffs between fights") {
-  features::LevelingConfig c = Rig::cfg();
+  features::FarmConfig c = Rig::cfg();
   c.skills = {};
   c.buffs = {1097};
   c.buffEveryMs = 60'000;
@@ -430,31 +463,31 @@ TEST_CASE("auto Rotation: learned curse first, then longest cooldown; MP and exc
 }
 
 TEST_CASE("ground too low for the level: move to the nearest ground +1 (else 0..+2), once per level") {
-  features::LevelingConfig c = Rig::cfg();
+  features::FarmConfig c = Rig::cfg();
   c.grounds = {{0, 0, 30, 7, 6, "here lv7"},        {300, 0, 40, 10, 6, "lv10 near"},
                {200, 0, 40, 9, 6, "lv9 nearer"},    {250, 0, 20, 10, 2, "lv10 too few points"},
                {900, 0, 40, 10, 6, "lv10 too far"}, {150, 0, 40, 12, 6, "lv12 above band"}};
   Rig r(c);
   r.v.character->level = 9;
   r.tick();
-  auto e = r.bus.named("leveling.ground_changed");
+  auto e = r.bus.named("farm.ground_changed");
   REQUIRE(e.size() == 1);
   CHECK(e[0].fields["name"] == "lv10 near");
   CHECK(e[0].fields["radius_m"] == 55.0);
-  CHECK(r.eng.phase() == features::LevelingEngine::Phase::Returning);
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Returning);
   r.tick();
   CHECK(r.exec.last() == "moveto 300 0");
   r.v.host->position = {300, 0, 0};
   for (int i = 0; i < 3; ++i) r.tick(1000);
-  CHECK(r.bus.named("leveling.ground_changed").size() == 1);  // lv10 ground at lv9: stays
+  CHECK(r.bus.named("farm.ground_changed").size() == 1);  // lv10 ground at lv9: stays
 }
 
 TEST_CASE("ground at the character's level: stays") {
-  features::LevelingConfig c = Rig::cfg();
+  features::FarmConfig c = Rig::cfg();
   c.grounds = {{0, 0, 30, 7, 6, "here lv7"}, {300, 0, 40, 9, 6, "lv9"}};
   Rig r(c);  // level 8
   r.tick();
-  CHECK(r.bus.named("leveling.ground_changed").empty());
+  CHECK(r.bus.named("farm.ground_changed").empty());
 }
 
 TEST_CASE("three unreachable targets in a row: the character steps out of where it is stuck") {
@@ -467,7 +500,7 @@ TEST_CASE("three unreachable targets in a row: the character steps out of where 
     for (int i = 0; i < 5; ++i) r.tick(4000);  // never closer, no damage
     r.v.character->selectedTarget = 0;
   }
-  auto s = r.bus.named("leveling.target_skipped");
+  auto s = r.bus.named("farm.target_skipped");
   REQUIRE(s.size() >= 4);
   int escapes = 0;
   for (auto& e : s) escapes += e.fields["reason"] == "escape";
@@ -495,7 +528,7 @@ TEST_CASE("stepping out fails twice: Portal da Cidade, and mobs near the trap ar
   }
   CHECK(r.exec.count("cast 167") == 1);
   int recalls = 0;
-  for (auto& e : r.bus.named("leveling.target_skipped")) recalls += e.fields["reason"] == "recall";
+  for (auto& e : r.bus.named("farm.target_skipped")) recalls += e.fields["reason"] == "recall";
   CHECK(recalls == 1);
   // The ground (centre 0,0, radius 40, the trap at 0,0) moved 70 m away, so returning does not walk back in.
   r.eng.stop("test");
@@ -513,7 +546,7 @@ TEST_CASE("stuck walking back to the ground: steps aside, then Portal da Cidade"
   r.v.host->position = {500, 0, 0};  // far from the ground (0,0), against a wall: never moves
   for (int i = 0; i < 60 && r.exec.count("cast 167") == 0; ++i) r.tick(4000);
   int escapes = 0;
-  for (auto& e : r.bus.named("leveling.target_skipped")) escapes += e.fields["reason"] == "escape";
+  for (auto& e : r.bus.named("farm.target_skipped")) escapes += e.fields["reason"] == "escape";
   CHECK(escapes == 2);  // no movemap here: no route
   CHECK(r.exec.count("cast 167") == 1);
   CHECK(r.eng.traps().empty());  // a wall on the way back is no pit
@@ -536,9 +569,9 @@ TEST_CASE("the way back to the ground is blocked: hunt at a ground near the char
   Rig r(c);
   r.v.monsters->clear();
   r.v.host->position = {500, 0, 0};  // never moves
-  for (int i = 0; i < 60 && r.bus.named("leveling.ground_changed").empty(); ++i) r.tick(4000);
-  REQUIRE(r.bus.named("leveling.ground_changed").size() == 1);
-  CHECK(r.bus.named("leveling.ground_changed")[0].fields["name"] == "near me");
+  for (int i = 0; i < 60 && r.bus.named("farm.ground_changed").empty(); ++i) r.tick(4000);
+  REQUIRE(r.bus.named("farm.ground_changed").size() == 1);
+  CHECK(r.bus.named("farm.ground_changed")[0].fields["name"] == "near me");
   CHECK(r.exec.count("cast 167") == 0);
 }
 
@@ -549,9 +582,9 @@ TEST_CASE("grounds on another island are never chosen") {
   Rig r(c);
   r.v.monsters->clear();
   r.v.host->position = {500, 0, 0};
-  for (int i = 0; i < 60 && r.bus.named("leveling.ground_changed").empty(); ++i) r.tick(4000);
-  REQUIRE(r.bus.named("leveling.ground_changed").size() == 1);
-  CHECK(r.bus.named("leveling.ground_changed")[0].fields["name"] == "same island");
+  for (int i = 0; i < 60 && r.bus.named("farm.ground_changed").empty(); ++i) r.tick(4000);
+  REQUIRE(r.bus.named("farm.ground_changed").size() == 1);
+  CHECK(r.bus.named("farm.ground_changed")[0].fields["name"] == "same island");
 }
 
 TEST_CASE("the way back is blocked: walks the movemap route around the wall") {
@@ -568,7 +601,7 @@ TEST_CASE("the way back is blocked: walks the movemap route around the wall") {
   r.v.host->position = {2, 0, 2};
   r.tick(4000);
   r.tick(4000);
-  CHECK(r.eng.phase() != features::LevelingEngine::Phase::Returning);
+  CHECK(r.eng.phase() != features::FarmEngine::Phase::Returning);
   CHECK(r.exec.count("cast 167") == 0);
 }
 
@@ -585,14 +618,14 @@ TEST_CASE("with a Navigator the way back to the ground is its trip; a failed tri
   Rig r(c);
   r.v.monsters->clear();
   r.v.host->position = {500, 0, 0};  // never moves
-  for (int i = 0; i < 40 && r.bus.named("leveling.ground_changed").empty(); ++i) {
+  for (int i = 0; i < 40 && r.bus.named("farm.ground_changed").empty(); ++i) {
     r.tick(2000);
     clock.advance(2000);
   }
   CHECK(bus.named("nav.started").size() >= 1);
   CHECK(bus.named("nav.failed").size() == 1);
-  REQUIRE(r.bus.named("leveling.ground_changed").size() == 1);
-  CHECK(r.bus.named("leveling.ground_changed")[0].fields["name"] == "near me");
+  REQUIRE(r.bus.named("farm.ground_changed").size() == 1);
+  CHECK(r.bus.named("farm.ground_changed")[0].fields["name"] == "near me");
 }
 
 TEST_CASE("with a Navigator, a ground on another island is swapped for a reachable one before walking") {
@@ -608,8 +641,8 @@ TEST_CASE("with a Navigator, a ground on another island is swapped for a reachab
   r.v.monsters->clear();
   r.v.host->position = {500, 0, 0};
   for (int i = 0; i < 6 && bus.named("nav.started").empty(); ++i) r.tick(2000);
-  REQUIRE(r.bus.named("leveling.ground_changed").size() == 1);
-  CHECK(r.bus.named("leveling.ground_changed")[0].fields["name"] == "same island");
+  REQUIRE(r.bus.named("farm.ground_changed").size() == 1);
+  CHECK(r.bus.named("farm.ground_changed")[0].fields["name"] == "same island");
   REQUIRE(bus.named("nav.started").size() == 1);
   CHECK(bus.named("nav.started")[0].fields["x"] == 700);
 }

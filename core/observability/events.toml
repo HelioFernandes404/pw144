@@ -208,105 +208,105 @@ component = "executor"
 description = "The executor rejected or failed a command."
 fields = [["command", "string"], ["error", "string"]]
 
-# ------------------------------------------------------------------ leveling (Auto Leveling)
-[events."leveling.started"]
-component = "leveling"
-description = "Auto Leveling started on a Hunting Ground."
+# ------------------------------------------------------------------ farm (Auto Farm)
+[events."farm.started"]
+component = "farm"
+description = "Auto Farm started on a Hunting Ground."
 fields = [["x", "float"], ["z", "float"], ["radius_m", "float"], ["level", "int"]]
 
-[events."leveling.stopped"]
-component = "leveling"
-description = "Auto Leveling stopped."
+[events."farm.stopped"]
+component = "farm"
+description = "Auto Farm stopped."
 fields = [["reason", "string"], ["kills", "int"], ["exp", "int"], ["duration_s", "int"]]
 
-[events."leveling.target_chosen"]
-component = "leveling"
+[events."farm.target_chosen"]
+component = "farm"
 description = "A mob was selected and attacked."
 fields = [["id", "uint"], ["tid", "uint"], ["name", "string"], ["level", "int"], ["distance_m", "float"], ["defending", "bool"]]
 
-[events."leveling.kill"]
-component = "leveling"
+[events."farm.kill"]
+component = "farm"
 description = "The attacked mob died; exp is the character's exp gain since the attack started."
 fields = [["tid", "uint"], ["name", "string"], ["level", "int"], ["exp", "int"], ["duration_ms", "int"]]
 
-[events."leveling.target_skipped"]
-component = "leveling"
+[events."farm.target_skipped"]
+component = "farm"
 description = "A mob was given up and ignored for a while (select refused, timeout, taken by another player)."
 fields = [["id", "uint"], ["tid", "uint"], ["reason", "string"]]
 
-[events."leveling.potion_used"]
-component = "leveling"
+[events."farm.potion_used"]
+component = "farm"
 description = "An HP potion was used."
 fields = [["tid", "uint"], ["hp", "int"], ["max_hp", "int"], ["left", "int"]]
 
-[events."leveling.out_of_potions"]
-component = "leveling"
-description = "HP is low and there is no HP potion left: Auto Leveling goes on, meditating at low HP."
+[events."farm.out_of_potions"]
+component = "farm"
+description = "HP is low and there is no HP potion left: Auto Farm goes on, meditating at low HP."
 fields = [["hp", "int"], ["max_hp", "int"]]
 
-[events."leveling.rest_started"]
-component = "leveling"
+[events."farm.rest_started"]
+component = "farm"
 description = "Meditating out of combat to recover HP/MP."
 fields = [["hp", "int"], ["mp", "int"]]
 
-[events."leveling.rest_ended"]
-component = "leveling"
+[events."farm.rest_ended"]
+component = "farm"
 description = "Meditation ended (recovered, or attacked)."
 fields = [["hp", "int"], ["mp", "int"], ["duration_ms", "int"], ["reason", "string"]]
 
-[events."leveling.level_up"]
-component = "leveling"
+[events."farm.level_up"]
+component = "farm"
 description = "The character reached a new level."
 fields = [["level", "int"]]
 
-[events."leveling.looted"]
-component = "leveling"
+[events."farm.looted"]
+component = "farm"
 description = "A potion dropped by a mob we killed was picked up."
 fields = [["id", "uint"], ["tid", "uint"], ["duration_ms", "int"]]
 
-[events."leveling.loot_skipped"]
-component = "leveling"
+[events."farm.loot_skipped"]
+component = "farm"
 description = "A dropped potion was given up and ignored (not picked up in time: likely another player's drop)."
 fields = [["id", "uint"], ["tid", "uint"], ["reason", "string"]]
 
-[events."leveling.ground_crowded"]
-component = "leveling"
+[events."farm.ground_crowded"]
+component = "farm"
 description = "Another player has stayed inside the Hunting Ground for a while."
 fields = [["player_id", "uint"], ["distance_m", "float"], ["seconds", "int"]]
 
-[events."leveling.flee_started"]
-component = "leveling"
+[events."farm.flee_started"]
+component = "farm"
 description = "HP critical, no HP potion and mobs on us: running away from the Hunting Ground to meditate."
 fields = [["hp", "int"], ["max_hp", "int"], ["attackers", "int"]]
 
-[events."leveling.flee_ended"]
-component = "leveling"
+[events."farm.flee_ended"]
+component = "farm"
 description = "The flight ended (no mob on us any more, or the time ran out); meditation follows."
 fields = [["hp", "int"], ["duration_ms", "int"], ["reason", "string"]]
 
-[events."leveling.died"]
-component = "leveling"
-description = "The character died while Auto Leveling; it revives in town, meditates and walks back (stops at max_deaths in a row)."
+[events."farm.died"]
+component = "farm"
+description = "The character died while Auto Farm; it revives in town, meditates and walks back (stops at max_deaths in a row)."
 fields = [["deaths_in_row", "int"], ["level", "int"]]
 
-[events."leveling.recovered"]
-component = "leveling"
+[events."farm.recovered"]
+component = "farm"
 description = "Back in the world after a death: meditating, then walking back to the Hunting Ground with a lower level band for a while."
 fields = [["hp", "int"], ["max_level_above", "int"], ["penalty_s", "int"]]
 
-[events."leveling.points_spent"]
-component = "leveling"
-description = "Unspent attribute points sent to the server, Full DEX: STR only up to the highest weapon requirement of the level, the rest DEX."
-fields = [["level", "int"], ["str", "int"], ["agi", "int"], ["str_target", "int"]]
+[events."farm.points_spent"]
+component = "farm"
+description = "Unspent attribute points sent to the server, by class: Mercenary STR up to the dagger requirement, rest DEX; Feiticeira STR up to the arcane armor requirement (capped), rest INT."
+fields = [["level", "int"], ["str", "int"], ["agi", "int"], ["intel", "int"], ["str_target", "int"]]
 
-[events."leveling.points_failed"]
-component = "leveling"
+[events."farm.points_failed"]
+component = "farm"
 description = "The server did not apply the attribute points after the retries; not sent again until the unspent count changes."
 fields = [["level", "int"], ["unspent", "int"]]
 
-[events."leveling.ground_changed"]
-component = "leveling"
-description = "Auto Leveling moved to another Hunting Ground: the current one is too low for the character's level."
+[events."farm.ground_changed"]
+component = "farm"
+description = "Auto Farm moved to another Hunting Ground: the current one is too low for the character's level."
 fields = [["level", "int"], ["ground_level", "int"], ["name", "string"], ["x", "float"], ["z", "float"], ["radius_m", "float"], ["distance_m", "float"]]
 
 # ------------------------------------------------------------------ quest (Auto Quest)
@@ -342,7 +342,7 @@ fields = [["task", "uint"], ["reason", "string"]]
 
 [events."quest.hunting"]
 component = "quest"
-description = "Auto Leveling runs for a kill task: only its monsters, on their spawn area."
+description = "Auto Farm runs for a kill task: only its monsters, on their spawn area."
 fields = [["task", "uint"], ["tids", "string"], ["x", "float"], ["z", "float"]]
 
 [events."quest.facts_loaded"]

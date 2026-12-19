@@ -156,4 +156,4 @@ AcceptRevive binding is `0x850f20` (C2S 0x57). Details: re/notes/combat-natives.
 - `0x5cab40(param)` builds **C2S 0x04, 6 bytes `{u16 4, u32 param=0}`**, then sends it through `send_game_data 0x8c1040`. A timer map (`0x4c8810(4)`) throttles it.
 - The Payload sends the same 6 bytes itself (verb `revive`), only while bit 7 of `host+0x764` is set.
 - Live: the character was dead at (2690, −2729). It revived at the town point (2877, −2941) about 2 s later, with HP 35/307 and MP 25/226, and bit 7 cleared.
-- HostMonitor sends it 5 s after a death. Auto Leveling then meditates and walks back.
+- HostMonitor sends it 5 s after a death. Auto Farm then meditates and walks back.

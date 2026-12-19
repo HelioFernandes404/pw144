@@ -8,7 +8,7 @@ processes in `ai/` (Agent SDK, like the Challenge solver), each with its own Dae
 - **Navigator advisor** (`ai/packages/navigator`): receives a stuck situation (local map grid,
   heights, hazards, attempts, client signals) and returns one action from a closed menu.
 
-They stay separate so the Navigator can serve any feature that moves (leveling, gathering,
+They stay separate so the Navigator can serve any feature that moves (farm, gathering,
 quests). Both are advisors: the Daemon validates every answer, executes it, and keeps working
 without them (nearest-reachable rule for quests, stop and notify for movement).
 

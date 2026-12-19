@@ -64,7 +64,7 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   } catch (const toml::parse_error& e) {
     bad(file.string(), std::string(e.description()));
   }
-  onlyKeys(doc, file.string(), {"account", "client", "route", "leveling", "session", "challenge", "observability", "market"});
+  onlyKeys(doc, file.string(), {"account", "client", "route", "farm", "session", "challenge", "observability", "market"});
   AccountConfig c;
 
   auto& a = section(doc, "account", true);
@@ -77,10 +77,10 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   auto mode = opt<std::string>(a, "account", "mode", "gather");
   if (mode == "gather")
     c.mode = AccountConfig::Mode::Gather;
-  else if (mode == "level")
-    c.mode = AccountConfig::Mode::Level;
+  else if (mode == "farm")
+    c.mode = AccountConfig::Mode::Farm;
   else
-    bad("account", "mode must be \"gather\" or \"level\"");
+    bad("account", "mode must be \"gather\" or \"farm\"");
 
   auto& cl = section(doc, "client", true);
   onlyKeys(cl, "client",
@@ -108,48 +108,50 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   c.payloadPort = static_cast<std::uint16_t>(port);
   if (fs::weakly_canonical(c.copy) == fs::weakly_canonical(c.original)) bad("client", "copy must differ from original");
 
-  auto& lv = section(doc, "leveling", c.mode == AccountConfig::Mode::Level);
-  onlyKeys(lv, "leveling",
+  auto& lv = section(doc, "farm", c.mode == AccountConfig::Mode::Farm);
+  onlyKeys(lv, "farm",
            {"ground", "radius_m", "skills", "hp_potions", "potion_hp_pct", "rest_hp_pct", "rest_mp_pct", "max_level_above",
-            "auto_rotation", "exclude_skills", "buffs", "buff_every_s", "mp_potion_pct", "flee_hp_pct"});
+            "auto_rotation", "auto_points", "loot", "exclude_skills", "buffs", "buff_every_s", "mp_potion_pct", "flee_hp_pct"});
   c.skillTable = root / "re" / "data" / "skills.jsonl";
-  c.leveling.autoRotation = opt<bool>(lv, "leveling", "auto_rotation", c.leveling.autoRotation);
-  c.leveling.buffEveryMs = opt<std::int64_t>(lv, "leveling", "buff_every_s", c.leveling.buffEveryMs / 1000) * 1000;
-  if (c.leveling.buffEveryMs < 0) bad("leveling", "buff_every_s must be >= 0");
+  c.farm.autoRotation = opt<bool>(lv, "farm", "auto_rotation", c.farm.autoRotation);
+  c.farm.autoPoints = opt<bool>(lv, "farm", "auto_points", c.farm.autoPoints);
+  c.farm.buffEveryMs = opt<std::int64_t>(lv, "farm", "buff_every_s", c.farm.buffEveryMs / 1000) * 1000;
+  if (c.farm.buffEveryMs < 0) bad("farm", "buff_every_s must be >= 0");
   if (auto* g = lv["ground"].as_array()) {
-    if (g->size() != 2 || !(*g)[0].is_number() || !(*g)[1].is_number()) bad("leveling", "ground must be [x, z]");
-    c.leveling.x = (*g)[0].value<double>().value_or(0);
-    c.leveling.z = (*g)[1].value<double>().value_or(0);
-  } else if (c.mode == AccountConfig::Mode::Level) {
-    bad("leveling", "ground = [x, z] is required when mode = \"level\"");
+    if (g->size() != 2 || !(*g)[0].is_number() || !(*g)[1].is_number()) bad("farm", "ground must be [x, z]");
+    c.farm.x = (*g)[0].value<double>().value_or(0);
+    c.farm.z = (*g)[1].value<double>().value_or(0);
+  } else if (c.mode == AccountConfig::Mode::Farm) {
+    bad("farm", "ground = [x, z] is required when mode = \"level\"");
   }
-  c.leveling.radiusM = opt<double>(lv, "leveling", "radius_m", c.leveling.radiusM);
-  if (c.leveling.radiusM < 5 || c.leveling.radiusM > 200) bad("leveling", "radius_m must be 5..200");
+  c.farm.radiusM = opt<double>(lv, "farm", "radius_m", c.farm.radiusM);
+  if (c.farm.radiusM < 5 || c.farm.radiusM > 200) bad("farm", "radius_m must be 5..200");
   auto ints = [&](const char* key, auto& out) {
     auto* arr = lv[key].as_array();
     if (!arr) return;
     out.clear();
     for (auto& e : *arr) {
       auto n = e.value<std::int64_t>();
-      if (!n || *n <= 0) bad("leveling", std::string(key) + " must list positive ids");
+      if (!n || *n <= 0) bad("farm", std::string(key) + " must list positive ids");
       out.push_back(static_cast<std::remove_reference_t<decltype(out)>::value_type>(*n));
     }
   };
-  ints("skills", c.leveling.skills);
-  ints("hp_potions", c.leveling.hpPotions);
-  ints("exclude_skills", c.leveling.excludeSkills);
-  ints("buffs", c.leveling.buffs);
+  ints("skills", c.farm.skills);
+  ints("loot", c.farm.lootTids);  // item tids picked up after our kills; default: every potion
+  ints("hp_potions", c.farm.hpPotions);
+  ints("exclude_skills", c.farm.excludeSkills);
+  ints("buffs", c.farm.buffs);
   auto pct = [&](const char* key, double& v) {
-    v = opt<double>(lv, "leveling", key, v);
-    if (v < 0 || v > 100) bad("leveling", std::string(key) + " must be 0..100");
+    v = opt<double>(lv, "farm", key, v);
+    if (v < 0 || v > 100) bad("farm", std::string(key) + " must be 0..100");
   };
-  pct("potion_hp_pct", c.leveling.potionHpPct);
-  pct("mp_potion_pct", c.leveling.mpPotionPct);
-  pct("flee_hp_pct", c.leveling.fleeHpPct);
-  pct("rest_hp_pct", c.leveling.restHpPct);
-  pct("rest_mp_pct", c.leveling.restMpPct);
-  c.leveling.maxLevelAbove = static_cast<int>(opt<std::int64_t>(lv, "leveling", "max_level_above", c.leveling.maxLevelAbove));
-  if (c.leveling.maxLevelAbove < 0 || c.leveling.maxLevelAbove > 10) bad("leveling", "max_level_above must be 0..10");
+  pct("potion_hp_pct", c.farm.potionHpPct);
+  pct("mp_potion_pct", c.farm.mpPotionPct);
+  pct("flee_hp_pct", c.farm.fleeHpPct);
+  pct("rest_hp_pct", c.farm.restHpPct);
+  pct("rest_mp_pct", c.farm.restMpPct);
+  c.farm.maxLevelAbove = static_cast<int>(opt<std::int64_t>(lv, "farm", "max_level_above", c.farm.maxLevelAbove));
+  if (c.farm.maxLevelAbove < 0 || c.farm.maxLevelAbove > 10) bad("farm", "max_level_above must be 0..10");
 
   auto& r = section(doc, "route", true);
   onlyKeys(r, "route", {"radius_m", "categories", "weights", "mines", "area", "waypoints", "map_refresh_s"});

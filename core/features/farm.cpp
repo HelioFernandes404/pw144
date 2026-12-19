@@ -1,4 +1,4 @@
-#include "features/leveling.h"
+#include "features/farm.h"
 
 #include "observability/events.h"  // generated
 
@@ -9,11 +9,11 @@ namespace tcg::features {
 
 namespace ev = tcg::events;
 
-LevelingEngine::LevelingEngine(LevelingConfig config, std::unordered_map<std::uint32_t, game::MonsterTemplate> templates,
-                               ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
+FarmEngine::FarmEngine(FarmConfig config, std::unordered_map<std::uint32_t, game::MonsterTemplate> templates,
+                       ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
     : c_(std::move(config)), templates_(std::move(templates)), exec_(executor), bus_(bus), clock_(clock) {}
 
-const char* LevelingEngine::phaseName(Phase p) {
+const char* FarmEngine::phaseName(Phase p) {
   switch (p) {
     case Phase::Stopped: return "stopped";
     case Phase::Paused: return "paused";
@@ -28,7 +28,7 @@ const char* LevelingEngine::phaseName(Phase p) {
   return "?";
 }
 
-void LevelingEngine::start(int level) {
+void FarmEngine::start(int level) {
   if (phase_ != Phase::Stopped) return;
   phase_ = Phase::Seeking;
   paused_ = false;
@@ -47,30 +47,30 @@ void LevelingEngine::start(int level) {
   groundCheckedLevel_ = -1;
   killsSinceDeath_ = 0;
   penaltyUntilMs_ = 0;
-  bus_.emit(ev::LevelingStarted{c_.x, c_.z, c_.radiusM, level});
+  bus_.emit(ev::FarmStarted{c_.x, c_.z, c_.radiusM, level});
 }
 
-void LevelingEngine::stop(const std::string& reason) {
+void FarmEngine::stop(const std::string& reason) {
   if (phase_ == Phase::Stopped) return;
   phase_ = Phase::Stopped;
   target_ = 0;
   // Only our own trip: the quest engine may already be walking with the same Navigator.
-  if (c_.nav && navUsed_ && c_.nav->purpose() == "leveling") c_.nav->cancel();
+  if (c_.nav && navUsed_ && c_.nav->purpose() == "farm") c_.nav->cancel();
   navUsed_ = navSwitched_ = false;
   navRetryAtMs_ = 0;
-  bus_.emit(ev::LevelingStopped{reason, kills_, expTotal_, (clock_.monoMs() - startedMs_) / 1000});
+  bus_.emit(ev::FarmStopped{reason, kills_, expTotal_, (clock_.monoMs() - startedMs_) / 1000});
 }
 
-void LevelingEngine::setPaused(bool paused) { paused_ = paused; }
+void FarmEngine::setPaused(bool paused) { paused_ = paused; }
 
-void LevelingEngine::setGround(double x, double z) {
+void FarmEngine::setGround(double x, double z) {
   if (phase_ != Phase::Stopped) return;
   c_.x = x;
   c_.z = z;
   avoidTraps();
 }
 
-void LevelingEngine::startEscape(const platform::Vec3& p, std::int64_t now) {
+void FarmEngine::startEscape(const platform::Vec3& p, std::int64_t now) {
   double a = (escapes_++ % 8) * 0.7853981633974483;
   exec_.moveTo(
       {p.x + c_.escapeStepM * static_cast<float>(std::cos(a)), p.y, p.z + c_.escapeStepM * static_cast<float>(std::sin(a))});
@@ -78,7 +78,7 @@ void LevelingEngine::startEscape(const platform::Vec3& p, std::int64_t now) {
   escapeFrom_ = p;
 }
 
-void LevelingEngine::avoidTraps() {
+void FarmEngine::avoidTraps() {
   // A ground centred next to a spot that walled the character in leads back into it: move the
   // centre away from each such spot until it is clear.
   // The whole hunting circle stays trapRadiusM clear of the spot, not just its centre.
@@ -92,30 +92,30 @@ void LevelingEngine::avoidTraps() {
   }
 }
 
-void LevelingEngine::setTargets(std::set<std::uint32_t> tids) {
+void FarmEngine::setTargets(std::set<std::uint32_t> tids) {
   if (phase_ == Phase::Stopped) onlyTids_ = std::move(tids);
 }
 
-std::string LevelingEngine::nameOf(std::uint32_t tid) const {
+std::string FarmEngine::nameOf(std::uint32_t tid) const {
   auto it = templates_.find(tid);
   return it == templates_.end() ? std::string() : it->second.name;
 }
 
-bool LevelingEngine::skipped(std::uint32_t id) const {
+bool FarmEngine::skipped(std::uint32_t id) const {
   auto it = skipUntil_.find(id);
   return it != skipUntil_.end() && it->second > clock_.monoMs();
 }
 
-void LevelingEngine::skip(std::uint32_t id, std::uint32_t tid, const std::string& reason, std::int64_t forMs) {
+void FarmEngine::skip(std::uint32_t id, std::uint32_t tid, const std::string& reason, std::int64_t forMs) {
   skipUntil_[id] = clock_.monoMs() + (forMs > 0 ? forMs : c_.skipMs);
-  bus_.emit(ev::LevelingTargetSkipped{id, tid, reason});
+  bus_.emit(ev::FarmTargetSkipped{id, tid, reason});
   if (id == target_) target_ = 0;
   phase_ = Phase::Seeking;
 }
 
 static double dist2d(const platform::Vec3& a, double x, double z) { return std::hypot(a.x - x, a.z - z); }
 
-bool LevelingEngine::usePotion(const LevelingView& v) {
+bool FarmEngine::usePotion(const FarmView& v) {
   if (!v.vitals) return false;
   const auto& vit = *v.vitals;
   auto now = clock_.monoMs();
@@ -127,17 +127,17 @@ bool LevelingEngine::usePotion(const LevelingView& v) {
       if (!exec_.useItem(it.slot)) return false;
       outOfPotions_ = false;
       lastPotionMs_ = now;
-      bus_.emit(ev::LevelingPotionUsed{tid, vit.hp, vit.maxHp, it.count - 1});
+      bus_.emit(ev::FarmPotionUsed{tid, vit.hp, vit.maxHp, it.count - 1});
       return true;
     }
   }
-  if (!outOfPotions_) bus_.emit(ev::LevelingOutOfPotions{vit.hp, vit.maxHp});  // once; meditation covers it
+  if (!outOfPotions_) bus_.emit(ev::FarmOutOfPotions{vit.hp, vit.maxHp});  // once; meditation covers it
   outOfPotions_ = true;
   lastPotionMs_ = now;
   return false;
 }
 
-std::optional<LevelingEngine::Candidate> LevelingEngine::best(const LevelingView& v, const game::Character& me) const {
+std::optional<FarmEngine::Candidate> FarmEngine::best(const FarmView& v, const game::Character& me) const {
   if (!v.monsters || !v.host) return std::nullopt;
   std::optional<Candidate> out;
   for (const auto& m : *v.monsters) {
@@ -166,7 +166,7 @@ std::optional<LevelingEngine::Candidate> LevelingEngine::best(const LevelingView
   return out;
 }
 
-void LevelingEngine::engage(const game::Monster& m, const game::Character& me, const game::HostState& host, bool defending) {
+void FarmEngine::engage(const game::Monster& m, const game::Character& me, const game::HostState& host, bool defending) {
   auto now = clock_.monoMs();
   target_ = m.id;
   targetTid_ = m.tid;
@@ -182,11 +182,10 @@ void LevelingEngine::engage(const game::Monster& m, const game::Character& me, c
   exec_.selectTarget(m.id);
   exec_.normalAttack();
   phase_ = Phase::Fighting;
-  bus_.emit(
-      ev::LevelingTargetChosen{m.id, m.tid, nameOf(m.tid), m.level, game::distance2d(m.position, host.position), defending});
+  bus_.emit(ev::FarmTargetChosen{m.id, m.tid, nameOf(m.tid), m.level, game::distance2d(m.position, host.position), defending});
 }
 
-void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
+void FarmEngine::fight(const FarmView& v, const game::Character& me) {
   if (!v.monsters || !v.host) return;
   auto now = clock_.monoMs();
   const game::Monster* m = nullptr;
@@ -203,7 +202,7 @@ void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
     ++kills_;
     unreachableRow_ = 0;
     if (++killsSinceDeath_ >= c_.killsToClearDeaths) deathsInRow_ = 0;
-    bus_.emit(ev::LevelingKill{targetTid_, nameOf(targetTid_), targetLevel_, gain, now - engagedMs_});
+    bus_.emit(ev::FarmKill{targetTid_, nameOf(targetTid_), targetLevel_, gain, now - engagedMs_});
     killSpots_.push_back({targetPos_, now});
     target_ = 0;
     phase_ = Phase::Seeking;
@@ -236,7 +235,7 @@ void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
       // Rocks, crystal spikes: every target is unreachable from here, so step out first.
       unreachableRow_ = 0;
       startEscape(v.host->position, now);
-      bus_.emit(ev::LevelingTargetSkipped{target_, targetTid_, "escape"});
+      bus_.emit(ev::FarmTargetSkipped{target_, targetTid_, "escape"});
     }
     return skip(target_, targetTid_, "unreachable", c_.unreachableSkipMs);
   }
@@ -258,7 +257,7 @@ void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
   }
 }
 
-void LevelingEngine::tick(const LevelingView& v) {
+void FarmEngine::tick(const FarmView& v) {
   if (phase_ == Phase::Stopped || paused_) return;
   if (!v.host || !v.character || !v.vitals || !v.monsters) return;
   const auto& me = *v.character;
@@ -271,19 +270,19 @@ void LevelingEngine::tick(const LevelingView& v) {
       target_ = 0;
       lootId_ = 0;
       phase_ = Phase::Dead;
-      bus_.emit(ev::LevelingDied{deathsInRow_, me.level});
+      bus_.emit(ev::FarmDied{deathsInRow_, me.level});
       if (deathsInRow_ >= c_.maxDeathsInRow) stop("died_" + std::to_string(deathsInRow_) + "_in_a_row");
     }
     return;  // HostMonitor revives in town
   }
   if (phase_ == Phase::Dead) {
     penaltyUntilMs_ = clock_.monoMs() + c_.deathPenaltyMs;
-    bus_.emit(ev::LevelingRecovered{vit.hp, c_.maxLevelAbove - 1, c_.deathPenaltyMs / 1000});
+    bus_.emit(ev::FarmRecovered{vit.hp, c_.maxLevelAbove - 1, c_.deathPenaltyMs / 1000});
     startRest(vit);
     return;
   }
   auto now = clock_.monoMs();
-  if (lastLevel_ && me.level > lastLevel_) bus_.emit(ev::LevelingLevelUp{me.level});
+  if (lastLevel_ && me.level > lastLevel_) bus_.emit(ev::FarmLevelUp{me.level});
   lastLevel_ = me.level;
   spendPoints(me);
 
@@ -313,7 +312,7 @@ void LevelingEngine::tick(const LevelingView& v) {
   if (phase_ == Phase::Fleeing) {
     bool safe = attackers == 0;
     if (safe || now - fleeStartMs_ > c_.fleeMaxMs) {
-      bus_.emit(ev::LevelingFleeEnded{vit.hp, now - fleeStartMs_, safe ? "safe" : "timeout"});
+      bus_.emit(ev::FarmFleeEnded{vit.hp, now - fleeStartMs_, safe ? "safe" : "timeout"});
       return startRest(vit);
     }
     if (now - lastMoveMs_ >= c_.moveReissueMs) {
@@ -330,7 +329,7 @@ void LevelingEngine::tick(const LevelingView& v) {
       bool recovered =
           vit.hp * 100.0 >= c_.restUntilPct * vit.maxHp && (c_.restMpPct <= 0 || vit.mp * 100.0 >= c_.restUntilPct * vit.maxMp);
       if (attacker || recovered) {
-        bus_.emit(ev::LevelingRestEnded{vit.hp, vit.mp, now - restStartMs_, attacker ? "attacked" : "recovered"});
+        bus_.emit(ev::FarmRestEnded{vit.hp, vit.mp, now - restStartMs_, attacker ? "attacked" : "recovered"});
         if (vit.sitting && !attacker) exec_.sit(false);  // the attack stands up by itself
         phase_ = Phase::Seeking;
         if (attacker) engage(*attacker, me, *v.host, true);
@@ -378,7 +377,7 @@ void LevelingEngine::tick(const LevelingView& v) {
           routeIdx_ = 0;
           if (!route_.empty()) {
             lastMoveMs_ = now - c_.moveReissueMs;
-            bus_.emit(ev::LevelingTargetSkipped{0, 0, "route"});
+            bus_.emit(ev::FarmTargetSkipped{0, 0, "route"});
             return;
           }
         }
@@ -389,12 +388,12 @@ void LevelingEngine::tick(const LevelingView& v) {
           if (groundNear(v, me)) return;  // the way back is blocked: hunt where we are instead
           exec_.castSkill(c_.recallSkill);
           recallHoldUntilMs_ = now + c_.recallHoldMs;  // any move cancels the cast
-          bus_.emit(ev::LevelingTargetSkipped{0, 0, "recall"});
+          bus_.emit(ev::FarmTargetSkipped{0, 0, "recall"});
           return;
         }
         startEscape(v.host->position, now);
         returnEscape_ = true;  // a wall on the way, not a pit: no trap if it fails
-        bus_.emit(ev::LevelingTargetSkipped{0, 0, "escape"});
+        bus_.emit(ev::FarmTargetSkipped{0, 0, "escape"});
         return;
       }
       if (now - lastMoveMs_ >= c_.moveReissueMs) {
@@ -429,7 +428,7 @@ void LevelingEngine::tick(const LevelingView& v) {
       avoidTraps();
       exec_.castSkill(c_.recallSkill);
       recallHoldUntilMs_ = now + c_.recallHoldMs;  // any move cancels the cast
-      bus_.emit(ev::LevelingTargetSkipped{0, 0, "recall"});
+      bus_.emit(ev::FarmTargetSkipped{0, 0, "recall"});
       return;
     }
   }
@@ -456,12 +455,12 @@ void LevelingEngine::tick(const LevelingView& v) {
   if (auto b = best(v, me)) engage(*b->mob, me, *v.host, false);
 }
 
-bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& me) {
+bool FarmEngine::changeGround(const FarmView& v, const game::Character& me) {
   if (!v.host) return false;
   if (!onlyTids_.empty() || !c_.autoGround || c_.grounds.empty() || groundCheckedLevel_ == me.level) return false;
   groundCheckedLevel_ = me.level;
   // Level of the current ground: the candidate nearest its center.
-  const LevelingConfig::GroundCandidate* here = nullptr;
+  const FarmConfig::GroundCandidate* here = nullptr;
   double hd = 1e18;
   for (const auto& g : c_.grounds) {
     double d = dist2d({static_cast<float>(g.x), 0, static_cast<float>(g.z)}, c_.x, c_.z);
@@ -470,7 +469,7 @@ bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& 
   if (!here || hd > std::max(here->radius, c_.radiusM) + 30) return false;  // unknown ground: leave it
   if (me.level - here->level < c_.groundTooLowBy) return false;
   int band = c_.maxLevelAbove - (clock_.monoMs() < penaltyUntilMs_ ? 1 : 0);
-  const LevelingConfig::GroundCandidate* best = nullptr;
+  const FarmConfig::GroundCandidate* best = nullptr;
   double bestScore = 1e18, bestD = 0;
   for (const auto& g : c_.grounds) {
     int rel = g.level - me.level;
@@ -485,13 +484,13 @@ bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& 
   c_.z = best->z;
   c_.radiusM = std::max(c_.groundMinRadiusM, best->radius + 15);
   avoidTraps();
-  bus_.emit(ev::LevelingGroundChanged{me.level, best->level, best->name, best->x, best->z, c_.radiusM, bestD});
+  bus_.emit(ev::FarmGroundChanged{me.level, best->level, best->name, best->x, best->z, c_.radiusM, bestD});
   phase_ = Phase::Returning;
   lastMoveMs_ = clock_.monoMs() - c_.moveReissueMs;
   return true;
 }
 
-void LevelingEngine::navigateBack(const LevelingView& v, const game::Character& me, std::int64_t now) {
+void FarmEngine::navigateBack(const FarmView& v, const game::Character& me, std::int64_t now) {
   if (!v.host) return;
   auto& nav = *c_.nav;
   if (now < navRetryAtMs_) return;  // a trip failed: stand a while (hazards learned, maybe a recall)
@@ -505,7 +504,7 @@ void LevelingEngine::navigateBack(const LevelingView& v, const game::Character& 
     if (switched) return;
   }
   if (!navUsed_ || navX_ != c_.x || navZ_ != c_.z) {
-    nav.go(static_cast<float>(c_.x), static_cast<float>(c_.z), "leveling", v.host->position);
+    nav.go(static_cast<float>(c_.x), static_cast<float>(c_.z), "farm", v.host->position);
     navUsed_ = true;
     navX_ = c_.x;
     navZ_ = c_.z;
@@ -517,7 +516,7 @@ void LevelingEngine::navigateBack(const LevelingView& v, const game::Character& 
   } else if (st == Navigator::Status::Failed) {
     navUsed_ = false;
     nav.cancel();
-    bus_.emit(ev::LevelingTargetSkipped{0, 0, "nav_failed"});
+    bus_.emit(ev::FarmTargetSkipped{0, 0, "nav_failed"});
     if (!navSwitched_ && groundNear(v, me)) {  // once: hunt somewhere reachable from here
       navSwitched_ = true;
       return;
@@ -526,16 +525,16 @@ void LevelingEngine::navigateBack(const LevelingView& v, const game::Character& 
   }
 }
 
-bool LevelingEngine::reachable(const LevelingView& v, const LevelingConfig::GroundCandidate& g) const {
+bool FarmEngine::reachable(const FarmView& v, const FarmConfig::GroundCandidate& g) const {
   if (!v.host) return false;
   return !c_.reachable || c_.reachable(v.host->position.x, v.host->position.z, static_cast<float>(g.x), static_cast<float>(g.z));
 }
 
-bool LevelingEngine::groundNear(const LevelingView& v, const game::Character& me) {
+bool FarmEngine::groundNear(const FarmView& v, const game::Character& me) {
   if (!v.host) return false;
   if (!onlyTids_.empty() || !c_.autoGround) return false;
   int band = std::min(2, c_.maxLevelAbove);
-  const LevelingConfig::GroundCandidate* best = nullptr;
+  const FarmConfig::GroundCandidate* best = nullptr;
   double bestD = c_.groundNearM;
   for (const auto& g : c_.grounds) {
     int rel = g.level - me.level;
@@ -549,13 +548,17 @@ bool LevelingEngine::groundNear(const LevelingView& v, const game::Character& me
   c_.z = best->z;
   c_.radiusM = std::max(c_.groundMinRadiusM, best->radius + 15);
   avoidTraps();
-  bus_.emit(ev::LevelingGroundChanged{me.level, best->level, best->name, best->x, best->z, c_.radiusM, bestD});
+  bus_.emit(ev::FarmGroundChanged{me.level, best->level, best->name, best->x, best->z, c_.radiusM, bestD});
   phase_ = Phase::Returning;
   lastMoveMs_ = clock_.monoMs() - c_.moveReissueMs;
   return true;
 }
 
-void LevelingEngine::spendPoints(const game::Character& me) {
+namespace {
+constexpr int venomancer = 3, mercenary = 5;  // class ids (re/data/skills.jsonl cls)
+}  // namespace
+
+void FarmEngine::spendPoints(const game::Character& me) {
   if (!c_.autoPoints || me.unspentPoints <= 0) {
     pointsFor_ = -1;
     return;
@@ -565,17 +568,26 @@ void LevelingEngine::spendPoints(const game::Character& me) {
   if (pointsTries_ > c_.pointsAttempts || (pointsTries_ && now - lastPointsMs_ < c_.pointsRetryMs)) return;
   if (pointsTries_ == c_.pointsAttempts) {  // still unspent after the last send
     ++pointsTries_;
-    bus_.emit(ev::LevelingPointsFailed{me.level, me.unspentPoints});
+    bus_.emit(ev::FarmPointsFailed{me.level, me.unspentPoints});
     return;
   }
-  int target = game::strengthTarget(c_.weapons, me.level, c_.classMask);
-  auto split = game::fullDexSplit(me.unspentPoints, me.str, target);
-  if (!exec_.addStatusPoints(0, 0, split.strength, split.agility)) return;
+  int target = 0;
+  game::PointSplit split;
+  if (c_.classId == venomancer) {
+    target = std::min(game::strengthTarget(c_.arcaneArmor, me.level, game::armor_essence::venomancer_mask), c_.mageStrCap);
+    split = game::mageSplit(me.unspentPoints, me.str, target);
+  } else if (c_.classId == mercenary) {
+    target = game::strengthTarget(c_.weapons, me.level, c_.classMask);
+    split = game::fullDexSplit(me.unspentPoints, me.str, target);
+  } else {
+    return;  // no rule for this class (or not detected yet)
+  }
+  if (!exec_.addStatusPoints(0, split.intelligence, split.strength, split.agility)) return;
   lastPointsMs_ = now;
-  if (++pointsTries_ == 1) bus_.emit(ev::LevelingPointsSpent{me.level, split.strength, split.agility, target});
+  if (++pointsTries_ == 1) bus_.emit(ev::FarmPointsSpent{me.level, split.strength, split.agility, split.intelligence, target});
 }
 
-std::vector<int> LevelingEngine::rotation(const LevelingView& v) const {
+std::vector<int> FarmEngine::rotation(const FarmView& v) const {
   if (!v.skills) return {};
   struct C {
     int id, priority, cooldown;
@@ -605,7 +617,7 @@ std::vector<int> LevelingEngine::rotation(const LevelingView& v) const {
   return out;
 }
 
-bool LevelingEngine::castBuff(const LevelingView& v) {
+bool FarmEngine::castBuff(const FarmView& v) {
   if (c_.buffs.empty() || !v.skills || !v.vitals) return false;
   auto now = clock_.monoMs();
   if (now < nextCastMs_) return false;
@@ -624,7 +636,7 @@ bool LevelingEngine::castBuff(const LevelingView& v) {
   return false;
 }
 
-void LevelingEngine::useMpPotion(const LevelingView& v) {
+void FarmEngine::useMpPotion(const FarmView& v) {
   if (!v.vitals) return;
   const auto& vit = *v.vitals;
   auto now = clock_.monoMs();
@@ -638,14 +650,14 @@ void LevelingEngine::useMpPotion(const LevelingView& v) {
       }
 }
 
-bool LevelingEngine::hasHpPotion(const LevelingView& v) const {
+bool FarmEngine::hasHpPotion(const FarmView& v) const {
   if (!v.items) return false;
   return std::any_of(v.items->begin(), v.items->end(), [&](const game::InventoryItem& it) {
     return std::find(c_.hpPotions.begin(), c_.hpPotions.end(), it.tid) != c_.hpPotions.end();
   });
 }
 
-void LevelingEngine::startFlee(const LevelingView& v, int attackers, const platform::Vec3& from) {
+void FarmEngine::startFlee(const FarmView& v, int attackers, const platform::Vec3& from) {
   if (!v.host || !v.vitals) return;
   auto now = clock_.monoMs();
   const auto& me = v.host->position;
@@ -661,20 +673,20 @@ void LevelingEngine::startFlee(const LevelingView& v, int attackers, const platf
   fleeStartMs_ = lastMoveMs_ = now;
   target_ = 0;
   phase_ = Phase::Fleeing;
-  bus_.emit(ev::LevelingFleeStarted{v.vitals->hp, v.vitals->maxHp, attackers});
+  bus_.emit(ev::FarmFleeStarted{v.vitals->hp, v.vitals->maxHp, attackers});
   if (v.vitals->sitting) exec_.sit(false);
   exec_.moveTo(fleeDest_);
 }
 
-void LevelingEngine::startRest(const game::Vitals& vit) {
+void FarmEngine::startRest(const game::Vitals& vit) {
   auto now = clock_.monoMs();
   phase_ = Phase::Resting;
   restStartMs_ = now;
   lastSitMs_ = now - c_.sitRetryMs;  // sit on the next tick
-  bus_.emit(ev::LevelingRestStarted{vit.hp, vit.mp});
+  bus_.emit(ev::FarmRestStarted{vit.hp, vit.mp});
 }
 
-void LevelingEngine::watchCrowd(const LevelingView& v) {
+void FarmEngine::watchCrowd(const FarmView& v) {
   if (!v.players) return;
   auto now = clock_.monoMs();
   std::map<std::uint32_t, std::int64_t> still;
@@ -687,13 +699,13 @@ void LevelingEngine::watchCrowd(const LevelingView& v) {
     still[p.id] = since;
     if (now - since >= c_.crowdedMs && !crowdReported_[p.id]) {
       crowdReported_[p.id] = true;
-      bus_.emit(ev::LevelingGroundCrowded{p.id, d, (now - since) / 1000});
+      bus_.emit(ev::FarmGroundCrowded{p.id, d, (now - since) / 1000});
     }
   }
   crowdSince_ = std::move(still);
 }
 
-const game::GroundItem* LevelingEngine::lootCandidate(const LevelingView& v) const {
+const game::GroundItem* FarmEngine::lootCandidate(const FarmView& v) const {
   if (!v.groundItems || !v.host || killSpots_.empty()) return nullptr;
   auto now = clock_.monoMs();
   const game::GroundItem* best = nullptr;
@@ -711,21 +723,21 @@ const game::GroundItem* LevelingEngine::lootCandidate(const LevelingView& v) con
   return best;
 }
 
-void LevelingEngine::loot(const LevelingView& v) {
+void FarmEngine::loot(const FarmView& v) {
   auto now = clock_.monoMs();
   if (!v.groundItems) return;
   bool present =
       std::any_of(v.groundItems->begin(), v.groundItems->end(), [&](const game::GroundItem& g) { return g.id == lootId_; });
   if (!present) {
     ++looted_;
-    bus_.emit(ev::LevelingLooted{lootId_, lootTid_, now - lootStartMs_});
+    bus_.emit(ev::FarmLooted{lootId_, lootTid_, now - lootStartMs_});
     lootId_ = 0;
     phase_ = Phase::Seeking;
     return;
   }
   if (now - lootStartMs_ > c_.lootTimeoutMs) {
     lootIgnored_[lootId_] = now;
-    bus_.emit(ev::LevelingLootSkipped{lootId_, lootTid_, "timeout"});
+    bus_.emit(ev::FarmLootSkipped{lootId_, lootTid_, "timeout"});
     lootId_ = 0;
     phase_ = Phase::Seeking;
     return;
@@ -737,7 +749,7 @@ void LevelingEngine::loot(const LevelingView& v) {
   }
 }
 
-nlohmann::json LevelingEngine::status() const {
+nlohmann::json FarmEngine::status() const {
   nlohmann::json j{{"phase", phaseName(phase_)},
                    {"paused", paused_},
                    {"kills", kills_},
