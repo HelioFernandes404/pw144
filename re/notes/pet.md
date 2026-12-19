@@ -60,7 +60,7 @@ Status tags: [c] confirmed in the client's own files; [s] seen in the static EXE
 - Active pet P = [corral + 0x10 + 4*[corral + 0x08]].
 - P+0x04 loyalty (cap 999; stages at 50/150/500) [live 292 -> 300].
 - P+0x1c hunger ratio float (bar = ratio*100) and P+0x38 int [live 1.0 / 296; HP ratio not ruled out].
-- P+0x24 level candidate ("%d" into the level control) [live 9, panel said 5: CONFLICT].
+- P+0x24 level ("%d" into the level control) [live 9; the user confirmed the pet leveled up from 5. Character is also level 9: re-check on a level where they differ].
 - P+0x2c exp (bar = exp / table[level]). P+0x18 kind (1 = scorpion). P+0x0c species key (10492).
 - HP, attack, magic defense, speed: computed from the species record (lookup 0x718e00 on
   G+0x224+0xd60, floats S+0x150..0x1dc) and the level; not stored in P.
