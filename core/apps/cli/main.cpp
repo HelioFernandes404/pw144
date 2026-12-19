@@ -246,7 +246,10 @@ int main(int argc, char** argv) {
                  "info|pck ...\n";
     return 2;
   }
-  const auto& cmd = a.positional[0];
+  // Alias: Auto Farm is also "auto-farm-start" / "auto-farm-stop".
+  std::string cmd = a.positional[0];
+  if (cmd == "auto-farm-start") cmd = "farm-start";
+  if (cmd == "auto-farm-stop") cmd = "farm-stop";
   try {
     if (cmd == "status") return print(ask(account(a), {{"type", "status"}}));
     if (cmd == "relog") return print(ask(account(a), {{"type", "relog"}}));

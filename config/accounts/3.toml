@@ -51,7 +51,7 @@ incident_cap_gb = 100
 retention_days = 30
 no_gathering_incident_s = 300
 
-[leveling]                      # Auto Leveling (docs/design/phase-0.4.md)
+[farm]                      # Auto Leveling (docs/design/phase-0.4.md)
 ground = [2895, -3065]          # Hunting Ground center: island 1, Sacerdote Invocador de Demônios / Mulher Sem Coração lv11
 radius_m = 60
 skills = []                   # no fixed skills: the rotation takes the learned ones (Feiticeira)
