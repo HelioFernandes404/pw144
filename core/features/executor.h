@@ -49,6 +49,8 @@ class ActionExecutor {
   virtual bool npcHello(std::uint32_t /*npcId*/) { return false; }
   virtual bool taskAccept(std::uint32_t /*task*/) { return false; }
   virtual bool taskReturn(std::uint32_t /*task*/, std::uint32_t /*choice*/) { return false; }
+  // Teleport at the NPC greeted with npcHello: index into its transmit list (re/notes/quests.md).
+  virtual bool transmit(int /*index*/) { return false; }
   // Debug: a raw executor command (Payload verb line). False when unsupported.
   virtual bool raw(const std::string& /*verbAndArgs*/) { return false; }
 };

@@ -27,10 +27,14 @@ stays off (`tcg quest-start` is manual) and Auto Farm goes on. To pick up then:
       Profession tasks (150 exp) are out: not worth the time.
 - [ ] **Unattended run for hours.**
 
+## Next phase (decided 2026-12-19)
+
+- Auto Farm will be discontinued; teleport navigation is the priority. Removing the farm code is
+  not decided yet (ask first).
+
 ## 2. Agreed features not built
 
-- [ ] **Teleport first, then swim**, to reach other islands. The Payload has a `transmit` verb; the
-      NPC service and destinations are not mapped. Crossings only swim today.
+- [x] **Teleport first, then swim**: the Navigator uses teleporters for far goals (phase 0.6).
 - [ ] **Reward choice:** best item for the class and level, else the most valuable. Always choice 0
       today. Needs the award item list (count at award `+0x59`, entries at `+0x5d`).
 - [ ] **Task chains:** look up to 3 tasks ahead. The link is known (award `+0x0d`,

@@ -151,6 +151,20 @@ TEST_CASE("GameReader reads character, skills and monsters") {
   w.mem.put<std::int32_t>(WorldFixture::kHost + h::level, 0);  // layout changed
   CHECK_FALSE(r.character(host));
 
+  w.mem.put<std::int32_t>(WorldFixture::kHost + h::money, 12352);
+  CHECK(r.money(host) == 12352);
+  constexpr std::uint32_t kWaypoints = 0x2400000;
+  w.zero(kWaypoints, 0x100);
+  w.mem.put<std::uint32_t>(WorldFixture::kHost + h::waypoints, kWaypoints);
+  w.mem.put<std::int32_t>(WorldFixture::kHost + h::waypoint_count, 2);
+  w.mem.put<std::uint16_t>(kWaypoints, 3501);
+  w.mem.put<std::uint16_t>(kWaypoints + 2, 4301);
+  auto wps = r.waypoints(host);
+  REQUIRE(wps);
+  CHECK(*wps == std::vector<std::uint16_t>{3501, 4301});
+  w.mem.put<std::int32_t>(WorldFixture::kHost + h::waypoint_count, 5000);  // implausible
+  CHECK_FALSE(r.waypoints(host));
+
   constexpr std::uint32_t kSkillArr = 0x2300000, kSkill = 0x2300100;
   w.zero(kSkillArr, 0x1000);
   w.mem.put<std::uint32_t>(WorldFixture::kHost + h::skills, kSkillArr);

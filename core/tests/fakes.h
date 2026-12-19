@@ -37,6 +37,7 @@ struct FakeExecutor : features::ActionExecutor {
   }
   bool pickup(std::uint32_t id) override { return combat && (log.push_back("pickup " + std::to_string(id)), true); }
   bool npcHello(std::uint32_t id) override { return combat && (log.push_back("hello " + std::to_string(id)), true); }
+  bool transmit(int i) override { return combat && (log.push_back("transmit " + std::to_string(i)), true); }
   bool taskAccept(std::uint32_t t) override { return combat && (log.push_back("accept " + std::to_string(t)), true); }
   bool taskReturn(std::uint32_t t, std::uint32_t c) override {
     return combat && (log.push_back("return " + std::to_string(t) + " " + std::to_string(c)), true);

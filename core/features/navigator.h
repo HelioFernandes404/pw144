@@ -5,15 +5,20 @@
 //   1. re-plan with the blocked spot as a hazard   2. step aside   3. jump forward
 //   4. back to the last good waypoint   5. Portal da Cidade (cooldown tracked)   6. Failed
 // The caller then picks another goal or asks the Navigator advisor (applyAdvice).
+// Far goals go through teleporters (game::TeleportNetwork): walk to the teleporter, npcHello,
+// transmit, wait for the jump, then on to the next hop or the goal. A transmit that does not
+// happen is not tried again on that trip: the rest is walked.
 #include "features/executor.h"
 #include "game/movemap.h"
 #include "game/reader.h"
+#include "game/teleports.h"
 #include "observability/event_bus.h"
 #include "platform/clock.h"
 
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -46,12 +51,29 @@ struct NavConfig {
   std::int64_t recallCooldownMs = 30 * 60'000;  // assumed after a cast that did not teleport
   double recallJumpM = 20;                      // moved this far: the recall worked
   int maxAdvicePerTrip = 3;
+  // Teleporters: used when the straight walk is at least teleportMinWalkM and the route saves
+  // at least teleportMinSaveM (walking metres, a transmit counted as plan.hopCostM).
+  const game::TeleportNetwork* teleports = nullptr;
+  game::TeleportPlanConfig teleportPlan;
+  double teleportMinWalkM = 1500, teleportMinSaveM = 800;
+  double teleportReachM = 5;                // close enough to the teleporter to talk
+  std::int64_t teleportNpcWaitMs = 10'000;  // at the teleporter, its NPC not loaded: give up the hop
+  std::int64_t helloHoldMs = 1500;          // between npcHello and transmit
+  std::int64_t teleportJumpWaitMs = 15'000;
   std::int64_t adviceTimeoutMs = 90'000;
 };
 
 struct NavView {
   platform::Vec3 position;
   std::optional<game::Motion> motion;
+};
+
+// Live facts a teleport needs; the Daemon refreshes them (setTeleportContext) while
+// wantsTeleportContext(). npcs only matter at a teleporter.
+struct TeleportContext {
+  bool valid = false;
+  game::TeleportLimits limits;
+  std::vector<game::ServiceNpc> npcs;
 };
 
 // What the advisor sees (structured facts, never the screen) and may answer.
@@ -98,6 +120,10 @@ class Navigator {
   void setAdvisor(bool available) { advisor_ = available; }
   // True once per Advising episode: the Daemon sends situation() to the advisor.
   bool takeAdviceRequest();
+  // Teleports: whether the next tick needs the live context, and whether it needs the NPCs.
+  bool wantsTeleportContext() const;
+  bool wantsNpcs() const { return tstate_ == TState::Walk; }
+  void setTeleportContext(TeleportContext ctx) { tctx_ = std::move(ctx); }
 
  private:
   void replan(const platform::Vec3& from);
@@ -105,6 +131,11 @@ class Navigator {
   void recover(const NavView& v, const std::string& signal);
   void fail(const std::string& reason, const platform::Vec3& at);
   double legDist(const platform::Vec3& p) const;
+  enum class TState { None, Walk, Hello, Wait };
+  bool teleportTick(const NavView& v);  // true: the tick is handled
+  void startHop(const platform::Vec3& from);
+  void endTeleport(const platform::Vec3& from);
+  void teleportFailed(const std::string& reason, const platform::Vec3& from);
 
   NavConfig c_;
   ActionExecutor& exec_;
@@ -133,6 +164,16 @@ class Navigator {
   bool advisor_ = false, adviceWanted_ = false;
   int advices_ = 0;
   std::int64_t adviceAskedMs_ = 0;
+  // Teleports
+  platform::Vec3 goal_{};  // the trip's real destination while dest_ is a teleporter
+  bool routeChecked_ = false;
+  std::vector<game::TeleportHop> route_;
+  std::size_t hop_ = 0;
+  TState tstate_ = TState::None;
+  std::int64_t tstateMs_ = 0;
+  platform::Vec3 tfrom_{};
+  std::set<std::pair<std::uint32_t, std::uint32_t>> blocked_;
+  TeleportContext tctx_;
 };
 
 }  // namespace tcg::features

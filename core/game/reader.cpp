@@ -254,6 +254,22 @@ std::optional<Character> GameReader::character(const HostState& host) const {
   return c;
 }
 
+std::optional<int> GameReader::money(const HostState& host) const {
+  auto m = m_.get<std::int32_t>(host.host + off::host::money);
+  if (!m || *m < 0) return std::nullopt;
+  return m;
+}
+
+std::optional<std::vector<std::uint16_t>> GameReader::waypoints(const HostState& host) const {
+  auto data = m_.u32(host.host + off::host::waypoints);
+  auto count = m_.get<std::int32_t>(host.host + off::host::waypoint_count);
+  if (!data || !count || *count < 0 || *count > 1024) return std::nullopt;
+  std::vector<std::uint16_t> ids(static_cast<std::size_t>(*count));
+  if (ids.empty()) return ids;
+  if (!*data || !m_.read(*data, std::as_writable_bytes(std::span(ids)))) return std::nullopt;
+  return ids;
+}
+
 std::optional<std::vector<Skill>> GameReader::skills(const HostState& host) const {
   auto data = m_.u32(host.host + off::host::skills);
   auto count = m_.get<std::int32_t>(host.host + off::host::skill_count);

@@ -574,6 +574,39 @@ No progress on the current leg (or a fall, slide or unplanned swim): the next re
 | `x` | float |
 | `z` | float |
 
+## `nav.teleport_failed`
+
+A transmit did not happen (teleporter not found, refused or no jump); the trip walks instead and this pair is not tried again on it. Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `tid` | int |
+| `waypoint` | int |
+| `reason` | string |
+
+## `nav.teleport_planned`
+
+A far goal: the trip goes through teleporters (walk to each, transmit) instead of walking all the way. Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `purpose` | string |
+| `hops` | int |
+| `fee` | int |
+| `walk_m` | float |
+| `route_m` | float |
+
+## `nav.teleported`
+
+A transmit landed: the character jumped from the teleporter to the waypoint. Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `tid` | int |
+| `waypoint` | int |
+| `x` | float |
+| `z` | float |
+
 ## `quest.accepted`
 
 A task was accepted at its giver NPC (it appeared in the active list). Component: `quest`.

@@ -405,6 +405,30 @@ export interface NavStuck {
   z: number;
 }
 
+/** A transmit did not happen (teleporter not found, refused or no jump); the trip walks instead and this pair is not tried again on it. */
+export interface NavTeleportFailed {
+  tid: number;
+  waypoint: number;
+  reason: string;
+}
+
+/** A far goal: the trip goes through teleporters (walk to each, transmit) instead of walking all the way. */
+export interface NavTeleportPlanned {
+  purpose: string;
+  hops: number;
+  fee: number;
+  walk_m: number;
+  route_m: number;
+}
+
+/** A transmit landed: the character jumped from the teleporter to the waypoint. */
+export interface NavTeleported {
+  tid: number;
+  waypoint: number;
+  x: number;
+  z: number;
+}
+
 /** A task was accepted at its giver NPC (it appeared in the active list). */
 export interface QuestAccepted {
   task: number;
@@ -634,6 +658,9 @@ export interface EventMap {
   "nav.recall": NavRecall;
   "nav.started": NavStarted;
   "nav.stuck": NavStuck;
+  "nav.teleport_failed": NavTeleportFailed;
+  "nav.teleport_planned": NavTeleportPlanned;
+  "nav.teleported": NavTeleported;
   "quest.accepted": QuestAccepted;
   "quest.delivered": QuestDelivered;
   "quest.facts_loaded": QuestFactsLoaded;
@@ -719,6 +746,9 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "nav.recall": "nav",
   "nav.started": "nav",
   "nav.stuck": "nav",
+  "nav.teleport_failed": "nav",
+  "nav.teleport_planned": "nav",
+  "nav.teleported": "nav",
   "quest.accepted": "quest",
   "quest.delivered": "quest",
   "quest.facts_loaded": "quest",
