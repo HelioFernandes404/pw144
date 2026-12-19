@@ -229,4 +229,9 @@ Points in another region file count as another landmass. `game::MoveMap` (core/g
 - 47 teleporters with a transmit service, each 2-40 m from its own waypoint. Cidade das Feras:
   Kergan tid 2202 at (-1482, 976), service 2919 (2101 Espadas 1000, 5201 Plumas 1000, Dragão
   3801/3802/3803 3000, 3701 200, 4401 200, 4301 200, 4201 5000, 7901 1000, 6802 1000, 7001 10000).
-- Open: the C2S transmit index (service list vs dialog list); the third field as a level.
+- [live, account 3, 2026-12-19] **Teleport works.** At Kergan (runtime id 0x80108d8e, 3 m away):
+  `npchello 0x80108d8e`, then `transmit 5` -> landed at (-1704, 220, 98) = 4301 Vila da Ponte
+  Quebrada, money 12352 -> 12152 (fee 200). Index 5 of service 2919 is 4301: **the C2S index is
+  the index into the NPC's transmit service list** (data order), not the dialog list.
+  Money: host +0x5a0 (cap +0x5a4 = 2e9) read live as 12352.
+- Open: the third field as a level.
