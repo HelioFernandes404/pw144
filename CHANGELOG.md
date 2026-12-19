@@ -4,7 +4,14 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-19
+
 ### Added
+- RE for Auto Quest ([re/notes/quest-awards.md](re/notes/quest-awards.md)): reward choices and their
+  items, the award dialog and the choice index sent; task chains (award `+0x0d` = next task) and
+  sub-task order flags; collect-task gold and item checks; teleport stones ("Pedra de Teleporte",
+  item class 0x27, world map travel packet 0x6d, not sent yet) and fixed-destination stones/scrolls.
+- Account 3 profile (Werefox, Feiticeira).
 - CLI aliases for Auto Quest: `missao-automatica-start | missao-automatica-stop` and
   `auto-quest-start | auto-quest-stop`.
 - Auto Farm stat points by class: Feiticeira puts STR up to the arcane armor requirement of her
@@ -18,6 +25,10 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
   then a trip still longer than 1.5 km stops (`nav.failed teleport_failed`) instead of walking. Data: `re/data/teleporters.json` and the
   Client's `world_targets.txt`; live: activated waypoints (host `+0x1480`) and money (`+0x5a0`).
   Events `nav.teleport_planned`, `nav.teleported`, `nav.teleport_failed`.
+
+### Fixed
+- Quest given and wanted items are 0x11 bytes apart, not 0x1e: every item after the first was
+  read wrong (live 24755 wants 20582 and 20595).
 
 ### Changed
 - Auto Leveling renamed to **Auto Farm**: `[farm]` section, `mode = "farm"`, `tcg farm-start | farm-stop`,
