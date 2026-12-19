@@ -41,7 +41,7 @@ std::optional<MoveRegion> parseMoveRegion(std::span<const std::byte> data, float
 
 class MoveMap {
  public:
-  explicit MoveMap(std::filesystem::path dir);
+  explicit MoveMap(const std::filesystem::path& dir);
   // Whether walking from a to b stays on one island. nullopt when a lies on no known region.
   std::optional<bool> connected(float ax, float az, float bx, float bz);
   // Walking route within one region file; empty when none (or either end is outside it).

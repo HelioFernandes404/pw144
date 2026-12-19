@@ -167,7 +167,7 @@ std::optional<MoveRegion> parseMoveRegion(std::span<const std::byte> d, float x0
   return m;
 }
 
-MoveMap::MoveMap(std::filesystem::path dir) {
+MoveMap::MoveMap(const std::filesystem::path& dir) {
   static const std::regex name(R"(r(\d+)_(\d+)-c(\d+)_(\d+)-l0\.prmap)", std::regex::icase);
   std::error_code ec;
   for (const auto& e : std::filesystem::directory_iterator(dir, ec)) {

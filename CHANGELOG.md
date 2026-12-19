@@ -2,6 +2,35 @@
 
 All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 
+## [0.5.0] - 2026-12-18
+
+### Added
+- Navigator: long trips in short legs over the movemap and terrain heights, swims included.
+  - **Routes.** Avoid walls, ledges and slopes the character slides on; a swim ends on walkable ground.
+  - **Stuck.** Re-plans, steps aside, jumps, goes back, recalls, then asks the advisor AI.
+  - **Hazards.** Learned obstacles are shared between accounts and expire after a day.
+- Auto Quest, experimental and off by default (`tcg quest-start | quest-stop | quests`).
+  - Accepts, hunts and delivers kill and talk tasks, most total exp first. Chooses again after every
+    delivery and level up, and levels normally while there is no task.
+  - Hunts only the objectives still missing; swims to another island when this one has nothing left.
+  - Leaves out bosses, elites over +2 levels, timed and party tasks, missing prerequisites.
+  - Live: 20148, 20093 and 20088 delivered (25,305 exp).
+- Two advisor AIs (ADR 0009): Navigator (closed action menu) and Quest Planner (task order). Their
+  cost is in `tcg stats`.
+- Market: shop search through the Payload (`tcg market`), `[market]` sell list.
+- Route: `mines = [tid...]` limits a Route to some Mine types.
+- Payload verbs: `npchello`, `taskaccept`, `taskreturn`, `transmit`, `jump`, `probe`.
+- RE: tasks (templates, active and finished lists, NPC services, steps, sites, prerequisites),
+  movemap and terrain formats, native jump, ground probe, water height.
+
+### Changed
+- Auto Leveling goes back to its ground through the Navigator and only picks reachable grounds.
+- Spots that trapped the character are kept across restarts; the hunting circle stays clear of them.
+
+### Known limits
+- Auto Quest is paused until level 30, when flying opens (TODO.md). NPC range ignores height: under a
+  raised village the server refuses the service. Tasks with steps were never finished live.
+
 ## [0.4.0] - 2026-12-18
 
 ### Added

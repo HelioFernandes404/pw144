@@ -51,7 +51,7 @@ std::vector<std::uint32_t> readMonsterTids(const platform::Memory& m, std::uint3
 std::optional<std::uint32_t> taskInterface(const platform::Memory& m, std::uint32_t host) {
   auto ti = m.u32(host + off::host::task_interface);
   if (!ti || !*ti || m.u32(*ti) != off::task_interface::vtable) return std::nullopt;
-  return *ti;
+  return ti;
 }
 
 std::optional<std::vector<ActiveQuest>> readActiveQuests(const platform::Memory& m, std::uint32_t host) {

@@ -170,7 +170,9 @@ std::optional<QuestPoint> QuestEngine::nearestSpawn(std::uint32_t tid, const pla
 }
 
 void QuestEngine::begin(std::uint32_t task, std::uint32_t npc, Service s, const QuestView& v) {
+  if (!v.host || !v.active) return;
   auto p = nearestSpawn(npc, v.host->position, c_.npcSpawns);
+  if (!p) return;
   task_ = task;
   npcTid_ = npc;
   npcId_ = 0;
@@ -344,6 +346,7 @@ void QuestEngine::plan(const QuestView& v) {
 
 // One round of choosing; false: nothing to do (why in `reason`).
 bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
+  if (!v.host || !v.active || !v.finished) return false;
   const auto& here = v.host->position;
   auto reach = [&](std::uint32_t npc) {
     auto p = nearestSpawn(npc, here, c_.npcSpawns);
@@ -500,6 +503,7 @@ bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
 }
 
 void QuestEngine::walk(const QuestView& v) {
+  if (!v.host) return;
   auto now = clock_.monoMs();
   if (dist(v.host->position, dest_) <= c_.npcRangeM) {
     const game::ServiceNpc* npc = nullptr;
@@ -558,6 +562,7 @@ void QuestEngine::walk(const QuestView& v) {
 }
 
 void QuestEngine::serve(const QuestView& v) {
+  if (!v.active) return;
   auto now = clock_.monoMs();
   if (phase_ == Phase::Hello) {
     if (now - phaseMs_ < c_.helloGapMs) return;
@@ -592,6 +597,7 @@ void QuestEngine::serve(const QuestView& v) {
 }
 
 void QuestEngine::visit(const QuestView& v) {
+  if (!v.host || !v.active) return;
   auto now = clock_.monoMs();
   const auto& p = v.host->position;
   if (!findActive(*v.active, task_)) {  // closed: the next step, or the whole task

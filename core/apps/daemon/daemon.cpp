@@ -941,7 +941,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         if (auto sk = reader.skills(*view.host)) {
           std::vector<int> ids;
           for (const auto& s : *sk) ids.push_back(s.id);
-          if ((classId = game::classOf(ids, levelingConfig.skillTable)) >= 0) leveling.setClassId(classId);
+          classId = game::classOf(ids, levelingConfig.skillTable);
+          if (classId >= 0) leveling.setClassId(classId);
         }
       quest.tick(qv);
       // Quest Planner: asked again whenever the candidate list changes (ADR 0009).

@@ -116,6 +116,7 @@ void LevelingEngine::skip(std::uint32_t id, std::uint32_t tid, const std::string
 static double dist2d(const platform::Vec3& a, double x, double z) { return std::hypot(a.x - x, a.z - z); }
 
 bool LevelingEngine::usePotion(const LevelingView& v) {
+  if (!v.vitals) return false;
   const auto& vit = *v.vitals;
   auto now = clock_.monoMs();
   if (vit.maxHp <= 0 || vit.hp * 100.0 >= c_.potionHpPct * vit.maxHp) return false;
@@ -137,6 +138,7 @@ bool LevelingEngine::usePotion(const LevelingView& v) {
 }
 
 std::optional<LevelingEngine::Candidate> LevelingEngine::best(const LevelingView& v, const game::Character& me) const {
+  if (!v.monsters || !v.host) return std::nullopt;
   std::optional<Candidate> out;
   for (const auto& m : *v.monsters) {
     if (!m.selectable || skipped(m.id)) continue;
@@ -185,6 +187,7 @@ void LevelingEngine::engage(const game::Monster& m, const game::Character& me, c
 }
 
 void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
+  if (!v.monsters || !v.host) return;
   auto now = clock_.monoMs();
   const game::Monster* m = nullptr;
   for (const auto& x : *v.monsters)
@@ -454,6 +457,7 @@ void LevelingEngine::tick(const LevelingView& v) {
 }
 
 bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& me) {
+  if (!v.host) return false;
   if (!onlyTids_.empty() || !c_.autoGround || c_.grounds.empty() || groundCheckedLevel_ == me.level) return false;
   groundCheckedLevel_ = me.level;
   // Level of the current ground: the candidate nearest its center.
@@ -488,6 +492,7 @@ bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& 
 }
 
 void LevelingEngine::navigateBack(const LevelingView& v, const game::Character& me, std::int64_t now) {
+  if (!v.host) return;
   auto& nav = *c_.nav;
   if (now < navRetryAtMs_) return;  // a trip failed: stand a while (hazards learned, maybe a recall)
   if (!navUsed_ && c_.reachable &&
@@ -522,10 +527,12 @@ void LevelingEngine::navigateBack(const LevelingView& v, const game::Character& 
 }
 
 bool LevelingEngine::reachable(const LevelingView& v, const LevelingConfig::GroundCandidate& g) const {
+  if (!v.host) return false;
   return !c_.reachable || c_.reachable(v.host->position.x, v.host->position.z, static_cast<float>(g.x), static_cast<float>(g.z));
 }
 
 bool LevelingEngine::groundNear(const LevelingView& v, const game::Character& me) {
+  if (!v.host) return false;
   if (!onlyTids_.empty() || !c_.autoGround) return false;
   int band = std::min(2, c_.maxLevelAbove);
   const LevelingConfig::GroundCandidate* best = nullptr;
@@ -569,6 +576,7 @@ void LevelingEngine::spendPoints(const game::Character& me) {
 }
 
 std::vector<int> LevelingEngine::rotation(const LevelingView& v) const {
+  if (!v.skills) return {};
   struct C {
     int id, priority, cooldown;
   };
@@ -598,7 +606,7 @@ std::vector<int> LevelingEngine::rotation(const LevelingView& v) const {
 }
 
 bool LevelingEngine::castBuff(const LevelingView& v) {
-  if (c_.buffs.empty() || !v.skills) return false;
+  if (c_.buffs.empty() || !v.skills || !v.vitals) return false;
   auto now = clock_.monoMs();
   if (now < nextCastMs_) return false;
   for (int id : c_.buffs) {
@@ -617,6 +625,7 @@ bool LevelingEngine::castBuff(const LevelingView& v) {
 }
 
 void LevelingEngine::useMpPotion(const LevelingView& v) {
+  if (!v.vitals) return;
   const auto& vit = *v.vitals;
   auto now = clock_.monoMs();
   if (c_.mpPotionPct <= 0 || vit.maxMp <= 0 || vit.mp * 100.0 >= c_.mpPotionPct * vit.maxMp || !v.items) return;
@@ -637,6 +646,7 @@ bool LevelingEngine::hasHpPotion(const LevelingView& v) const {
 }
 
 void LevelingEngine::startFlee(const LevelingView& v, int attackers, const platform::Vec3& from) {
+  if (!v.host || !v.vitals) return;
   auto now = clock_.monoMs();
   const auto& me = v.host->position;
   double dx = me.x - from.x, dz = me.z - from.z;
@@ -684,7 +694,7 @@ void LevelingEngine::watchCrowd(const LevelingView& v) {
 }
 
 const game::GroundItem* LevelingEngine::lootCandidate(const LevelingView& v) const {
-  if (!v.groundItems || killSpots_.empty()) return nullptr;
+  if (!v.groundItems || !v.host || killSpots_.empty()) return nullptr;
   auto now = clock_.monoMs();
   const game::GroundItem* best = nullptr;
   double bestD = 1e9;

@@ -76,7 +76,9 @@ std::optional<float> Terrain::height(float x, float z) {
   float gx = (lx - static_cast<float>(bc) * kBlock) / kCell, gz = (lz - static_cast<float>(br) * kBlock) / kCell;
   int i = std::min(static_cast<int>(gx), kVerts - 2), j = std::min(static_cast<int>(gz), kVerts - 2);
   float fx = gx - static_cast<float>(i), fz = gz - static_cast<float>(j);
-  auto v = [&](int r, int c) { return (*h)[static_cast<std::size_t>(r * kVerts + c)]; };
+  auto v = [&](int r, int c) {
+    return (*h)[static_cast<std::size_t>(r) * static_cast<std::size_t>(kVerts) + static_cast<std::size_t>(c)];
+  };
   float a = v(j, i) * (1 - fx) + v(j, i + 1) * fx, c = v(j + 1, i) * (1 - fx) + v(j + 1, i + 1) * fx;
   return a * (1 - fz) + c * fz;
 }
