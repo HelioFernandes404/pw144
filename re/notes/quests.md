@@ -238,4 +238,7 @@ Points in another region file count as another landmass. `game::MoveMap` (core/g
   `transmit 0` -> Cidade das Feras (-1480, 988), money 12152 -> 11952. The same pair failed from
   the Navigator (hello sent the tick the character stopped, transmit 1.5 s later): it now waits
   1 s stopped before the hello, 2.5 s before the transmit, and sends it twice.
+- [live, 2026-12-19] Navigator, from Cidade das Feras to the ground at (2895, -3065), 5943 m:
+  Kergan 2202 -> 7901 Tormentas, then 25533 -> 7102 (2879, -2932), 20 s for both, fee 1200.
+  The 133 m walk left from 7102 stalled at the landing (wall/hole), the advisor got it out.
 - Open: the third field as a level.
