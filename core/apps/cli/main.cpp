@@ -250,6 +250,9 @@ int main(int argc, char** argv) {
   std::string cmd = a.positional[0];
   if (cmd == "auto-farm-start") cmd = "farm-start";
   if (cmd == "auto-farm-stop") cmd = "farm-stop";
+  // Alias: Auto Quest is also "missao-automatica-start" / "missao-automatica-stop" (and auto-quest-*).
+  if (cmd == "missao-automatica-start" || cmd == "auto-quest-start") cmd = "quest-start";
+  if (cmd == "missao-automatica-stop" || cmd == "auto-quest-stop") cmd = "quest-stop";
   try {
     if (cmd == "status") return print(ask(account(a), {{"type", "status"}}));
     if (cmd == "relog") return print(ask(account(a), {{"type", "relog"}}));

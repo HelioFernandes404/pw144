@@ -5,6 +5,8 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 ## [Unreleased]
 
 ### Added
+- CLI aliases for Auto Quest: `missao-automatica-start | missao-automatica-stop` and
+  `auto-quest-start | auto-quest-stop`.
 - Auto Farm stat points by class: Feiticeira puts STR up to the arcane armor requirement of her
   level (capped at 54, the level 99/100 sets) and the rest in INT; Mercenary keeps Full DEX. Any
   other class, or before the class is detected from the learned skills, points are left alone.
