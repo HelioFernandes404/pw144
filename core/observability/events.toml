@@ -296,8 +296,8 @@ fields = [["hp", "int"], ["max_level_above", "int"], ["penalty_s", "int"]]
 
 [events."farm.points_spent"]
 component = "farm"
-description = "Unspent attribute points sent to the server, Full DEX: STR only up to the highest weapon requirement of the level, the rest DEX."
-fields = [["level", "int"], ["str", "int"], ["agi", "int"], ["str_target", "int"]]
+description = "Unspent attribute points sent to the server, by class: Mercenary STR up to the dagger requirement, rest DEX; Feiticeira STR up to the arcane armor requirement (capped), rest INT."
+fields = [["level", "int"], ["str", "int"], ["agi", "int"], ["intel", "int"], ["str_target", "int"]]
 
 [events."farm.points_failed"]
 component = "farm"

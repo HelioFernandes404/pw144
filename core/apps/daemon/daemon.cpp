@@ -449,6 +449,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     for (auto& t : mobData.monsters) questConfig.monsterLevel[t.tid] = t.level;
     for (auto& t : mobData.monsters) templates.emplace(t.tid, t);
     farmConfig.weapons = game::loadDaggers(acc.original);
+    farmConfig.arcaneArmor = game::loadArcaneArmor(acc.original);
+    farmConfig.classId = -1;  // from the learned skills (below), before any rotation or points
     farmConfig.skillTable = game::loadSkillTable(acc.skillTable);
   }
   features::Navigator nav(navConfig, exec, bus, clock);
@@ -925,6 +927,15 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         bus.emit(ev::QuestFactsLoaded{static_cast<int>(quest.catalog().size()), found});
       }
     }
+    if (farmMode && classId < 0 && memory && memory->ok() && view.host) {
+      game::GameReader reader(*memory);
+      if (auto sk = reader.skills(*view.host)) {
+        std::vector<int> ids;
+        for (const auto& s : *sk) ids.push_back(s.id);
+        classId = game::classOf(ids, farmConfig.skillTable);
+        if (classId >= 0) farm.setClassId(classId);
+      }
+    }
     if (questWanted && quest.phase() != features::QuestEngine::Phase::Stopped && memory && memory->ok() && view.host) {
       game::GameReader reader(*memory);
       features::QuestView qv{view.host,
@@ -935,13 +946,6 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                              reader.items(*view.host),
                              reader.motion(*view.host)};
       if (auto t = reader.taskItems(*view.host); t && qv.items) qv.items->insert(qv.items->end(), t->begin(), t->end());
-      if (classId < 0)
-        if (auto sk = reader.skills(*view.host)) {
-          std::vector<int> ids;
-          for (const auto& s : *sk) ids.push_back(s.id);
-          classId = game::classOf(ids, farmConfig.skillTable);
-          if (classId >= 0) farm.setClassId(classId);
-        }
       quest.tick(qv);
       // Quest Planner: asked again whenever the candidate list changes (ADR 0009).
       if (auto* ql = aiLink("quest-planner");

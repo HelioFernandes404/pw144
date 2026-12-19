@@ -57,7 +57,7 @@ radius_m = 60
 skills = []                   # no fixed skills: the rotation takes the learned ones (Feiticeira)
 auto_rotation = true            # + every learned attack/curse skill of the class (re/data/skills.jsonl)
 loot = [3044]                # money on the ground (tid 0xbe4): coins only; hypothesis, confirm live
-auto_points = false           # off until the class is detected (Feiticeira); see docs/TODO
+auto_points = true                # Feiticeira: STR up to the arcane armor requirement (max 54), rest INT
 exclude_skills = [167]          # Portal da Cidade: emergencies only (future)
 buffs = []                      # self-buffs between fights, e.g. 1097 (lv14), 1098 (lv19) once learned
 # Amuleto de Platina equipped: it refills HP below 50% (10 s interval), so potions only cover its gap.

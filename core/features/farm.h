@@ -106,8 +106,12 @@ struct FarmConfig {
   std::function<bool(float ax, float az, float bx, float bz)> reachable;
   double groundNearM = 300;  // the way back is blocked: switch to a ground this close to the character
   int groundMinPoints = 3;
-  // Full DEX attribute points at every level: STR up to the class's weapon requirement, rest DEX.
+  // Attribute points at every level, by class (classId): Mercenary (5) Full DEX, STR up to the
+  // dagger requirement, rest DEX; Feiticeira (3) STR up to the arcane armor requirement, capped at
+  // mageStrCap, rest INT. Any other or unknown class: points are left alone.
   bool autoPoints = true;
+  std::vector<game::WeaponRequirement> arcaneArmor;  // loaded from elements.data by the Daemon
+  int mageStrCap = 54;
   std::uint32_t classMask = game::weapon_essence::mercenary_mask;
   std::vector<game::WeaponRequirement> weapons;  // loaded from elements.data by the Daemon
   std::int64_t pointsRetryMs = 5000;

@@ -554,6 +554,10 @@ bool FarmEngine::groundNear(const FarmView& v, const game::Character& me) {
   return true;
 }
 
+namespace {
+constexpr int venomancer = 3, mercenary = 5;  // class ids (re/data/skills.jsonl cls)
+}  // namespace
+
 void FarmEngine::spendPoints(const game::Character& me) {
   if (!c_.autoPoints || me.unspentPoints <= 0) {
     pointsFor_ = -1;
@@ -567,11 +571,20 @@ void FarmEngine::spendPoints(const game::Character& me) {
     bus_.emit(ev::FarmPointsFailed{me.level, me.unspentPoints});
     return;
   }
-  int target = game::strengthTarget(c_.weapons, me.level, c_.classMask);
-  auto split = game::fullDexSplit(me.unspentPoints, me.str, target);
-  if (!exec_.addStatusPoints(0, 0, split.strength, split.agility)) return;
+  int target = 0;
+  game::PointSplit split;
+  if (c_.classId == venomancer) {
+    target = std::min(game::strengthTarget(c_.arcaneArmor, me.level, game::armor_essence::venomancer_mask), c_.mageStrCap);
+    split = game::mageSplit(me.unspentPoints, me.str, target);
+  } else if (c_.classId == mercenary) {
+    target = game::strengthTarget(c_.weapons, me.level, c_.classMask);
+    split = game::fullDexSplit(me.unspentPoints, me.str, target);
+  } else {
+    return;  // no rule for this class (or not detected yet)
+  }
+  if (!exec_.addStatusPoints(0, split.intelligence, split.strength, split.agility)) return;
   lastPointsMs_ = now;
-  if (++pointsTries_ == 1) bus_.emit(ev::FarmPointsSpent{me.level, split.strength, split.agility, target});
+  if (++pointsTries_ == 1) bus_.emit(ev::FarmPointsSpent{me.level, split.strength, split.agility, split.intelligence, target});
 }
 
 std::vector<int> FarmEngine::rotation(const FarmView& v) const {

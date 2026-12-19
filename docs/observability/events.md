@@ -270,13 +270,14 @@ The server did not apply the attribute points after the retries; not sent again 
 
 ## `farm.points_spent`
 
-Unspent attribute points sent to the server, Full DEX: STR only up to the highest weapon requirement of the level, the rest DEX. Component: `farm`.
+Unspent attribute points sent to the server, by class: Mercenary STR up to the dagger requirement, rest DEX; Feiticeira STR up to the arcane armor requirement (capped), rest INT. Component: `farm`.
 
 | Field | Type |
 |---|---|
 | `level` | int |
 | `str` | int |
 | `agi` | int |
+| `intel` | int |
 | `str_target` | int |
 
 ## `farm.potion_used`

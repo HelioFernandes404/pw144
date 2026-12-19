@@ -390,6 +390,39 @@ TEST_CASE("Full DEX points at level up: STR up to the weapon requirement, rest D
   CHECK(r.exec.count("points") == 4);
 }
 
+TEST_CASE("Feiticeira points: STR up to the arcane armor requirement, capped, rest INT; unknown class: none") {
+  features::FarmConfig c = Rig::cfg();
+  c.classId = 3;
+  c.arcaneArmor = {{157, 12, 9, 0, 8}, {1871, 60, 34, 0, 8}, {25946, 100, 54, 0, 8}, {9, 103, 57, 0, 8}};
+  Rig r(c);
+  r.v.character->level = 12;
+  r.v.character->str = 7;
+  r.v.character->unspentPoints = 5;
+  r.tick();
+  CHECK(r.exec.log[0] == "points 0 3 2 0");
+  auto e = r.bus.named("farm.points_spent");
+  REQUIRE(e.size() == 1);
+  CHECK(e[0].fields["str_target"] == 9);
+  CHECK(e[0].fields["intel"] == 3);
+
+  features::FarmConfig c2 = Rig::cfg();
+  c2.classId = 3;
+  c2.arcaneArmor = c.arcaneArmor;
+  Rig r2(c2);
+  r2.v.character->level = 105;
+  r2.v.character->str = 54;
+  r2.v.character->unspentPoints = 5;
+  r2.tick();
+  CHECK(r2.exec.log[0] == "points 0 5 0 0");  // 57 needed at 103, capped at 54
+
+  features::FarmConfig c3 = Rig::cfg();
+  c3.classId = -1;
+  Rig r3(c3);
+  r3.v.character->unspentPoints = 5;
+  r3.tick();
+  CHECK(r3.exec.count("points") == 0);
+}
+
 TEST_CASE("auto Rotation: learned curse first, then longest cooldown; MP and exclusions respected; buffs between fights") {
   features::FarmConfig c = Rig::cfg();
   c.skills = {};
