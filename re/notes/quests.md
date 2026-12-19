@@ -198,3 +198,21 @@ Points in another region file count as another landmass. `game::MoveMap` (core/g
   item or mine record of elements.data: its source is server side, unknown. Such tasks are rejected
   as `item_source`.
 - Mines of the profession tasks need the shovel 3073 (Pá).
+
+## Activated waypoints and waypoint table (2026-12-19)
+- [static, dis.txt] Host (vtable 0xdeaec0) **+0x147c** = u16 list of activated waypoint ids:
+  +0x147c list vtable 0xdeb0a8, +0x1480 `u16*` data, +0x1484 count, +0x1488 capacity,
+  +0x148c grow step (ctor 0x4fa92d, dtor 0x4fb44f).
+- Filled by the host message handler 0x4f1bf0: msg 0xb4 = list at login `{u32 count, u16 ids[]}`
+  (0x4f1ea5..0x4f1ed4); msg 0xb3 = one activated `u16 id` (0x4f1c4e..0x4f1c83). Both call
+  0x73a9a0, which adds the ids to the world map dialog (host dialog +0x1100, map at dialog+0x40),
+  used by travel 0x7374a0 and NPC transmit 0x738a01.
+- Waypoint table (global vector begin 0x10baa30, end 0x10baa34): entries 0x58 bytes
+  `{u32 id; wchar name[32]; u32 world_id @0x44; float x,y,z @0x48; i32 domain @0x54}`, loaded by
+  0x89f7b0 from `maps\world\world_targets.txt` (plain file in the client folder). Live: 92 entries.
+- [live, account 3] 73 activated: all 62 of world 1 (1001 Vila Nevada .. 7902 Acampamento Quebra
+  Onda; 3501 Cidade das Feras at (-1479, 988)), and world 137 ids 9011-9014, 9021-9023, 9032-9035.
+  Not activated: 9036-9054 (worlds 161, 163, plus 9044/9045/9046 in world 1). The user says
+  everything is unlocked: those 19 are probably not in use on this server (unconfirmed).
+- Open: whether the C2S transmit index counts the dialog list or the NPC service list (0x7374a0
+  partly read).
