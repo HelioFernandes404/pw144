@@ -25,3 +25,12 @@ Mercenary daggers, STR / DEX by required level: 4: 5/9 · 5: 6/12, 7/15 · 7: 6/
 
 `core/game/weapons.{h,cpp}`: `parseDaggers` scans elements.data for the major/sub dagger type pair (offset-independent) and `strengthTarget` takes the highest STR of the class mask up to a level. Test `real elements.data` checks the table above on the shipped file: level 4 → 5, 9 → 7, 15 → 10, 20 → 15.
 Auto Farm spends unspent points with C2S 0x16, Full DEX: STR up to the target, the rest DEX.
+
+## Arcane armor and Feiticeira STR (2026-12-19) [static, elements.data of the client copy]
+- Armor types 125 chest, 150 legs, 216 feet, 346 wrist; arcane subtypes 153/202/219/356.
+  Record offsets: +0x174 STR, +0x178 AGI, +0x17c INT, +0x180 VIT, +0x184 class mask, +0x188 level.
+  Checked on records 157, 1871, 25946. Feiticeira class mask = 8.
+- Arcane armor STR = max(5, ceil(L/2)+4) for L 20-89 and 97-105 (52-53 at 90-96).
+  54 STR = level 99/100 arcane sets (14952, 25946, 25697, 33316). 101: 55; 103-105: 57.
+- AGI and VIT are 0 on all Feiticeira gear (exception: boots 12524, AGI 5).
+- Full table: re/data/feiticeira-str.json.
