@@ -41,3 +41,14 @@ Status tags: [c] confirmed in the client's own files; [s] seen in the static EXE
 - Host offset of the corral pointer; CECPetData offsets for Fome, Lealdade, Nível, Exp, Ração.
 - Whether the scorpion's skills come from the monster record (its skill fields are not identified).
 - Feeding and taming in game; which bag holds Água da Fonte.
+
+## Live findings, account 3 (2026-12-19), scorpion summoned
+- [live] host + 0x1410 = CECPetCorral (vtable 0xdebc2c). Slots: corral + 0x10 + 4*i, 21 slots
+  (AddPet takes slot < 0x15). corral + 0x08 = active slot index [h].
+- [live] corral slot 0 = CECPetData (vtable 0xdebc34), size 0x1ac. Its +0x14 is 10819 = Ovo de
+  Escorpião Venenoso: the pet is the scorpion.
+- [static] AddPet = FUN_00525030 (CECPetCorral::AddPet), called from FUN_004f3030 (the pet packet
+  handler). FUN_005240d0 copies the packet into CECPetData at +0x04..+0x30.
+- [live] Level 5, HP 186, attack 59, speed 6, loyalty 265 (272 later), magic defense 354 are NOT
+  stored as u32, float or u16 in the object (0x1ac) nor in the sub-block at +0x190 (a UTF-16 path).
+  They come from a sub-struct or are computed. Next: decompile the panel (CDlgHostPet, 0xdffdac).
