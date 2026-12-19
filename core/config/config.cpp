@@ -111,7 +111,7 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   auto& lv = section(doc, "farm", c.mode == AccountConfig::Mode::Farm);
   onlyKeys(lv, "farm",
            {"ground", "radius_m", "skills", "hp_potions", "potion_hp_pct", "rest_hp_pct", "rest_mp_pct", "max_level_above",
-            "auto_rotation", "auto_points", "exclude_skills", "buffs", "buff_every_s", "mp_potion_pct", "flee_hp_pct"});
+            "auto_rotation", "auto_points", "loot", "exclude_skills", "buffs", "buff_every_s", "mp_potion_pct", "flee_hp_pct"});
   c.skillTable = root / "re" / "data" / "skills.jsonl";
   c.farm.autoRotation = opt<bool>(lv, "farm", "auto_rotation", c.farm.autoRotation);
   c.farm.autoPoints = opt<bool>(lv, "farm", "auto_points", c.farm.autoPoints);
@@ -137,6 +137,7 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
     }
   };
   ints("skills", c.farm.skills);
+  ints("loot", c.farm.lootTids);  // item tids picked up after our kills; default: every potion
   ints("hp_potions", c.farm.hpPotions);
   ints("exclude_skills", c.farm.excludeSkills);
   ints("buffs", c.farm.buffs);
