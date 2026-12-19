@@ -32,7 +32,7 @@ tmplman = u32(game + 0x228)           # ATaskTemplMan; templates hashed at +0x1c
 | +0x04 | u8 next sibling |
 | +0x05 | u8 first child |
 | +0x06 | u8 state [hyp] |
-| +0x08 | u32 [hyp: accept time] |
+| +0x07 | u32 accept time, unix [v] (see [quest-awards.md](quest-awards.md)) |
 | +0x0d | u32 ATaskTempl* (unaligned) |
 | +0x15 | u16[] kill counters, one per wanted monster [d] (`0x91da20`) |
 
@@ -56,9 +56,9 @@ them decoded.
 | +0xf6 | u32 deliver NPC tid [v] (20489 → 25122 Ancião, 20504 → 24970 Astuto de Hades) |
 | +0x130 / +0x134 | count / array (0x10 each, first u32 = monster tid) of an extra monster list [d] |
 | +0x343 | u32 method [v]: 3 = talk to NPC (both "visit" sub-tasks); 0 on the parents; 0x10/0x11 special-cased in `0x91f090` |
-| +0x182 / +0x186 | items given on accept: count / array of 0x1e bytes `{u32 item, u8 common, u32 count, f32 probability}` [v] (20128 gives 25152) |
+| +0x182 / +0x186 | items given on accept: count / array of 0x11 bytes `{u32 item, u8 common, u32 count, f32 probability, i32 period}` [v] (20128 gives 25152) |
 | +0x198 / +0x19c | prerequisites: count / u32[] of task ids [v] (20070 needs 20067 and 20068: the server refused it) |
-| +0x35b / +0x35f | items wanted (method 2): same layout as the given ones [v] (20147: 24945 x4) |
+| +0x35b / +0x35f | items wanted (method 2): same layout as the given ones [v] (20147: 24945 x4; 24755: 20582, 20595 at stride 0x11) |
 | +0x37f / +0x383 / +0x387 | method 4 sites: array of `f32[6]` min/max boxes, count, world id [d] (`0x920249`; 20199: x 2640..2695, z -3285..-3214) |
 | +0x550 / +0x558 / +0x55c | parent / next sibling / first child `ATaskTempl*` [v] (20128 -> 20195 -> 20196) |
 | +0x353 / +0x357 | monsters wanted: count / array of 0x1e bytes `{u32 monster tid, u32 count, u32 drop item, u32 drop count, u8 common item, …}` [d] |
