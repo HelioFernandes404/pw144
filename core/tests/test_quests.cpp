@@ -165,6 +165,7 @@ TEST_CASE("task facts: template table lookup by id, award exp/gold and wanted mo
   };
   item(kItems, 25152, 1);
   item(kItems + 0x100, 25152, 1);
+  item(kItems + 0x100 + 0x11, 25153, 2);  // second wanted item: stride 0x11 (live 24755)
   w.mem.put<std::uint32_t>(kT + tt::given_count, 1);
   w.mem.put<std::uint32_t>(kT + tt::given_items, kItems);
   w.mem.put<std::uint32_t>(kT + tt::premise_count, 1);
@@ -174,7 +175,7 @@ TEST_CASE("task facts: template table lookup by id, award exp/gold and wanted mo
   w.mem.put<std::uint32_t>(kS1 + tt::id, 20195);
   w.mem.put<std::uint32_t>(kS1 + tt::method, 2);
   w.mem.put<std::uint32_t>(kS1 + tt::deliver_npc, 24966);
-  w.mem.put<std::uint32_t>(kS1 + tt::item_count, 1);
+  w.mem.put<std::uint32_t>(kS1 + tt::item_count, 2);
   w.mem.put<std::uint32_t>(kS1 + tt::items, kItems + 0x100);
   w.mem.put<std::uint32_t>(kS1 + tt::next_sibling, kS2);
   w.mem.put<std::uint32_t>(kS2, tt::vtable);
@@ -188,8 +189,10 @@ TEST_CASE("task facts: template table lookup by id, award exp/gold and wanted mo
   CHECK(tasks[0].given[0].tid == 25152);
   REQUIRE(tasks[0].steps.size() == 2);
   CHECK(tasks[0].steps[0].deliverNpc == 24966);
-  REQUIRE(tasks[0].steps[0].items.size() == 1);
+  REQUIRE(tasks[0].steps[0].items.size() == 2);
   CHECK(tasks[0].steps[0].items[0].count == 1);
+  CHECK(tasks[0].steps[0].items[1].tid == 25153);
+  CHECK(tasks[0].steps[0].items[1].count == 2);
   CHECK(tasks[0].steps[1].site);
   CHECK(tasks[0].steps[1].siteMap == 1);
 
