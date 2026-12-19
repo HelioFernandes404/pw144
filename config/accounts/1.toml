@@ -12,7 +12,7 @@ copy = "build/clients/account-1"
 wineprefix = "~/.local/share/wineprefixes/theclassicpw"
 choose_click = [379, 716]           # "Escolher" on the server list (911x1023 window)
 executor = "payload"                # "bridge" = Lua Bridge fallback
-no_tree_collision = true            # trees.pck <-> grasses.pck in the copy
+no_tree_collision = false           # true swaps trees.pck <-> grasses.pck: NPCs lose collision too
 # payload_port = 47101              # default 47100 + account id
 
 [route]

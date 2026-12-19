@@ -29,7 +29,7 @@ TEST_CASE("repository profile for Account 1 is valid") {
   CHECK(c.route.waypoints.size() == 8);
   CHECK(c.route.categories.size() == 5);
   CHECK(c.socketPath.filename() == "account-1.sock");
-  CHECK(c.noTreeCollision);
+  CHECK_FALSE(c.noTreeCollision);
 }
 
 TEST_CASE("defaults are derived from the Account id") {
