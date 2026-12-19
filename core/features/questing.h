@@ -4,7 +4,7 @@
 // Each tick, in this order:
 //   1. Deliver: an active task whose objectives are met (talk tasks always; kill tasks when every
 //      wanted monster's kills, or its drop item count, are reached) is returned at its deliver NPC.
-//   2. Hunt: an incomplete kill task asks the Daemon to run Auto Leveling on that monster's spawn
+//   2. Hunt: an incomplete kill task asks the Daemon to run Auto Farm on that monster's spawn
 //      area, fighting only its tid (HuntRequest).
 //   3. Accept: the nearest task of the catalog whose giver NPC is within reach, whose level band
 //      fits, and that is neither active nor finished, is accepted at its giver.
@@ -93,7 +93,7 @@ struct QuestView {
   std::optional<game::Motion> motion;
 };
 
-// What Auto Leveling must do for the current kill task.
+// What Auto Farm must do for the current kill task.
 struct HuntRequest {
   std::uint32_t task = 0;
   double x = 0, z = 0, radiusM = 0;
@@ -112,7 +112,7 @@ class QuestEngine {
   void setPaused(bool paused) { paused_ = paused; }
   void tick(const QuestView& view);
 
-  // The kill task being hunted, when Auto Leveling should run for it.
+  // The kill task being hunted, when Auto Farm should run for it.
   std::optional<HuntRequest> hunt() const { return phase_ == Phase::Hunting ? hunt_ : std::nullopt; }
   Phase phase() const { return phase_; }
   static const char* phaseName(Phase p);

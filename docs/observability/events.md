@@ -157,6 +157,214 @@ The executor rejected or failed a command. Component: `executor`.
 | `command` | string |
 | `error` | string |
 
+## `farm.died`
+
+The character died while Auto Farm; it revives in town, meditates and walks back (stops at max_deaths in a row). Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `deaths_in_row` | int |
+| `level` | int |
+
+## `farm.flee_ended`
+
+The flight ended (no mob on us any more, or the time ran out); meditation follows. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `hp` | int |
+| `duration_ms` | int |
+| `reason` | string |
+
+## `farm.flee_started`
+
+HP critical, no HP potion and mobs on us: running away from the Hunting Ground to meditate. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `hp` | int |
+| `max_hp` | int |
+| `attackers` | int |
+
+## `farm.ground_changed`
+
+Auto Farm moved to another Hunting Ground: the current one is too low for the character's level. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `level` | int |
+| `ground_level` | int |
+| `name` | string |
+| `x` | float |
+| `z` | float |
+| `radius_m` | float |
+| `distance_m` | float |
+
+## `farm.ground_crowded`
+
+Another player has stayed inside the Hunting Ground for a while. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `player_id` | uint |
+| `distance_m` | float |
+| `seconds` | int |
+
+## `farm.kill`
+
+The attacked mob died; exp is the character's exp gain since the attack started. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `tid` | uint |
+| `name` | string |
+| `level` | int |
+| `exp` | int |
+| `duration_ms` | int |
+
+## `farm.level_up`
+
+The character reached a new level. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `level` | int |
+
+## `farm.loot_skipped`
+
+A dropped potion was given up and ignored (not picked up in time: likely another player's drop). Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `id` | uint |
+| `tid` | uint |
+| `reason` | string |
+
+## `farm.looted`
+
+A potion dropped by a mob we killed was picked up. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `id` | uint |
+| `tid` | uint |
+| `duration_ms` | int |
+
+## `farm.out_of_potions`
+
+HP is low and there is no HP potion left: Auto Farm goes on, meditating at low HP. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `hp` | int |
+| `max_hp` | int |
+
+## `farm.points_failed`
+
+The server did not apply the attribute points after the retries; not sent again until the unspent count changes. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `level` | int |
+| `unspent` | int |
+
+## `farm.points_spent`
+
+Unspent attribute points sent to the server, Full DEX: STR only up to the highest weapon requirement of the level, the rest DEX. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `level` | int |
+| `str` | int |
+| `agi` | int |
+| `str_target` | int |
+
+## `farm.potion_used`
+
+An HP potion was used. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `tid` | uint |
+| `hp` | int |
+| `max_hp` | int |
+| `left` | int |
+
+## `farm.recovered`
+
+Back in the world after a death: meditating, then walking back to the Hunting Ground with a lower level band for a while. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `hp` | int |
+| `max_level_above` | int |
+| `penalty_s` | int |
+
+## `farm.rest_ended`
+
+Meditation ended (recovered, or attacked). Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `hp` | int |
+| `mp` | int |
+| `duration_ms` | int |
+| `reason` | string |
+
+## `farm.rest_started`
+
+Meditating out of combat to recover HP/MP. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `hp` | int |
+| `mp` | int |
+
+## `farm.started`
+
+Auto Farm started on a Hunting Ground. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `x` | float |
+| `z` | float |
+| `radius_m` | float |
+| `level` | int |
+
+## `farm.stopped`
+
+Auto Farm stopped. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `reason` | string |
+| `kills` | int |
+| `exp` | int |
+| `duration_s` | int |
+
+## `farm.target_chosen`
+
+A mob was selected and attacked. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `id` | uint |
+| `tid` | uint |
+| `name` | string |
+| `level` | int |
+| `distance_m` | float |
+| `defending` | bool |
+
+## `farm.target_skipped`
+
+A mob was given up and ignored for a while (select refused, timeout, taken by another player). Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `id` | uint |
+| `tid` | uint |
+| `reason` | string |
+
 ## `gathering.failed`
 
 A Gathering failed. Component: `gathering`.
@@ -267,214 +475,6 @@ Few free inventory slots left. Component: `host`.
 |---|---|
 | `free` | int |
 | `capacity` | int |
-
-## `leveling.died`
-
-The character died while Auto Leveling; it revives in town, meditates and walks back (stops at max_deaths in a row). Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `deaths_in_row` | int |
-| `level` | int |
-
-## `leveling.flee_ended`
-
-The flight ended (no mob on us any more, or the time ran out); meditation follows. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `hp` | int |
-| `duration_ms` | int |
-| `reason` | string |
-
-## `leveling.flee_started`
-
-HP critical, no HP potion and mobs on us: running away from the Hunting Ground to meditate. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `hp` | int |
-| `max_hp` | int |
-| `attackers` | int |
-
-## `leveling.ground_changed`
-
-Auto Leveling moved to another Hunting Ground: the current one is too low for the character's level. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `level` | int |
-| `ground_level` | int |
-| `name` | string |
-| `x` | float |
-| `z` | float |
-| `radius_m` | float |
-| `distance_m` | float |
-
-## `leveling.ground_crowded`
-
-Another player has stayed inside the Hunting Ground for a while. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `player_id` | uint |
-| `distance_m` | float |
-| `seconds` | int |
-
-## `leveling.kill`
-
-The attacked mob died; exp is the character's exp gain since the attack started. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `tid` | uint |
-| `name` | string |
-| `level` | int |
-| `exp` | int |
-| `duration_ms` | int |
-
-## `leveling.level_up`
-
-The character reached a new level. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `level` | int |
-
-## `leveling.loot_skipped`
-
-A dropped potion was given up and ignored (not picked up in time: likely another player's drop). Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `id` | uint |
-| `tid` | uint |
-| `reason` | string |
-
-## `leveling.looted`
-
-A potion dropped by a mob we killed was picked up. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `id` | uint |
-| `tid` | uint |
-| `duration_ms` | int |
-
-## `leveling.out_of_potions`
-
-HP is low and there is no HP potion left: Auto Leveling goes on, meditating at low HP. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `hp` | int |
-| `max_hp` | int |
-
-## `leveling.points_failed`
-
-The server did not apply the attribute points after the retries; not sent again until the unspent count changes. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `level` | int |
-| `unspent` | int |
-
-## `leveling.points_spent`
-
-Unspent attribute points sent to the server, Full DEX: STR only up to the highest weapon requirement of the level, the rest DEX. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `level` | int |
-| `str` | int |
-| `agi` | int |
-| `str_target` | int |
-
-## `leveling.potion_used`
-
-An HP potion was used. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `tid` | uint |
-| `hp` | int |
-| `max_hp` | int |
-| `left` | int |
-
-## `leveling.recovered`
-
-Back in the world after a death: meditating, then walking back to the Hunting Ground with a lower level band for a while. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `hp` | int |
-| `max_level_above` | int |
-| `penalty_s` | int |
-
-## `leveling.rest_ended`
-
-Meditation ended (recovered, or attacked). Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `hp` | int |
-| `mp` | int |
-| `duration_ms` | int |
-| `reason` | string |
-
-## `leveling.rest_started`
-
-Meditating out of combat to recover HP/MP. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `hp` | int |
-| `mp` | int |
-
-## `leveling.started`
-
-Auto Leveling started on a Hunting Ground. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `x` | float |
-| `z` | float |
-| `radius_m` | float |
-| `level` | int |
-
-## `leveling.stopped`
-
-Auto Leveling stopped. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `reason` | string |
-| `kills` | int |
-| `exp` | int |
-| `duration_s` | int |
-
-## `leveling.target_chosen`
-
-A mob was selected and attacked. Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `id` | uint |
-| `tid` | uint |
-| `name` | string |
-| `level` | int |
-| `distance_m` | float |
-| `defending` | bool |
-
-## `leveling.target_skipped`
-
-A mob was given up and ignored for a while (select refused, timeout, taken by another player). Component: `leveling`.
-
-| Field | Type |
-|---|---|
-| `id` | uint |
-| `tid` | uint |
-| `reason` | string |
 
 ## `map.respawn_observed`
 
@@ -604,7 +604,7 @@ Exp, gold and wanted monsters of the task catalog read from the Client's templat
 
 ## `quest.hunting`
 
-Auto Leveling runs for a kill task: only its monsters, on their spawn area. Component: `quest`.
+Auto Farm runs for a kill task: only its monsters, on their spawn area. Component: `quest`.
 
 | Field | Type |
 |---|---|

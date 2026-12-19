@@ -1,5 +1,5 @@
 #pragma once
-// Auto Leveling, minimal combat (GLOSSARY: Auto Leveling, Hunting Ground, Rotation;
+// Auto Farm, minimal combat (GLOSSARY: Auto Farm, Hunting Ground, Rotation;
 // docs/design/phase-0.4.md step 3).
 //
 // On one Hunting Ground: pick the best selectable mob nobody else is fighting (exp/HP from
@@ -29,7 +29,7 @@
 
 namespace tcg::features {
 
-struct LevelingConfig {
+struct FarmConfig {
   double x = 0, z = 0;  // Hunting Ground center
   double radiusM = 40;  // fight only mobs inside; walk back when farther
   // Rotation. autoRotation: every learned attack/curse skill of the class (skill table), curses
@@ -52,7 +52,7 @@ struct LevelingConfig {
                                        1800, 1801, 8621, 8612, 8613, 8614, 8615, 8616};
   double potionHpPct = 50;
   // Potions first (potionHpPct). At or below restHpPct, once no mob attacks us, meditate until
-  // restUntilPct. Running out of potions never stops Auto Leveling: meditation covers it.
+  // restUntilPct. Running out of potions never stops Auto Farm: meditation covers it.
   double restHpPct = 30, restMpPct = 0, restUntilPct = 90;
   // HP at or below fleeHpPct, mobs on us and no HP potion: run fleeDistM away from them, then
   // meditate (non-aggressive mobs give up the chase).
@@ -125,7 +125,7 @@ struct LevelingConfig {
   std::int64_t moveReissueMs = 3000;
 };
 
-struct LevelingView {
+struct FarmView {
   std::optional<game::HostState> host;
   std::optional<game::ActionState> action;
   std::optional<game::Character> character;
@@ -138,12 +138,12 @@ struct LevelingView {
   std::optional<game::Motion> motion;
 };
 
-class LevelingEngine {
+class FarmEngine {
  public:
   enum class Phase { Stopped, Paused, Seeking, Fighting, Resting, Returning, Looting, Fleeing, Dead };
 
-  LevelingEngine(LevelingConfig config, std::unordered_map<std::uint32_t, game::MonsterTemplate> templates,
-                 ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock);
+  FarmEngine(FarmConfig config, std::unordered_map<std::uint32_t, game::MonsterTemplate> templates, ActionExecutor& executor,
+             observability::EventBus& bus, const platform::Clock& clock);
 
   void start(int level = 0);
   void stop(const std::string& reason = "stopped");
@@ -161,13 +161,13 @@ class LevelingEngine {
   // Auto Quest: fight only these mob tids (empty = any); no automatic ground change while set.
   // Only while stopped.
   void setTargets(std::set<std::uint32_t> tids);
-  void tick(const LevelingView& view);
+  void tick(const FarmView& view);
 
   Phase phase() const { return phase_; }
   static const char* phaseName(Phase p);
   nlohmann::json status() const;
   int kills() const { return kills_; }
-  const LevelingConfig& config() const { return c_; }
+  const FarmConfig& config() const { return c_; }
 
  private:
   struct Candidate {
@@ -175,25 +175,25 @@ class LevelingEngine {
     double score = 0, distance = 0;
   };
   void engage(const game::Monster& m, const game::Character& me, const game::HostState& host, bool defending);
-  void fight(const LevelingView& v, const game::Character& me);
+  void fight(const FarmView& v, const game::Character& me);
   void skip(std::uint32_t id, std::uint32_t tid, const std::string& reason, std::int64_t forMs = 0);
-  void watchCrowd(const LevelingView& v);
-  bool hasHpPotion(const LevelingView& v) const;
-  std::vector<int> rotation(const LevelingView& v) const;
-  bool castBuff(const LevelingView& v);
-  void useMpPotion(const LevelingView& v);
+  void watchCrowd(const FarmView& v);
+  bool hasHpPotion(const FarmView& v) const;
+  std::vector<int> rotation(const FarmView& v) const;
+  bool castBuff(const FarmView& v);
+  void useMpPotion(const FarmView& v);
   void spendPoints(const game::Character& me);
-  bool changeGround(const LevelingView& v, const game::Character& me);
-  void startFlee(const LevelingView& v, int attackers, const platform::Vec3& from);
+  bool changeGround(const FarmView& v, const game::Character& me);
+  void startFlee(const FarmView& v, int attackers, const platform::Vec3& from);
   void startRest(const game::Vitals& vit);
   bool skipped(std::uint32_t id) const;
-  bool usePotion(const LevelingView& v);
-  std::optional<Candidate> best(const LevelingView& v, const game::Character& me) const;
+  bool usePotion(const FarmView& v);
+  std::optional<Candidate> best(const FarmView& v, const game::Character& me) const;
   std::string nameOf(std::uint32_t tid) const;
-  const game::GroundItem* lootCandidate(const LevelingView& v) const;
-  void loot(const LevelingView& v);
+  const game::GroundItem* lootCandidate(const FarmView& v) const;
+  void loot(const FarmView& v);
 
-  LevelingConfig c_;
+  FarmConfig c_;
   std::set<std::uint32_t> onlyTids_;
   std::unordered_map<std::uint32_t, game::MonsterTemplate> templates_;
   ActionExecutor& exec_;
@@ -234,9 +234,9 @@ class LevelingEngine {
   std::int64_t recallHoldUntilMs_ = 0;
   platform::Vec3 escapeFrom_{};
   std::vector<platform::Vec3> traps_;
-  bool groundNear(const LevelingView& v, const game::Character& me);
-  bool reachable(const LevelingView& v, const LevelingConfig::GroundCandidate& g) const;
-  void navigateBack(const LevelingView& v, const game::Character& me, std::int64_t now);
+  bool groundNear(const FarmView& v, const game::Character& me);
+  bool reachable(const FarmView& v, const FarmConfig::GroundCandidate& g) const;
+  void navigateBack(const FarmView& v, const game::Character& me, std::int64_t now);
   bool navUsed_ = false, navSwitched_ = false;
   double navX_ = 0, navZ_ = 0;
   std::int64_t navRetryAtMs_ = 0;

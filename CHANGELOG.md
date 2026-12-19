@@ -5,6 +5,9 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 ## [Unreleased]
 
 ### Changed
+- Auto Leveling renamed to **Auto Farm**: `[farm]` section, `mode = "farm"`, `tcg farm-start | farm-stop`,
+  `farm.*` events, `FarmEngine`. Profiles and the daemon use the new names; the old ones are refused.
+- `[leveling] auto_points = false` turns off the stat points spending (account 3 until the class is detected).
 - `no_tree_collision` off on both accounts: the swap also took the collision of NPCs away.
   `prepare-client` puts the original `trees.pck`/`grasses.pck` back in the copy.
 

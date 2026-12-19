@@ -6,7 +6,7 @@ Agreed but not done yet. Design: [docs/design/phase-0.5-navigation.md](docs/desi
 ## Paused: Auto Quest until level 30 (user decision, 2026-12-18)
 
 On foot it loses too much to cliffs, water and multi-floor villages; flying opens at level 30. It
-stays off (`tcg quest-start` is manual) and Auto Leveling goes on. To pick up then:
+stays off (`tcg quest-start` is manual) and Auto Farm goes on. To pick up then:
 
 - [ ] Flying in the Navigator (straight trips over water and cliffs).
 - [ ] **Floors:** the NPC range is 2D only. At the village of 24976/24977/24978 (floor y 249, terrain
@@ -44,13 +44,13 @@ stays off (`tcg quest-start` is manual) and Auto Leveling goes on. To pick up th
 - [ ] **Water level per map.** Fixed at 216 (`kWaterLevel`); read it from the Client (`0xbd03e0`).
 - [ ] **Hazards per map** (`hazards-<map>.json`). All go to `hazards-world.json` today.
 - [ ] **Walkable grounds:** require at least 70% walkable area; drop a ground after N stuck trips.
-- [ ] **Leveling traps into the shared hazards.** `traps.json` is still separate.
+- [ ] **Farm traps into the shared hazards.** `traps.json` is still separate.
 - [ ] **Real recall cooldown** from the skill list, instead of assuming 30 minutes.
 - [ ] **Test on account 2.** Everything was tested on the Heliox only.
 
 ## 4. Built, not confirmed live
 
-- [ ] Navigator advisor and hazard saving with leveling only (quest mode stopped).
+- [ ] Navigator advisor and hazard saving with farm only (quest mode stopped).
 - [ ] Planner: empty plan accepts nothing, pending plan waits, monster level cap. The last run had
       no candidates, so none of this ran.
 - [ ] Class from the learned skills; check the class id names against the Client.

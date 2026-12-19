@@ -52,19 +52,19 @@ TEST_CASE("strict validation") {
   CHECK_THROWS(config::loadAccount(write(sameCopy), "/r"));
 }
 
-TEST_CASE("mode and [leveling]") {
+TEST_CASE("mode and [farm]") {
   auto g = config::loadAccount(write(kBase), "/r");
   CHECK(g.mode == config::AccountConfig::Mode::Gather);
   std::string level = std::string(kBase);
-  level.replace(level.find("role = \"Nick\""), 13, "role = \"Nick\"\nmode = \"level\"");
-  CHECK_THROWS_WITH(config::loadAccount(write(level), "/r"), Catch::Matchers::ContainsSubstring("leveling"));
+  level.replace(level.find("role = \"Nick\""), 13, "role = \"Nick\"\nmode = \"farm\"");
+  CHECK_THROWS_WITH(config::loadAccount(write(level), "/r"), Catch::Matchers::ContainsSubstring("farm"));
   auto c = config::loadAccount(
-      write(level + "[leveling]\nground = [2380, -2870.5]\nradius_m = 50\nskills = [1111]\nhp_potions = [8617]\n"), "/r");
-  CHECK(c.mode == config::AccountConfig::Mode::Level);
-  CHECK(c.leveling.z == -2870.5);
-  CHECK(c.leveling.radiusM == 50);
-  CHECK(c.leveling.hpPotions == std::vector<std::uint32_t>{8617});
-  CHECK_THROWS(config::loadAccount(write(level + "[leveling]\nground = [1, 2]\nskills = [-1]\n"), "/r"));
+      write(level + "[farm]\nground = [2380, -2870.5]\nradius_m = 50\nskills = [1111]\nhp_potions = [8617]\n"), "/r");
+  CHECK(c.mode == config::AccountConfig::Mode::Farm);
+  CHECK(c.farm.z == -2870.5);
+  CHECK(c.farm.radiusM == 50);
+  CHECK(c.farm.hpPotions == std::vector<std::uint32_t>{8617});
+  CHECK_THROWS(config::loadAccount(write(level + "[farm]\nground = [1, 2]\nskills = [-1]\n"), "/r"));
   std::string badMode = std::string(kBase);
   badMode.replace(badMode.find("role = \"Nick\""), 13, "role = \"Nick\"\nmode = \"pvp\"");
   CHECK_THROWS(config::loadAccount(write(badMode), "/r"));

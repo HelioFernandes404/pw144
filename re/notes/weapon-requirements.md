@@ -24,4 +24,4 @@ Mercenary daggers, STR / DEX by required level: 4: 5/9 · 5: 6/12, 7/15 · 7: 6/
 ## In code (phase 0.4 step 7)
 
 `core/game/weapons.{h,cpp}`: `parseDaggers` scans elements.data for the major/sub dagger type pair (offset-independent) and `strengthTarget` takes the highest STR of the class mask up to a level. Test `real elements.data` checks the table above on the shipped file: level 4 → 5, 9 → 7, 15 → 10, 20 → 15.
-Auto Leveling spends unspent points with C2S 0x16, Full DEX: STR up to the target, the rest DEX.
+Auto Farm spends unspent points with C2S 0x16, Full DEX: STR up to the target, the rest DEX.

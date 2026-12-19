@@ -19,7 +19,7 @@ Sereia Fantasma (25092) drops, among other items:
 | MP (Espírito) | 1802/1803 | 1804–1809, 8647–8651 |
 | Hybrid (Recuperação) | 1794/6514 | 8612–8616 |
 
-The Auto Leveling loot list (`LevelingConfig::lootTids`) is all of these.
+The Auto Farm loot list (`FarmConfig::lootTids`) is all of these.
 
 ## Items on the ground [v live]
 
@@ -27,4 +27,4 @@ The Auto Leveling loot list (`LevelingConfig::lootTids`) is all of these.
 - `matter+0x150 == 1` marks an item on the ground; Mines have 2. Flag 3 was seen on tid 3044.
 - `matter+0x114` holds the item id (tid), not a Mine template.
 - `host_pickup(id, 0)` makes the character walk to the item and pick it up. Live: walked 48 m; Poção Média do Espírito ×1 landed in slot 25.
-- The client has no drop-owner field. The server refuses other players' drops, so Auto Leveling gives an item up after 20 s and ignores it from then on.
+- The client has no drop-owner field. The server refuses other players' drops, so Auto Farm gives an item up after 20 s and ignores it from then on.
