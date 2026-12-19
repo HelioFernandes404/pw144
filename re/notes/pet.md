@@ -52,3 +52,6 @@ Status tags: [c] confirmed in the client's own files; [s] seen in the static EXE
 - [live] Level 5, HP 186, attack 59, speed 6, loyalty 265 (272 later), magic defense 354 are NOT
   stored as u32, float or u16 in the object (0x1ac) nor in the sub-block at +0x190 (a UTF-16 path).
   They come from a sub-struct or are computed. Next: decompile the panel (CDlgHostPet, 0xdffdac).
+- [live, 1 match] CECPetData +0x04 = loyalty (u32). Read 293 on 2026-12-19, the panel showed 293
+  at the same time. Earlier reads (265, 272) came from the user's voice and may be stale.
+- [static] Packet 0xee writes CECPetData +0x24; CECPetCorral +0x08 = active slot (0xe9 handler).
