@@ -117,6 +117,9 @@ class GameReader {
   // Quest items (the separate task pack); slots are that pack's.
   std::optional<std::vector<InventoryItem>> taskItems(const HostState& host) const;
   std::optional<Character> character(const HostState& host) const;
+  // Money in the bag (host +0x5a0) and the activated teleport waypoints (re/notes/quests.md).
+  std::optional<int> money(const HostState& host) const;
+  std::optional<std::vector<std::uint16_t>> waypoints(const HostState& host) const;
   std::optional<std::vector<Skill>> skills(const HostState& host) const;
   // Monsters (CECMonster) in the NPC manager; service NPCs are skipped.
   std::optional<std::vector<Monster>> monsters(const HostState& host) const;

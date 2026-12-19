@@ -198,3 +198,47 @@ Points in another region file count as another landmass. `game::MoveMap` (core/g
   item or mine record of elements.data: its source is server side, unknown. Such tasks are rejected
   as `item_source`.
 - Mines of the profession tasks need the shovel 3073 (Pá).
+
+## Activated waypoints and waypoint table (2026-12-19)
+- [static, dis.txt] Host (vtable 0xdeaec0) **+0x147c** = u16 list of activated waypoint ids:
+  +0x147c list vtable 0xdeb0a8, +0x1480 `u16*` data, +0x1484 count, +0x1488 capacity,
+  +0x148c grow step (ctor 0x4fa92d, dtor 0x4fb44f).
+- Filled by the host message handler 0x4f1bf0: msg 0xb4 = list at login `{u32 count, u16 ids[]}`
+  (0x4f1ea5..0x4f1ed4); msg 0xb3 = one activated `u16 id` (0x4f1c4e..0x4f1c83). Both call
+  0x73a9a0, which adds the ids to the world map dialog (host dialog +0x1100, map at dialog+0x40),
+  used by travel 0x7374a0 and NPC transmit 0x738a01.
+- Waypoint table (global vector begin 0x10baa30, end 0x10baa34): entries 0x58 bytes
+  `{u32 id; wchar name[32]; u32 world_id @0x44; float x,y,z @0x48; i32 domain @0x54}`, loaded by
+  0x89f7b0 from `maps\world\world_targets.txt` (plain file in the client folder). Live: 92 entries.
+- [live, account 3] 73 activated: all 62 of world 1 (1001 Vila Nevada .. 7902 Acampamento Quebra
+  Onda; 3501 Cidade das Feras at (-1479, 988)), and world 137 ids 9011-9014, 9021-9023, 9032-9035.
+  Not activated: 9036-9054 (worlds 161, 163, plus 9044/9045/9046 in world 1). The user says
+  everything is unlocked: those 19 are probably not in use on this server (unconfirmed).
+- Open: whether the C2S transmit index counts the dialog list or the NPC service list (0x7374a0
+  partly read).
+
+## Teleporters (2026-12-19) [static; re/data/teleporters.json]
+- NPC_ESSENCE table: count 3591 at elements.data 0x175aed2, stride 0x370. +0x2d8 = the NPC's own
+  waypoint, +0x30c = transmit service. NPC_TRANSMIT_SERVICE: count 101 at 0x170d7ba, stride 0x1cc,
+  count @0x44, `{u32 waypoint, i32 fee, i32 level}[]` @0x48.
+- Ids such as 2950 "Teleportador Selvagem" are TASK service records that reuse the NPC's name
+  (NPC +0x2f8/+0x2fc), not NPCs: that is why they read no transmit service.
+- NPC positions: `configs.pck` -> `configs\coord_data.txt` (GBK, rows `tid map x y z`, every NPC),
+  loaded by 0x4b82f0 into a map at 0x10a99c4. `data\task_npc.data` holds quest NPCs only
+  (`{u32 size, u32 ts, u16 ver, u16 count}` + 12-byte `{u32 tid, i16 x, i16 z, i16 0, u16 ?}`).
+- 47 teleporters with a transmit service, each 2-40 m from its own waypoint. Cidade das Feras:
+  Kergan tid 2202 at (-1482, 976), service 2919 (2101 Espadas 1000, 5201 Plumas 1000, Dragão
+  3801/3802/3803 3000, 3701 200, 4401 200, 4301 200, 4201 5000, 7901 1000, 6802 1000, 7001 10000).
+- [live, account 3, 2026-12-19] **Teleport works.** At Kergan (runtime id 0x80108d8e, 3 m away):
+  `npchello 0x80108d8e`, then `transmit 5` -> landed at (-1704, 220, 98) = 4301 Vila da Ponte
+  Quebrada, money 12352 -> 12152 (fee 200). Index 5 of service 2919 is 4301: **the C2S index is
+  the index into the NPC's transmit service list** (data order), not the dialog list.
+  Money: host +0x5a0 (cap +0x5a4 = 2e9) read live as 12352.
+- [live, 2026-12-19] Village teleporter 4172 (runtime 0x80109b08, 2 m away): `npchello`, 2 s,
+  `transmit 0` -> Cidade das Feras (-1480, 988), money 12152 -> 11952. The same pair failed from
+  the Navigator (hello sent the tick the character stopped, transmit 1.5 s later): it now waits
+  1 s stopped before the hello, 2.5 s before the transmit, and sends it twice.
+- [live, 2026-12-19] Navigator, from Cidade das Feras to the ground at (2895, -3065), 5943 m:
+  Kergan 2202 -> 7901 Tormentas, then 25533 -> 7102 (2879, -2932), 20 s for both, fee 1200.
+  The 133 m walk left from 7102 stalled at the landing (wall/hole), the advisor got it out.
+- Open: the third field as a level.

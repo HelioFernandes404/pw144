@@ -38,6 +38,7 @@ class PayloadExecutor final : public ActionExecutor {
   bool npcHello(std::uint32_t npcId) override;
   bool taskAccept(std::uint32_t task) override;
   bool taskReturn(std::uint32_t task, std::uint32_t choice) override;
+  bool transmit(int index) override;
 
   bool helloSeen() const { return hello_; }
   const std::string& peerInfo() const { return peer_; }

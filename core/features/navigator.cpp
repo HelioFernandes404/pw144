@@ -29,12 +29,20 @@ void Navigator::go(float x, float z, const std::string& purpose, const platform:
   haveY_ = false;
   startMs_ = clock_.monoMs();
   status_ = Status::Moving;
+  goal_ = dest_;
+  routeChecked_ = false;
+  route_.clear();
+  hop_ = 0;
+  tstate_ = TState::None;
+  blocked_.clear();
   replan(from);
   bus_.emit(ev::NavStarted{purpose_, x, z, static_cast<int>(legs_.size()), legs_.size() > 1 ? "plan" : "straight"});
 }
 
 void Navigator::cancel() {
   status_ = Status::Idle;
+  tstate_ = TState::None;
+  route_.clear();
   legs_.clear();
   detour_.reset();
 }
@@ -87,6 +95,122 @@ void Navigator::fail(const std::string& reason, const platform::Vec3& at) {
   }
   status_ = Status::Failed;
   bus_.emit(ev::NavFailed{purpose_, reason, at.x, at.z});
+}
+
+bool Navigator::wantsTeleportContext() const {
+  return c_.teleports && status_ == Status::Moving && (!routeChecked_ || tstate_ != TState::None);
+}
+
+void Navigator::startHop(const platform::Vec3& from) {
+  const auto& h = route_[hop_];
+  dest_ = {h.x, from.y, h.z};
+  tstate_ = TState::Walk;
+  tstateMs_ = 0;
+  tries_ = 0;
+  step_ = recoveries_ = detours_ = 0;
+  replan(from);
+}
+
+void Navigator::endTeleport(const platform::Vec3& from) {
+  tstate_ = TState::None;
+  route_.clear();
+  dest_ = {goal_.x, from.y, goal_.z};
+  step_ = 0;
+  lastGood_ = from;
+  haveY_ = false;
+  replan(from);
+}
+
+void Navigator::teleportFailed(const std::string& reason, const platform::Vec3& from) {
+  const auto& h = route_[hop_];
+  blocked_.insert({h.tid, h.waypoint});
+  bus_.emit(ev::NavTeleportFailed{static_cast<int>(h.tid), static_cast<int>(h.waypoint), reason});
+  if (d2(from, goal_.x, goal_.z) >= c_.teleportMinWalkM) {
+    tstate_ = TState::None;
+    route_.clear();
+    dest_ = {goal_.x, from.y, goal_.z};
+    return fail("teleport_failed", from);  // a long walk is not the fallback: stop and say so
+  }
+  endTeleport(from);  // short enough: walk the rest; routeChecked_ stays set
+}
+
+bool Navigator::teleportTick(const NavView& v) {
+  const auto& p = v.position;
+  auto now = clock_.monoMs();
+  if (!routeChecked_ && c_.teleports && tctx_.valid) {
+    routeChecked_ = true;
+    double walk = d2(p, goal_.x, goal_.z);
+    if (walk >= c_.teleportMinWalkM) {
+      auto lim = tctx_.limits;
+      lim.blocked.insert(blocked_.begin(), blocked_.end());
+      auto r = c_.teleports->plan(p.x, p.z, goal_.x, goal_.z, lim, c_.teleportPlan);
+      if (r && r->walkM - r->costM >= c_.teleportMinSaveM) {
+        route_ = r->hops;
+        hop_ = 0;
+        bus_.emit(ev::NavTeleportPlanned{purpose_, static_cast<int>(route_.size()), r->fee, r->walkM, r->costM});
+        startHop(p);
+      }
+    }
+  }
+  if (tstate_ == TState::None) return false;
+  const auto& h = route_[hop_];
+  if (tstate_ == TState::Walk) {
+    if (d2(p, h.x, h.z) > c_.teleportReachM) return false;  // still walking: the normal tick
+    exec_.stop();
+    tstate_ = TState::Settle;  // the server ignores a hello from a character still moving
+    tstateMs_ = now;
+    return true;
+  }
+  if (tstate_ == TState::Settle) {
+    if (now - tstateMs_ < c_.settleMs) return true;
+    const game::ServiceNpc* npc = nullptr;
+    for (const auto& n : tctx_.npcs)
+      if (n.tid == h.tid && d2(p, n.position.x, n.position.z) < 30) npc = &n;
+    if (!npc) {
+      if (now - tstateMs_ > c_.teleportNpcWaitMs + c_.settleMs) teleportFailed("npc_not_found", p);
+      return true;
+    }
+    if (!exec_.npcHello(npc->id)) {
+      teleportFailed("hello_refused", p);
+      return true;
+    }
+    tstate_ = TState::Hello;
+    tstateMs_ = now;
+    return true;
+  }
+  if (tstate_ == TState::Hello) {
+    if (now - tstateMs_ < c_.helloHoldMs) return true;
+    if (!exec_.transmit(h.index)) {
+      teleportFailed("transmit_refused", p);
+      return true;
+    }
+    tstate_ = TState::Wait;
+    tstateMs_ = now;
+    tfrom_ = p;
+    ++tries_;
+    return true;
+  }
+  // Wait for the jump
+  if (d2(p, tfrom_.x, tfrom_.z) > c_.recallJumpM) {
+    bus_.emit(ev::NavTeleported{static_cast<int>(h.tid), static_cast<int>(h.waypoint), p.x, p.z});
+    if (++hop_ < route_.size()) {
+      lastGood_ = p;
+      haveY_ = false;
+      startHop(p);
+    } else {
+      endTeleport(p);
+    }
+    return true;
+  }
+  if (now - tstateMs_ > c_.teleportJumpWaitMs) {
+    if (tries_ < c_.transmitAttempts) {
+      tstate_ = TState::Settle;  // greet again and send it once more
+      tstateMs_ = now;
+    } else {
+      teleportFailed("no_jump", p);
+    }
+  }
+  return true;
 }
 
 bool Navigator::takeAdviceRequest() {
@@ -175,7 +299,8 @@ Navigator::Status Navigator::tick(const NavView& v) {
     }
     replan(p);  // after an advised wait
   }
-  if (d2(p, dest_.x, dest_.z) <= c_.arriveM) {
+  if (teleportTick(v)) return status_;
+  if (tstate_ == TState::None && d2(p, dest_.x, dest_.z) <= c_.arriveM) {
     status_ = Status::Arrived;
     bus_.emit(ev::NavArrived{purpose_, static_cast<int>(now - startMs_), recoveries_});
     return status_;

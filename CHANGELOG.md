@@ -5,10 +5,19 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 ## [Unreleased]
 
 ### Added
+- CLI aliases for Auto Quest: `missao-automatica-start | missao-automatica-stop` and
+  `auto-quest-start | auto-quest-stop`.
 - Auto Farm stat points by class: Feiticeira puts STR up to the arcane armor requirement of her
   level (capped at 54, the level 99/100 sets) and the rest in INT; Mercenary keeps Full DEX. Any
   other class, or before the class is detected from the learned skills, points are left alone.
 - The class is now detected in farm mode too (it was only detected while Auto Quest ran).
+- Navigator teleports: a goal at least 1.5 km away goes through the teleporters when that saves
+  at least 800 m (shortest route over all teleporters, up to 5 transmits; only activated waypoints, affordable fees, the level asked).
+  It walks to the teleporter, greets it, transmits, waits for the jump and walks on. A transmit
+  that does not happen is sent twice (stopped 1 s before the greeting, 2.5 s before the transmit);
+  then a trip still longer than 1.5 km stops (`nav.failed teleport_failed`) instead of walking. Data: `re/data/teleporters.json` and the
+  Client's `world_targets.txt`; live: activated waypoints (host `+0x1480`) and money (`+0x5a0`).
+  Events `nav.teleport_planned`, `nav.teleported`, `nav.teleport_failed`.
 
 ### Changed
 - Auto Leveling renamed to **Auto Farm**: `[farm]` section, `mode = "farm"`, `tcg farm-start | farm-stop`,

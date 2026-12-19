@@ -148,6 +148,9 @@ agi            = { offset = 0x514,  type = "i32",   status = "confirmed" }
 selected_target = { offset = 0x59c, type = "u32",   status = "confirmed", note = "set by host_select_target; cleared by the Client when the mob dies" }
 skills         = { offset = 0x1424, type = "ptr",   status = "confirmed", note = "CECSkill* array; live [167 Portal da Cidade, 1111 Ataque Continuo]" }
 skill_count    = { offset = 0x1428, type = "i32",   status = "confirmed" }
+money          = { offset = 0x5a0,  type = "i32",   status = "confirmed", note = "live 12352 -> 12152 after a 200 fee transmit; cap at +0x5a4 = 2e9; re/notes/quests.md" }
+waypoints      = { offset = 0x1480, type = "ptr",   status = "confirmed", note = "u16 ids of activated waypoints (list at +0x147c, data here); filled by msg 0xb4/0xb3; live 73 on account 3" }
+waypoint_count = { offset = 0x1484, type = "i32",   status = "confirmed" }
 task_interface = { offset = 0x1400, type = "ptr",   status = "confirmed", note = "CECTaskInterface; live vtable 0xe2db50; re/notes/quests.md" }
 move_mode      = { offset = 0x6e4,  type = "i32",   status = "confirmed", note = "0 on ground, 3 airborne (live during a jump); 4 slide (static, re/notes/movement.md)" }
 move_env       = { offset = 0x6e8,  type = "i32",   status = "confirmed", note = "0 ground (live); 1 water, 2 air (static)" }

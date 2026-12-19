@@ -150,3 +150,94 @@ TEST_CASE("navigator: a short slide is ridden out; a long one climbs the ladder 
   for (int i = 0; i < 3; ++i) r.tick(1000);
   CHECK(r.named("nav.stuck", "signal") == std::vector<std::string>{"slide"});
 }
+
+namespace {
+// Teleporter 7 at (10, 0) sends to waypoint 20 at (5000, 0).
+game::TeleportNetwork teleNet() { return {{{7, 10, 0, {{20, 200, 1, 3}}}}, {{20, 5000, 0, 0}}}; }
+features::TeleportContext teleCtx(bool withNpc) {
+  features::TeleportContext c;
+  c.valid = true;
+  c.limits = {{20}, 1000, 10, {}};
+  if (withNpc) c.npcs = {{0x80108d8e, 7, {10, 0, 0}}};
+  return c;
+}
+}  // namespace
+
+TEST_CASE("navigator: a far goal walks to the teleporter, greets, transmits, jumps, then walks on") {
+  Rig r;
+  auto net = teleNet();
+  features::NavConfig c = Rig::cfg(&r);
+  c.teleports = &net;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(5100, 0, "test", r.v.position);
+  CHECK(nav.wantsTeleportContext());
+  nav.setTeleportContext(teleCtx(true));
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  REQUIRE(r.bus.named("nav.teleport_planned").size() == 1);
+  CHECK(r.exec.last() == "moveto 5 10");  // first leg of the plan to the teleporter
+  r.v.position = {8, 0, 0};               // 2 m from it
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "stop");  // settles before greeting
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "hello " + std::to_string(0x80108d8eU));
+  r.clock.advance(500);
+  nav.tick(r.v);
+  CHECK(r.exec.count("transmit") == 0);  // holds between hello and transmit
+  r.clock.advance(2500);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "transmit 3");
+  r.v.position = {5000, 0, 0};  // landed
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.bus.named("nav.teleported").size() == 1);
+  r.clock.advance(3000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "moveto 2550 10");  // re-planned from the landing to the goal
+  r.v.position = {5099, 0, 0};
+  r.clock.advance(1000);
+  CHECK(nav.tick(r.v) == features::Navigator::Status::Arrived);
+}
+
+TEST_CASE("navigator: near goals walk; a transmit without a jump is sent twice, then the far trip stops") {
+  Rig r;
+  auto net = teleNet();
+  features::NavConfig c = Rig::cfg(&r);
+  c.teleports = &net;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(300, 0, "near", r.v.position);
+  nav.setTeleportContext(teleCtx(true));
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.bus.named("nav.teleport_planned").empty());
+
+  nav.go(5100, 0, "far", r.v.position);
+  r.v.position = {9, 0, 0};
+  for (int i = 0; i < 60; ++i) r.clock.advance(1000), nav.tick(r.v);  // never jumps
+  CHECK(r.exec.count("hello") == 2);
+  CHECK(r.exec.count("transmit") == 2);
+  auto f = r.bus.named("nav.teleport_failed");
+  REQUIRE(f.size() == 1);
+  CHECK(f[0].fields["reason"] == "no_jump");
+  CHECK(nav.status() == features::Navigator::Status::Failed);  // no 5 km walk instead
+  CHECK(r.named("nav.failed", "reason") == std::vector<std::string>{"teleport_failed"});
+}
+
+TEST_CASE("navigator: the teleporter's NPC never shows up: the far trip stops") {
+  Rig r;
+  auto net = teleNet();
+  features::NavConfig c = Rig::cfg(&r);
+  c.teleports = &net;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  r.v.position = {9, 0, 0};
+  nav.go(5100, 0, "far", r.v.position);
+  nav.setTeleportContext(teleCtx(false));
+  for (int i = 0; i < 15; ++i) r.clock.advance(1000), nav.tick(r.v);
+  auto f = r.bus.named("nav.teleport_failed");
+  REQUIRE(f.size() == 1);
+  CHECK(f[0].fields["reason"] == "npc_not_found");
+  CHECK(r.exec.count("hello") == 0);
+  CHECK(nav.status() == features::Navigator::Status::Failed);
+}

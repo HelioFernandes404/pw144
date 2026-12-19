@@ -16,6 +16,7 @@
 #include "game/movemap.h"
 #include "game/quests.h"
 #include "game/reader.h"
+#include "game/teleports.h"
 #include "game/terrain.h"
 #include "game/weapons.h"
 #include "observability/event_log.h"
@@ -365,7 +366,15 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   std::unordered_map<std::uint32_t, game::MonsterTemplate> monsterInfo;
   constexpr float kWaterLevel = 216;  // sea surface around the start islands (live probe); per map later
   features::NavConfig navConfig;
+  game::TeleportNetwork teleports;  // far trips go through teleporters (re/notes/quests.md)
   if (farmMode) {
+    try {
+      teleports = game::loadTeleportNetwork(acc.skillTable.parent_path() / "teleporters.json",
+                                            acc.original / "maps" / "world" / "world_targets.txt");
+      if (!teleports.empty()) navConfig.teleports = &teleports;
+    } catch (const std::exception& e) {
+      std::cerr << "warning: no teleports: " << e.what() << "\n";
+    }
     auto mobData = game::loadMobData(acc.original);
     questConfig.catalog = game::loadTaskFile(acc.original / "data" / "tasks.data");
     moves = std::make_shared<game::MoveMap>(acc.original / "maps" / "world" / "movemap");
@@ -926,6 +935,23 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         quest.setFactsLoaded();
         bus.emit(ev::QuestFactsLoaded{static_cast<int>(quest.catalog().size()), found});
       }
+    }
+    // Teleports: the Navigator plans with the live waypoints, money and level, and needs the
+    // teleporter's NPC id when it stands there.
+    if (farmMode && nav.wantsTeleportContext() && memory && memory->ok() && view.host) {
+      game::GameReader reader(*memory);
+      features::TeleportContext ctx;
+      auto wps = reader.waypoints(*view.host);
+      auto money = reader.money(*view.host);
+      if (wps && money && character) {
+        ctx.valid = true;
+        ctx.limits.activated = std::move(*wps);
+        ctx.limits.money = *money;
+        ctx.limits.level = character->level;
+        if (nav.wantsNpcs())
+          if (auto npcs = reader.serviceNpcs(*view.host)) ctx.npcs = std::move(*npcs);
+      }
+      nav.setTeleportContext(std::move(ctx));
     }
     if (farmMode && classId < 0 && memory && memory->ok() && view.host) {
       game::GameReader reader(*memory);

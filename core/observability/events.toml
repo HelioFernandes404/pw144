@@ -380,6 +380,21 @@ component = "nav"
 description = "Every recovery step failed: the caller picks another goal or asks the Navigator advisor."
 fields = [["purpose", "string"], ["reason", "string"], ["x", "float"], ["z", "float"]]
 
+[events."nav.teleport_planned"]
+component = "nav"
+description = "A far goal: the trip goes through teleporters (walk to each, transmit) instead of walking all the way."
+fields = [["purpose", "string"], ["hops", "int"], ["fee", "int"], ["walk_m", "float"], ["route_m", "float"]]
+
+[events."nav.teleported"]
+component = "nav"
+description = "A transmit landed: the character jumped from the teleporter to the waypoint."
+fields = [["tid", "int"], ["waypoint", "int"], ["x", "float"], ["z", "float"]]
+
+[events."nav.teleport_failed"]
+component = "nav"
+description = "A transmit did not happen (teleporter not found, refused or no jump); the trip walks instead and this pair is not tried again on it."
+fields = [["tid", "int"], ["waypoint", "int"], ["reason", "string"]]
+
 [events."nav.recall"]
 component = "nav"
 description = "Portal da Cidade cast to get out: teleported, or still here (cooldown or interrupted)."

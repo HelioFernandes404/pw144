@@ -115,6 +115,7 @@ bool PayloadExecutor::marketSearch(int mode, const std::vector<std::uint32_t>& t
 }
 bool PayloadExecutor::npcHello(std::uint32_t npcId) { return raw("npchello\t" + std::to_string(npcId)); }
 bool PayloadExecutor::taskAccept(std::uint32_t task) { return raw("taskaccept\t" + std::to_string(task)); }
+bool PayloadExecutor::transmit(int index) { return index >= 0 && raw("transmit\t" + std::to_string(index)); }
 bool PayloadExecutor::taskReturn(std::uint32_t task, std::uint32_t choice) {
   return raw("taskreturn\t" + std::to_string(task) + "\t" + std::to_string(choice));
 }
