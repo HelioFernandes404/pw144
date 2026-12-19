@@ -29,10 +29,15 @@ class PayloadExecutor final : public ActionExecutor {
   bool selectTarget(std::uint32_t id) override;
   bool normalAttack() override;
   bool castSkill(int skill) override;
+  bool jump() override;
   bool useItem(int slot) override;
   bool sit(bool down) override;
   bool pickup(std::uint32_t itemId) override;
   bool addStatusPoints(int vit, int intel, int str, int agi) override;
+  bool marketSearch(int mode, const std::vector<std::uint32_t>& tids) override;
+  bool npcHello(std::uint32_t npcId) override;
+  bool taskAccept(std::uint32_t task) override;
+  bool taskReturn(std::uint32_t task, std::uint32_t choice) override;
 
   bool helloSeen() const { return hello_; }
   const std::string& peerInfo() const { return peer_; }

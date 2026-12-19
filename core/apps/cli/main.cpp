@@ -21,12 +21,14 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <fstream>
 #include <iostream>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -89,7 +91,7 @@ json ask(const tcg::config::AccountConfig& c, const json& req) {
 json stats(const tcg::config::AccountConfig& c, double hours) {
   auto cutoff = tcg::platform::isoUtc(tcg::platform::SystemClock().epochMs() - static_cast<std::int64_t>(hours * 3600'000));
   json byMaterial = json::object(), failReasons = json::object(), challenges = json::object(), disconnects = json::object();
-  json gone = json::object(), respawn = json::object();
+  json gone = json::object(), respawn = json::object(), aiCalls = json::object(), nav = json::object();
   int gathered = 0, failed = 0, sessions = 0, incidents = 0;
   std::string first, last;
   std::vector<fs::path> files;
@@ -140,6 +142,17 @@ json stats(const tcg::config::AccountConfig& c, double hours) {
         r["max_s"] = std::max(r["max_s"].get<int>(), v);
       } else if (name == "incident.recorded") {
         ++incidents;
+      } else if (name == "ai.call") {
+        auto& a = aiCalls[e.value("agent", "?")];
+        if (a.is_null()) a = {{"calls", 0}, {"failed", 0}, {"input_tokens", 0}, {"output_tokens", 0}, {"cost_usd", 0.0}};
+        a["calls"] = a["calls"].get<int>() + 1;
+        if (!e.value("ok", false)) a["failed"] = a["failed"].get<int>() + 1;
+        a["input_tokens"] = a["input_tokens"].get<std::int64_t>() + e.value("input_tokens", 0);
+        a["output_tokens"] = a["output_tokens"].get<std::int64_t>() + e.value("output_tokens", 0);
+        a["cost_usd"] = std::round((a["cost_usd"].get<double>() + e.value("cost_usd", 0.0)) * 1e4) / 1e4;
+      } else if (name.rfind("nav.", 0) == 0) {
+        auto key = name == "nav.stuck" ? "stuck_" + e.value("step", std::string{"?"}) : name.substr(4);
+        nav[key] = nav.value(key, 0) + 1;
       }
     }
   }
@@ -156,6 +169,8 @@ json stats(const tcg::config::AccountConfig& c, double hours) {
           {"mines_gone", gone},
           {"respawn_by_material", respawn},
           {"challenges", challenges},
+          {"ai_calls", aiCalls},
+          {"navigation", nav},
           {"disconnects", disconnects},
           {"incidents", incidents}};
 }
@@ -225,9 +240,10 @@ int pckCommand(const Args& a) {
 int main(int argc, char** argv) {
   auto a = parse(argc, argv);
   if (a.positional.empty()) {
-    std::cerr
-        << "usage: tcg "
-           "status|stats|relog|route-start|route-stop|level-start|level-stop|prepare-client|read-state|dump|dump-info|pck ...\n";
+    std::cerr << "usage: tcg "
+                 "status|stats|relog|route-start|route-stop|level-start|level-stop|market|quests|quest-start|quest-stop|prepare-"
+                 "client|read-state|dump|dump-"
+                 "info|pck ...\n";
     return 2;
   }
   const auto& cmd = a.positional[0];
@@ -235,6 +251,37 @@ int main(int argc, char** argv) {
     if (cmd == "status") return print(ask(account(a), {{"type", "status"}}));
     if (cmd == "relog") return print(ask(account(a), {{"type", "relog"}}));
     if (cmd == "map-mines") return print(ask(account(a), {{"type", "map.mines"}}));
+    if (cmd == "market") {  // tcg market --item 800[,801...] [--buying] [--top N]
+      auto acc = account(a);
+      json tids = json::array();
+      std::string items = a.flag("item", "");
+      if (items == "sell")  // the account's [market] sell list
+        for (auto t : acc.marketSell) items += (items == "sell" ? "" : ",") + std::to_string(t);
+      if (items.rfind("sell", 0) == 0) items = items.substr(4);
+      for (std::size_t p = 0; p < items.size();) {
+        auto q = items.find(',', p);
+        tids.push_back(std::stoul(items.substr(p, q - p)));
+        p = q == std::string::npos ? items.size() : q + 1;
+      }
+      if (tids.empty()) return print({{"error", "usage: tcg market --item TID[,TID...]|sell [--buying] [--top N]"}});
+      int mode = a.flags.count("buying") ? 2 : 1;
+      auto before = ask(acc, {{"type", "market.results"}});
+      auto sent = ask(acc, {{"type", "market.search"}, {"mode", mode}, {"tids", tids}});
+      if (!sent.value("sent", false)) return print({{"error", "search not sent (not in world, or no Payload)"}});
+      for (int i = 0; i < 40; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        auto r = ask(acc, {{"type", "market.results"}, {"tids", tids}});
+        if (r.value("seq", -1) != before.value("seq", -2) && r.value("mode", 0) == mode &&
+            (r.value("state", 0) == 2 || r.value("state", 0) == 5)) {
+          if (r.value("state", 0) == 5) return print({{"error", "the server refused the search"}});
+          auto offers = r["offers"];
+          auto top = static_cast<std::size_t>(std::stoul(a.flag("top", "20")));
+          if (offers.size() > top) offers.erase(offers.begin() + static_cast<std::ptrdiff_t>(top), offers.end());
+          return print({{"mode", mode == 2 ? "buying" : "selling"}, {"offers", offers}});
+        }
+      }
+      return print({{"error", "no reply from the server in 10 s"}});
+    }
     if (cmd == "map-request")
       return print(ask(account(a), {{"type", "map.request"},
                                     {"x_min", std::stoi(a.flag("x-min", "1000"))},
@@ -277,6 +324,9 @@ int main(int argc, char** argv) {
       std::replace(line.begin(), line.end(), ' ', '\t');
       return print(ask(account(a), {{"type", "payload.cmd"}, {"line", line}}));
     }
+    if (cmd == "quest-start") return print(ask(account(a), {{"type", "quest.start"}}));
+    if (cmd == "quest-stop") return print(ask(account(a), {{"type", "quest.stop"}}));
+    if (cmd == "quests") return print(ask(account(a), {{"type", "quest.list"}}));
     if (cmd == "peek")
       return print(ask(account(a), {{"type", "mem.read"},
                                     {"addr", std::stoul(a.flag("addr", "0"), nullptr, 0)},

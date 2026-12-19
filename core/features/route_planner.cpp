@@ -27,6 +27,7 @@ std::optional<Plan> planNext(const PlannerConfig& c, Point2 from, const std::vec
   int availableCount = 0;
   for (const auto& m : list) {
     if (!m.info || !c.categories.count(m.info->category)) continue;
+    if (!c.mineTids.empty() && !c.mineTids.count(m.info->tid)) continue;
     double w = weightOf(c, m.info->category);
     if (w <= 0) continue;
     if (excluded.count(keyOf(m))) continue;

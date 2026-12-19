@@ -1,0 +1,310 @@
+#include "features/navigator.h"
+
+#include "observability/events.h"  // generated
+
+#include <algorithm>
+#include <cmath>
+
+namespace tcg::features {
+
+namespace ev = tcg::events;
+
+namespace {
+double d2(const platform::Vec3& a, float x, float z) { return std::hypot(a.x - x, a.z - z); }
+}  // namespace
+
+Navigator::Navigator(NavConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
+    : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock) {}
+
+void Navigator::go(float x, float z, const std::string& purpose, const platform::Vec3& from) {
+  purpose_ = purpose;
+  dest_ = {x, from.y, z};
+  attempts_.clear();
+  signal_.clear();
+  step_ = recoveries_ = advices_ = detours_ = 0;
+  holdUntilMs_ = 0;
+  adviceWanted_ = false;
+  recallFrom_.reset();
+  lastGood_ = from;
+  haveY_ = false;
+  startMs_ = clock_.monoMs();
+  status_ = Status::Moving;
+  replan(from);
+  bus_.emit(ev::NavStarted{purpose_, x, z, static_cast<int>(legs_.size()), legs_.size() > 1 ? "plan" : "straight"});
+}
+
+void Navigator::cancel() {
+  status_ = Status::Idle;
+  legs_.clear();
+  detour_.reset();
+}
+
+void Navigator::replan(const platform::Vec3& from) {
+  legs_ = c_.plan ? c_.plan(from.x, from.z, dest_.x, dest_.z, hazards_) : std::vector<NavLeg>{};
+  if (legs_.empty() || std::hypot(legs_.back().x - dest_.x, legs_.back().z - dest_.z) > c_.arriveM)
+    legs_.push_back({dest_.x, dest_.z, false});
+  leg_ = 0;
+  detour_.reset();
+  lastMoveMs_ = 0;
+  progressMs_ = clock_.monoMs();
+  best_ = legDist(from);
+}
+
+double Navigator::legDist(const platform::Vec3& p) const {
+  if (detour_) return d2(p, detour_->x, detour_->z);
+  if (leg_ < legs_.size()) return d2(p, legs_[leg_].x, legs_[leg_].z);
+  return d2(p, dest_.x, dest_.z);
+}
+
+void Navigator::issue(float x, float z, std::int64_t now) {
+  exec_.moveTo({x, dest_.y, z});
+  lastMoveMs_ = now;
+}
+
+void Navigator::addHazard(const game::Hazard& h, const std::string& reason) {
+  for (const auto& o : hazards_)
+    if (std::hypot(o.x - h.x, o.z - h.z) < std::max(o.r, h.r) * 0.5F) return;  // known already
+  hazards_.push_back(h);
+  hazardsChanged_ = true;
+  bus_.emit(ev::NavHazardAdded{h.x, h.z, h.r, reason});
+}
+
+bool Navigator::takeHazardsChanged() {
+  bool c = hazardsChanged_;
+  hazardsChanged_ = false;
+  return c;
+}
+
+void Navigator::fail(const std::string& reason, const platform::Vec3& at) {
+  detour_.reset();
+  if (advisor_ && advices_ < c_.maxAdvicePerTrip) {
+    ++advices_;
+    status_ = Status::Advising;
+    adviceWanted_ = true;
+    adviceAskedMs_ = clock_.monoMs();
+    bus_.emit(ev::NavAdviceRequested{purpose_, at.x, at.z, static_cast<int>(attempts_.size())});
+    return;
+  }
+  status_ = Status::Failed;
+  bus_.emit(ev::NavFailed{purpose_, reason, at.x, at.z});
+}
+
+bool Navigator::takeAdviceRequest() {
+  bool w = adviceWanted_ && status_ == Status::Advising;
+  adviceWanted_ = false;
+  return w;
+}
+
+void Navigator::recover(const NavView& v, const std::string& signal) {
+  const auto& p = v.position;
+  auto now = clock_.monoMs();
+  signal_ = signal;
+  ++recoveries_;
+  float tx = detour_ ? detour_->x : leg_ < legs_.size() ? legs_[leg_].x : dest_.x;
+  float tz = detour_ ? detour_->z : leg_ < legs_.size() ? legs_[leg_].z : dest_.z;
+  double len = std::max(1e-3, d2(p, tx, tz));
+  auto dx = static_cast<float>((tx - p.x) / len), dz = static_cast<float>((tz - p.z) / len);
+  for (;;) {
+    ++step_;
+    std::string name;
+    if (step_ == 1) {
+      name = "replan";
+      if (signal == "no_progress") addHazard({p.x + dx * c_.hazardAhead, p.z + dz * c_.hazardAhead, c_.hazardR}, "blocked");
+      replan(p);
+    } else if (step_ == 2) {
+      name = "step_aside";
+      float side = recoveries_ % 2 ? 1.0F : -1.0F;
+      detour_ =
+          NavLeg{p.x - dz * static_cast<float>(c_.stepAsideM) * side, p.z + dx * static_cast<float>(c_.stepAsideM) * side, false};
+      lastMoveMs_ = 0;
+    } else if (step_ == 3) {
+      if (v.motion && v.motion->mode == 4) continue;  // no jumping while sliding
+      name = "jump";
+      exec_.jump();
+      lastMoveMs_ = 0;
+    } else if (step_ == 4) {
+      if (!lastGood_ || d2(p, lastGood_->x, lastGood_->z) < c_.legReachM) continue;
+      name = "back";
+      detour_ = NavLeg{lastGood_->x, lastGood_->z, false};
+      lastMoveMs_ = 0;
+    } else if (step_ == 5) {
+      if (!c_.allowRecall || !recallReady()) continue;
+      name = "recall";
+      exec_.stop();
+      exec_.castSkill(c_.recallSkill);
+      holdUntilMs_ = now + c_.recallHoldMs;
+      recallFrom_ = p;
+    } else {
+      attempts_.push_back("exhausted");
+      return fail("exhausted", p);
+    }
+    attempts_.push_back(name);
+    bus_.emit(ev::NavStuck{purpose_, name, signal, p.x, p.z});
+    progressMs_ = now;
+    best_ = legDist(p);
+    return;
+  }
+}
+
+Navigator::Status Navigator::tick(const NavView& v) {
+  auto now = clock_.monoMs();
+  if (status_ == Status::Advising && now - adviceAskedMs_ > c_.adviceTimeoutMs) {
+    status_ = Status::Failed;
+    bus_.emit(ev::NavFailed{purpose_, "no_advice", v.position.x, v.position.z});
+  }
+  if (status_ != Status::Moving) return status_;
+  const auto& p = v.position;
+  if (holdUntilMs_) {
+    if (now < holdUntilMs_) return status_;  // Portal da Cidade is casting: any move cancels it
+    holdUntilMs_ = 0;
+    if (recallFrom_) {
+      bool moved = d2(p, recallFrom_->x, recallFrom_->z) > c_.recallJumpM;
+      recallFrom_.reset();
+      bus_.emit(ev::NavRecall{moved ? "teleported" : "still_here"});
+      if (!moved) {
+        recallReadyMs_ = now + c_.recallCooldownMs;
+        recover(v, signal_);
+        return status_;
+      }
+      recallReadyMs_ = now + c_.recallCooldownMs;
+      step_ = 0;
+      lastGood_ = p;
+      haveY_ = false;
+      replan(p);
+      return status_;
+    }
+    replan(p);  // after an advised wait
+  }
+  if (d2(p, dest_.x, dest_.z) <= c_.arriveM) {
+    status_ = Status::Arrived;
+    bus_.emit(ev::NavArrived{purpose_, static_cast<int>(now - startMs_), recoveries_});
+    return status_;
+  }
+  bool plannedSwim = detour_ ? detour_->swim : leg_ < legs_.size() && legs_[leg_].swim;
+  if (leg_ > 0 && leg_ <= legs_.size() && legs_[leg_ - 1].swim) plannedSwim = true;
+  bool fell = haveY_ && lastY_ - p.y > c_.fallDy && !plannedSwim;
+  lastY_ = p.y;
+  haveY_ = true;
+  if (fell) {
+    recover(v, "fell");
+    return status_;
+  }
+  if (v.motion && v.motion->mode == 4 && now - progressMs_ > c_.slideMs) {
+    recover(v, "slide");
+    return status_;
+  }
+  if (v.motion && v.motion->env == 1 && !plannedSwim && signal_ != "swim") {
+    recover(v, "swim");  // in the water off the plan: re-plan from here (swims to a beach)
+    return status_;
+  }
+  // Leg reached
+  if (legDist(p) <= c_.legReachM) {
+    if (detour_) {
+      detour_.reset();
+      if (step_ >= 2) replan(p);
+    } else {
+      lastGood_ = p;
+      ++leg_;
+      step_ = detours_ = 0;
+      signal_.clear();
+    }
+    progressMs_ = now;
+    best_ = legDist(p);
+    lastMoveMs_ = 0;
+  }
+  if (now - progressMs_ < 1 || windowMs_ != progressMs_) windowStart_ = p, windowMs_ = progressMs_;
+  if (double d = legDist(p); d < best_ - c_.progressM) {
+    best_ = d;
+    progressMs_ = now;
+  } else if (now - progressMs_ > c_.progressMs) {
+    if (d2(p, windowStart_.x, windowStart_.z) > c_.movingM && detours_ < c_.maxDetours) {
+      // Walking, just not closer to this leg (the Client paths around something): re-plan, no hazard.
+      ++detours_;
+      replan(p);
+    } else {
+      recover(v, "no_progress");
+      if (status_ != Status::Moving || holdUntilMs_) return status_;
+    }
+  }
+  if (now - lastMoveMs_ >= c_.moveReissueMs) {
+    if (detour_)
+      issue(detour_->x, detour_->z, now);
+    else if (leg_ < legs_.size())
+      issue(legs_[leg_].x, legs_[leg_].z, now);
+    else
+      issue(dest_.x, dest_.z, now);
+  }
+  return status_;
+}
+
+NavSituation Navigator::situation(const NavView& v) const {
+  NavSituation s{purpose_, v.position, dest_, attempts_, signal_, recallReady(), {}};
+  for (const auto& h : hazards_)
+    if (d2(v.position, h.x, h.z) < 150) s.hazards.push_back(h);
+  return s;
+}
+
+bool Navigator::applyAdvice(const NavAdvice& a, const NavView& v, std::string& reason) {
+  const auto& p = v.position;
+  auto now = clock_.monoMs();
+  bool ok = true;
+  reason.clear();
+  if (status_ != Status::Advising && status_ != Status::Failed) {
+    reason = "not stuck";
+    return false;
+  }
+  auto inHazard = [&](float x, float z) {
+    return std::any_of(hazards_.begin(), hazards_.end(),
+                       [&](const game::Hazard& h) { return std::hypot(h.x - x, h.z - z) < h.r; });
+  };
+  if (a.action == "walk_to" || a.action == "swim_to") {
+    if (d2(p, a.x, a.z) > 200)
+      ok = false, reason = "farther than 200 m";
+    else if (inHazard(a.x, a.z))
+      ok = false, reason = "inside a hazard";
+    else {
+      detour_ = NavLeg{a.x, a.z, a.action == "swim_to"};
+      step_ = 1;  // the ladder resumes after the advice
+      status_ = Status::Moving;
+      lastMoveMs_ = 0;
+      progressMs_ = now;
+      best_ = legDist(p);
+    }
+  } else if (a.action == "jump") {
+    exec_.jump();
+    status_ = Status::Moving;
+    step_ = 1;
+    progressMs_ = now;
+  } else if (a.action == "recall") {
+    if (!recallReady())
+      ok = false, reason = "on cooldown";
+    else {
+      exec_.stop();
+      exec_.castSkill(c_.recallSkill);
+      holdUntilMs_ = now + c_.recallHoldMs;
+      recallFrom_ = p;
+      status_ = Status::Moving;
+    }
+  } else if (a.action == "mark_hazard") {
+    if (a.r <= 0 || a.r > 30 || d2(p, a.x, a.z) > 200)
+      ok = false, reason = "radius 0..30 m within 200 m";
+    else {
+      addHazard({a.x, a.z, a.r}, "advisor");
+      status_ = Status::Moving;
+      step_ = 0;
+      replan(p);
+    }
+  } else if (a.action == "wait") {
+    holdUntilMs_ = now + std::clamp<std::int64_t>(a.ms, 1000, 60'000);
+    status_ = Status::Moving;
+  } else if (a.action == "change_goal" || a.action == "give_up") {
+    status_ = Status::Failed;  // the caller acts on it
+  } else {
+    ok = false;
+    reason = "unknown action";
+  }
+  bus_.emit(ev::NavAdviceApplied{a.action, a.x, a.z, ok, reason});
+  return ok;
+}
+
+}  // namespace tcg::features

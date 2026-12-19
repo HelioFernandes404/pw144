@@ -456,3 +456,176 @@ TEST_CASE("ground at the character's level: stays") {
   r.tick();
   CHECK(r.bus.named("leveling.ground_changed").empty());
 }
+
+TEST_CASE("three unreachable targets in a row: the character steps out of where it is stuck") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 20, 0), r.mob(3, 25092, 7, 0, 20), r.mob(4, 25092, 7, -20, 0)};
+  for (std::uint32_t id : {2u, 3u, 4u}) {
+    r.tick();
+    r.v.character->selectedTarget = id;
+    for (auto& m : *r.v.monsters) m.hp = m.maxHp = 297;
+    for (int i = 0; i < 5; ++i) r.tick(4000);  // never closer, no damage
+    r.v.character->selectedTarget = 0;
+  }
+  auto s = r.bus.named("leveling.target_skipped");
+  REQUIRE(s.size() >= 4);
+  int escapes = 0;
+  for (auto& e : s) escapes += e.fields["reason"] == "escape";
+  CHECK(escapes == 1);
+  CHECK(r.exec.count("moveto 15 0") == 1);  // first escape: east, 15 m
+}
+
+TEST_CASE("stepping out fails twice: Portal da Cidade, and mobs near the trap are ignored") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 20, 0),  r.mob(3, 25092, 7, 0, 20),  r.mob(4, 25092, 7, -20, 0),
+                                r.mob(5, 25092, 7, 0, -20), r.mob(6, 25092, 7, 14, 14), r.mob(7, 25092, 7, -14, -14),
+                                r.mob(8, 25092, 7, 5, 5)};
+  for (int round = 0; round < 7 && r.exec.count("cast 167") == 0; ++round) {
+    r.tick();
+    auto sel = r.exec.last().rfind("select ", 0) == 0 ? std::stoul(r.exec.last().substr(7)) : 0;
+    if (!sel) {
+      for (auto& l : r.exec.log)
+        if (l.rfind("select ", 0) == 0) sel = std::stoul(l.substr(7));
+    }
+    r.v.character->selectedTarget = static_cast<std::uint32_t>(sel);
+    for (auto& m : *r.v.monsters) m.hp = m.maxHp = 297;
+    for (int i = 0; i < 5; ++i) r.tick(4000);
+    r.v.character->selectedTarget = 0;
+    r.tick(7000);  // escape window over, never moved
+  }
+  CHECK(r.exec.count("cast 167") == 1);
+  int recalls = 0;
+  for (auto& e : r.bus.named("leveling.target_skipped")) recalls += e.fields["reason"] == "recall";
+  CHECK(recalls == 1);
+  // The ground (centre 0,0, radius 40, the trap at 0,0) moved 70 m away, so returning does not walk back in.
+  r.eng.stop("test");
+  r.eng.setGround(0, 0);
+  r.eng.start(8);
+  r.v.monsters->clear();
+  r.v.host->position = {200, 0, 0};
+  for (int i = 0; i < 3; ++i) r.tick(4000);
+  CHECK(r.exec.last() == "moveto 70 0");
+}
+
+TEST_CASE("stuck walking back to the ground: steps aside, then Portal da Cidade") {
+  Rig r;
+  r.v.monsters->clear();
+  r.v.host->position = {500, 0, 0};  // far from the ground (0,0), against a wall: never moves
+  for (int i = 0; i < 60 && r.exec.count("cast 167") == 0; ++i) r.tick(4000);
+  int escapes = 0;
+  for (auto& e : r.bus.named("leveling.target_skipped")) escapes += e.fields["reason"] == "escape";
+  CHECK(escapes == 2);  // no movemap here: no route
+  CHECK(r.exec.count("cast 167") == 1);
+  CHECK(r.eng.traps().empty());  // a wall on the way back is no pit
+}
+
+TEST_CASE("nothing moves the character while Portal da Cidade casts") {
+  Rig r;
+  r.v.monsters->clear();
+  r.v.host->position = {500, 0, 0};
+  for (int i = 0; i < 60 && r.exec.count("cast 167") == 0; ++i) r.tick(4000);
+  REQUIRE(r.exec.count("cast 167") == 1);
+  auto n = r.exec.log.size();
+  for (int i = 0; i < 3; ++i) r.tick(4000);  // 12 s
+  CHECK(r.exec.log.size() == n);
+}
+
+TEST_CASE("the way back to the ground is blocked: hunt at a ground near the character") {
+  auto c = Rig::cfg();
+  c.grounds = {{0, 0, 30, 8, 6, "home"}, {520, 0, 30, 8, 6, "near me"}, {900, 0, 30, 8, 6, "far"}};
+  Rig r(c);
+  r.v.monsters->clear();
+  r.v.host->position = {500, 0, 0};  // never moves
+  for (int i = 0; i < 60 && r.bus.named("leveling.ground_changed").empty(); ++i) r.tick(4000);
+  REQUIRE(r.bus.named("leveling.ground_changed").size() == 1);
+  CHECK(r.bus.named("leveling.ground_changed")[0].fields["name"] == "near me");
+  CHECK(r.exec.count("cast 167") == 0);
+}
+
+TEST_CASE("grounds on another island are never chosen") {
+  auto c = Rig::cfg();
+  c.grounds = {{0, 0, 30, 8, 6, "home"}, {520, 0, 30, 8, 6, "other island"}, {750, 0, 30, 8, 6, "same island"}};
+  c.reachable = [](float, float, float bx, float) { return bx != 520; };
+  Rig r(c);
+  r.v.monsters->clear();
+  r.v.host->position = {500, 0, 0};
+  for (int i = 0; i < 60 && r.bus.named("leveling.ground_changed").empty(); ++i) r.tick(4000);
+  REQUIRE(r.bus.named("leveling.ground_changed").size() == 1);
+  CHECK(r.bus.named("leveling.ground_changed")[0].fields["name"] == "same island");
+}
+
+TEST_CASE("the way back is blocked: walks the movemap route around the wall") {
+  auto c = Rig::cfg();
+  c.route = [](float, float, float, float) { return std::vector<std::pair<float, float>>{{500, 100}, {0, 0}}; };
+  Rig r(c);
+  r.v.monsters->clear();
+  r.v.host->position = {500, 0, 0};
+  for (int i = 0; i < 20 && r.exec.last() != "moveto 500 100"; ++i) r.tick(4000);
+  CHECK(r.exec.last() == "moveto 500 100");
+  r.v.host->position = {500, 0, 98};
+  r.tick(4000);
+  CHECK(r.exec.last() == "moveto 0 0");
+  r.v.host->position = {2, 0, 2};
+  r.tick(4000);
+  r.tick(4000);
+  CHECK(r.eng.phase() != features::LevelingEngine::Phase::Returning);
+  CHECK(r.exec.count("cast 167") == 0);
+}
+
+TEST_CASE("with a Navigator the way back to the ground is its trip; a failed trip hunts near, once") {
+  auto c = Rig::cfg();
+  c.grounds = {{0, 0, 30, 8, 6, "home"}, {700, 0, 30, 8, 6, "near me"}};
+  platform::FakeClock clock;
+  observability::RecordingBus bus;
+  test::FakeExecutor exec;
+  features::NavConfig nc;
+  nc.allowRecall = false;
+  features::Navigator nav(nc, exec, bus, clock);
+  c.nav = &nav;
+  Rig r(c);
+  r.v.monsters->clear();
+  r.v.host->position = {500, 0, 0};  // never moves
+  for (int i = 0; i < 40 && r.bus.named("leveling.ground_changed").empty(); ++i) {
+    r.tick(2000);
+    clock.advance(2000);
+  }
+  CHECK(bus.named("nav.started").size() >= 1);
+  CHECK(bus.named("nav.failed").size() == 1);
+  REQUIRE(r.bus.named("leveling.ground_changed").size() == 1);
+  CHECK(r.bus.named("leveling.ground_changed")[0].fields["name"] == "near me");
+}
+
+TEST_CASE("with a Navigator, a ground on another island is swapped for a reachable one before walking") {
+  auto c = Rig::cfg();
+  c.grounds = {{0, 0, 30, 8, 6, "home"}, {700, 0, 30, 8, 6, "same island"}};
+  c.reachable = [](float, float, float bx, float) { return bx != 0; };  // home is across the sea
+  platform::FakeClock clock;
+  observability::RecordingBus bus;
+  test::FakeExecutor exec;
+  features::Navigator nav({}, exec, bus, clock);
+  c.nav = &nav;
+  Rig r(c);
+  r.v.monsters->clear();
+  r.v.host->position = {500, 0, 0};
+  for (int i = 0; i < 6 && bus.named("nav.started").empty(); ++i) r.tick(2000);
+  REQUIRE(r.bus.named("leveling.ground_changed").size() == 1);
+  CHECK(r.bus.named("leveling.ground_changed")[0].fields["name"] == "same island");
+  REQUIRE(bus.named("nav.started").size() == 1);
+  CHECK(bus.named("nav.started")[0].fields["x"] == 700);
+}
+
+TEST_CASE("a quest's monster is taken next to another player, but never out of someone's fight") {
+  Rig r;
+  r.eng.stop();
+  r.eng.setTargets({25092});
+  r.eng.start(8);
+  auto m = r.mob(2, 25092, 7, 3, 0);
+  m.target = 0x70fb0;
+  r.v.monsters = std::vector<M>{m};
+  r.v.players = std::vector<game::OtherPlayer>{{0x70fb0, {5, 0, 0}}};
+  r.tick();
+  CHECK(r.exec.count("select") == 0);
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  CHECK(r.exec.count("select") == 1);
+}

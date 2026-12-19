@@ -19,6 +19,13 @@ struct HostState {
   Vec3 position;
 };
 
+// Movement state of the host (re/notes/movement.md).
+struct Motion {
+  int mode = 0;  // 0 ground, 3 airborne, 4 sliding
+  int env = 0;   // 0 ground, 1 water, 2 air
+  float groundHeight = 0;
+};
+
 enum class ActionKind { Idle, Moving, Gathering, Busy };
 
 struct ActionState {
@@ -52,6 +59,11 @@ struct Vitals {
 struct InventorySpace {
   int capacity = 0;
   int free = 0;
+};
+
+struct ServiceNpc {
+  std::uint32_t id = 0, tid = 0;
+  Vec3 position;
 };
 
 struct InventoryItem {
@@ -89,6 +101,7 @@ class GameReader {
   explicit GameReader(const platform::Memory& memory) : m_(memory) {}
 
   std::optional<HostState> host() const;
+  std::optional<Motion> motion(const HostState& h) const;
   std::optional<ActionState> action(const HostState& host) const;
   // nullopt when the table is unreadable or changed mid-walk.
   std::optional<std::vector<Mine>> mines(const HostState& host) const;
@@ -101,12 +114,17 @@ class GameReader {
   std::optional<std::vector<GroundItem>> groundItems(const HostState& host) const;
   // Occupied slots of the main pack.
   std::optional<std::vector<InventoryItem>> items(const HostState& host) const;
+  // Quest items (the separate task pack); slots are that pack's.
+  std::optional<std::vector<InventoryItem>> taskItems(const HostState& host) const;
   std::optional<Character> character(const HostState& host) const;
   std::optional<std::vector<Skill>> skills(const HostState& host) const;
   // Monsters (CECMonster) in the NPC manager; service NPCs are skipped.
   std::optional<std::vector<Monster>> monsters(const HostState& host) const;
+  // Service NPCs (CECNPCServer) in the NPC manager: quest givers, shops, transport.
+  std::optional<std::vector<ServiceNpc>> serviceNpcs(const HostState& host) const;
 
  private:
+  std::optional<std::vector<InventoryItem>> packItems(std::uint32_t packPtr) const;
   const platform::Memory& m_;
 };
 

@@ -39,6 +39,12 @@ max_attempts = 4
 solve_timeout_s = 60
 image_at = [331, 399]     # Challenge image once its dialog is placed (911x1023 window)
 
+[market]
+# High-tier gathered materials worth selling to buy shops (scan 2026-12-18, ~6-11k each):
+# Esmeril, Coque Refinado, Aco Damasco, Essencia de Madeira, Aco Temperado, Liga de Aco,
+# Tabua de Qualidade, Coque, Po de Coridon. Check prices: tcg market --item TID --buying
+sell = [809, 819, 804, 799, 802, 803, 798, 818, 808]
+
 [observability]
 run_dir = "runs/account-1"
 incident_cap_gb = 100

@@ -1,6 +1,8 @@
 #pragma once
 // Native Client calls (re/notes/native-calls.md). Call ONLY on the Client's UI thread.
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace tcg::payload {
 
@@ -19,11 +21,21 @@ bool castSkill(int skill, std::string& error);
 bool useItem(int slot, std::string& error);
 // C2S 0x16: spend attribute points (validated against host unspent points first).
 bool sit(bool down, std::string& error);
-bool reviveInTown(std::string& error);  // C2S 0x04, only while dead  // meditate (C2S 0x2e) / stand (0x2f)
+bool reviveInTown(std::string& error);
+// Quests (re/notes/quests.md): NPC hello, then accept / return a task at that NPC.
+bool npcHello(std::uint32_t npcId, std::string& error);
+bool taskAccept(std::uint32_t task, std::string& error);
+bool taskReturn(std::uint32_t task, std::uint32_t choice, std::string& error);
+bool transmit(std::uint32_t index, std::string& error);
+bool marketSearch(int mode, const std::vector<std::uint32_t>& tids,
+                  std::string& error);  // C2S 0x04, only while dead  // meditate (C2S 0x2e) / stand (0x2f)
 bool setStatusPoints(int vit, int intel, int str, int agi, std::string& error);
 bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error);
 bool dialogCommand(const char* dialog, const char* command, std::string& error);
 bool dialogVisible(const char* dialog);
+// Native jump (ECMSG 0x121, as the space bar posts it) and a downward ground/water probe at (x, y, z).
+bool jump(std::string& error);
+bool probe(float x, float y, float z, std::string& result, std::string& error);
 // C2S 1120: ask the server for the map Mine list of a world rect (re/notes/map-materials.md).
 bool requestMapMines(int xMin, int zMin, int xMax, int zMax, std::string& error);
 

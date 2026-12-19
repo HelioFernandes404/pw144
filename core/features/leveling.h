@@ -10,6 +10,7 @@
 // refused by the server: given up after a timeout). Mobs near other players are left alone.
 // Death stops it for now (revive + 3 deaths in a row: step 8).
 #include "features/executor.h"
+#include "features/navigator.h"
 #include "game/mobs.h"
 #include "game/reader.h"
 #include "game/skills.h"
@@ -18,8 +19,10 @@
 #include "platform/clock.h"
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -38,7 +41,7 @@ struct LevelingConfig {
   std::vector<int> excludeSkills{167};
   std::vector<int> buffs;
   std::int64_t buffEveryMs = 0;
-  int classId = 5;              // Mercenary
+  int classId = 5;              // Mercenary; the Daemon sets it from the learned skills
   game::SkillTable skillTable;  // loaded by the Daemon (re/data/skills.jsonl)
   // MP potions (Espírito, then Recuperação) below mpPotionPct in a fight; 0 = off.
   std::vector<std::uint32_t> mpPotions{1804, 8647, 1805, 8648, 1806, 8649, 1807, 8650,
@@ -68,6 +71,18 @@ struct LevelingConfig {
   std::int64_t crowdedMs = 2 * 60'000;  // a player inside the ground this long: ground_crowded
   std::int64_t stuckMs = 15'000;        // no damage and not 1 m closer this long: unreachable
   std::int64_t unreachableSkipMs = 5 * 60'000;
+  int unreachableToEscape = 3;  // this many unreachable targets in a row: the character itself is stuck
+  float escapeStepM = 15;       // then walk this far, a different compass direction each time
+  std::int64_t escapeMs = 6000;
+  std::int64_t recallHoldMs = 15'000;  // stand still while Portal da Cidade casts (~10 s)
+  std::int64_t returnStuckMs = 45'000;
+  // Walkable route (x, z waypoints) from a to b, e.g. game::MoveMap::route; empty when unknown.
+  std::function<std::vector<std::pair<float, float>>(float, float, float, float)> route;
+  double waypointM =
+      5;  // a route waypoint counts as reached this close  // no 3 m closer to the ground in this long: stuck on the way back
+  int recallSkill = 167;   // Portal da Cidade: when stepping out fails twice, go back to town
+  float trapClearM = 45;   // and keep the hunting ground's centre this far from it
+  float trapRadiusM = 30;  // and ignore mobs this close to the spot that trapped the character
   // Death: HostMonitor revives in town; then meditate, walk back with the level band lowered by 1
   // for deathPenaltyMs. maxDeathsInRow deaths with fewer than killsToClearDeaths kills between: stop.
   int maxDeathsInRow = 3;
@@ -83,6 +98,13 @@ struct LevelingConfig {
   std::vector<GroundCandidate> grounds;
   int groundTooLowBy = 2;
   double groundMaxDistM = 800, groundMinRadiusM = 40;
+  // The way back to the ground goes through the Navigator (legs, hazards, recall, advisor) when
+  // set; it replaces the route / escape / ground-near ladder below.
+  Navigator* nav = nullptr;
+  std::int64_t navRetryMs = 2 * 60'000;  // after a failed trip: stand, then try again
+  // Whether the character can walk from (ax, az) to (bx, bz): same island. Unset: always.
+  std::function<bool(float ax, float az, float bx, float bz)> reachable;
+  double groundNearM = 300;  // the way back is blocked: switch to a ground this close to the character
   int groundMinPoints = 3;
   // Full DEX attribute points at every level: STR up to the class's weapon requirement, rest DEX.
   bool autoPoints = true;
@@ -113,6 +135,7 @@ struct LevelingView {
   std::optional<std::vector<game::InventoryItem>> items;
   std::optional<std::vector<game::GroundItem>> groundItems;
   std::optional<std::vector<game::OtherPlayer>> players;
+  std::optional<game::Motion> motion;
 };
 
 class LevelingEngine {
@@ -124,10 +147,20 @@ class LevelingEngine {
 
   void start(int level = 0);
   void stop(const std::string& reason = "stopped");
+  // Spots that walled the character in (kept by the daemon across restarts).
+  const std::vector<platform::Vec3>& traps() const { return traps_; }
+  void addTrap(const platform::Vec3& p) {
+    traps_.push_back(p);
+    avoidTraps();
+  }
   // While paused (Challenge open, not in world, dead) no command is sent.
   void setPaused(bool paused);
+  void setClassId(int cls) { c_.classId = cls; }
   // Moves the Hunting Ground (e.g. to where the character stands); only while stopped.
   void setGround(double x, double z);
+  // Auto Quest: fight only these mob tids (empty = any); no automatic ground change while set.
+  // Only while stopped.
+  void setTargets(std::set<std::uint32_t> tids);
   void tick(const LevelingView& view);
 
   Phase phase() const { return phase_; }
@@ -161,6 +194,7 @@ class LevelingEngine {
   void loot(const LevelingView& v);
 
   LevelingConfig c_;
+  std::set<std::uint32_t> onlyTids_;
   std::unordered_map<std::uint32_t, game::MonsterTemplate> templates_;
   ActionExecutor& exec_;
   observability::EventBus& bus_;
@@ -188,6 +222,26 @@ class LevelingEngine {
     std::int64_t ms;
   };
   std::vector<KillSpot> killSpots_;
+  int unreachableRow_ = 0, escapes_ = 0;
+  std::int64_t escapeUntilMs_ = 0;
+  int escapeFailures_ = 0;
+  std::int64_t returnProgressMs_ = 0;
+  double returnBest_ = 0;
+  int returnStalls_ = 0;
+  bool returnEscape_ = false;
+  std::vector<std::pair<float, float>> route_;
+  std::size_t routeIdx_ = 0;
+  std::int64_t recallHoldUntilMs_ = 0;
+  platform::Vec3 escapeFrom_{};
+  std::vector<platform::Vec3> traps_;
+  bool groundNear(const LevelingView& v, const game::Character& me);
+  bool reachable(const LevelingView& v, const LevelingConfig::GroundCandidate& g) const;
+  void navigateBack(const LevelingView& v, const game::Character& me, std::int64_t now);
+  bool navUsed_ = false, navSwitched_ = false;
+  double navX_ = 0, navZ_ = 0;
+  std::int64_t navRetryAtMs_ = 0;
+  void startEscape(const platform::Vec3& p, std::int64_t now);
+  void avoidTraps();
   std::map<std::uint32_t, std::int64_t> lootIgnored_;
   std::uint32_t lootId_ = 0, lootTid_ = 0;
   std::int64_t lootStartMs_ = 0, lastPickupMs_ = 0;

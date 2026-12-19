@@ -19,6 +19,7 @@ std::optional<std::pair<bool, ExecutorState>> PayloadExecutor::parseState(const 
     s.challengeVisible = f[1] == "1";
     s.lastDone = std::stoull(f[2]);
     if (f.size() > 3) s.lastError = f[3];
+    if (f.size() > 4) s.lastResult = f[4];
     return std::make_pair(f[0] == "1", s);
   } catch (...) {
     return std::nullopt;
@@ -103,9 +104,20 @@ bool PayloadExecutor::raw(const std::string& verbAndArgs) {
 bool PayloadExecutor::selectTarget(std::uint32_t id) { return raw("select\t" + std::to_string(id)); }
 bool PayloadExecutor::normalAttack() { return raw("attack"); }
 bool PayloadExecutor::castSkill(int skill) { return raw("cast\t" + std::to_string(skill)); }
+bool PayloadExecutor::jump() { return raw("jump"); }
 bool PayloadExecutor::useItem(int slot) { return raw("useitem\t" + std::to_string(slot)); }
 bool PayloadExecutor::sit(bool down) { return raw(down ? "sit" : "stand"); }
 bool PayloadExecutor::pickup(std::uint32_t id) { return raw("pickup\t" + std::to_string(id)); }
+bool PayloadExecutor::marketSearch(int mode, const std::vector<std::uint32_t>& tids) {
+  std::string line = "market\t" + std::to_string(mode);
+  for (auto t : tids) line += "\t" + std::to_string(t);
+  return raw(line);
+}
+bool PayloadExecutor::npcHello(std::uint32_t npcId) { return raw("npchello\t" + std::to_string(npcId)); }
+bool PayloadExecutor::taskAccept(std::uint32_t task) { return raw("taskaccept\t" + std::to_string(task)); }
+bool PayloadExecutor::taskReturn(std::uint32_t task, std::uint32_t choice) {
+  return raw("taskreturn\t" + std::to_string(task) + "\t" + std::to_string(choice));
+}
 bool PayloadExecutor::addStatusPoints(int vit, int intel, int str, int agi) {
   return raw("points\t" + std::to_string(vit) + "\t" + std::to_string(intel) + "\t" + std::to_string(str) + "\t" +
              std::to_string(agi));

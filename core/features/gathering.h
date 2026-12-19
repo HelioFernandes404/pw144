@@ -28,6 +28,7 @@ struct RouteConfig {
   double radiusM = 30;                    // fallback: gather Mines this close to the path
   std::set<game::MineCategory> categories;
   std::map<game::MineCategory, double> weights;
+  std::set<std::uint32_t> mineTids;  // non-empty: gather only these Mine types
   std::int64_t mapRefreshMs = 30'000;
   double waypointReachedM = 3;
   double gatherRangeM = 2.5;

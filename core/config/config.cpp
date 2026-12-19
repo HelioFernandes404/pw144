@@ -64,7 +64,7 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   } catch (const toml::parse_error& e) {
     bad(file.string(), std::string(e.description()));
   }
-  onlyKeys(doc, file.string(), {"account", "client", "route", "leveling", "session", "challenge", "observability"});
+  onlyKeys(doc, file.string(), {"account", "client", "route", "leveling", "session", "challenge", "observability", "market"});
   AccountConfig c;
 
   auto& a = section(doc, "account", true);
@@ -152,7 +152,7 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   if (c.leveling.maxLevelAbove < 0 || c.leveling.maxLevelAbove > 10) bad("leveling", "max_level_above must be 0..10");
 
   auto& r = section(doc, "route", true);
-  onlyKeys(r, "route", {"radius_m", "categories", "weights", "area", "waypoints", "map_refresh_s"});
+  onlyKeys(r, "route", {"radius_m", "categories", "weights", "mines", "area", "waypoints", "map_refresh_s"});
   c.route.radiusM = opt<double>(r, "route", "radius_m", c.route.radiusM);
   if (c.route.radiusM < 3 || c.route.radiusM > 100) bad("route", "radius_m must be 3..100");
   c.route.mapRefreshMs = opt<std::int64_t>(r, "route", "map_refresh_s", c.route.mapRefreshMs / 1000) * 1000;
@@ -174,6 +174,12 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
       c.route.weights[*cat] = *d;
     }
   }
+  if (auto* ms = r["mines"].as_array())
+    for (auto& e : *ms) {
+      auto n = e.value<std::int64_t>();
+      if (!n || !game::findMine(static_cast<std::uint32_t>(*n))) bad("route", "mines: unknown Mine type");
+      c.route.mineTids.insert(static_cast<std::uint32_t>(*n));
+    }
   auto points = [&](const char* key, std::size_t minimum, const char* what) {
     std::vector<std::pair<double, double>> out;
     auto* arr = r[key].as_array();
@@ -216,6 +222,15 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
     c.challenge.imageAt = {static_cast<int>(at->at(0).value_or(std::int64_t{0})),
                            static_cast<int>(at->at(1).value_or(std::int64_t{0}))};
   }
+
+  auto& mk = section(doc, "market", false);
+  onlyKeys(mk, "market", {"sell"});
+  if (auto* arr = mk["sell"].as_array())
+    for (auto& e : *arr) {
+      auto n = e.value<std::int64_t>();
+      if (!n || *n <= 0) bad("market", "sell must list positive item ids");
+      c.marketSell.push_back(static_cast<std::uint32_t>(*n));
+    }
 
   auto& o = section(doc, "observability", false);
   onlyKeys(o, "observability", {"run_dir", "incident_cap_gb", "retention_days", "no_gathering_incident_s"});

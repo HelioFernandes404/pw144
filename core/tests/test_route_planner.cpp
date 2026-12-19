@@ -63,3 +63,16 @@ TEST_CASE("planner goes to the Mine that respawns first when none is available")
   CHECK(p->availableCount == 0);
   CHECK_FALSE(features::planNext(c, {0, 0}, {}, {}));
 }
+
+TEST_CASE("planner gathers only the listed Mine types when mines is set") {
+  auto c = cfg();
+  c.mineTids = {3081};  // Minério de Ferro-manganês
+  std::vector<MapCandidate> list = {
+      {10, 10, 3079, info(3079), 0},  // metal, but another type, closer
+      {80, 80, 3081, info(3081), 0},
+  };
+  auto p = features::planNext(c, {0, 0}, list, {});
+  REQUIRE(p);
+  CHECK(p->mine.tid == 3081);
+  CHECK(p->availableCount == 1);
+}

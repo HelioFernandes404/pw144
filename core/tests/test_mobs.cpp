@@ -73,3 +73,14 @@ TEST_CASE("Hunting Grounds cluster spawn points per mob type and flag elites") {
   CHECK(boss->elite);
   CHECK(boss->single);
 }
+
+TEST_CASE("monster rank: HP against the median of the same level") {
+  std::vector<game::MonsterTemplate> ms;
+  for (std::uint32_t i = 0; i < 5; ++i) ms.push_back({100 + i, "mob", 10, 1000, 50, 0, 0, 0, false, ""});
+  ms.push_back({200, "chefe de bando", 10, 3500, 300, 0, 0, 0, false, ""});
+  ms.push_back({300, "Pahana", 10, 40000, 3000, 0, 0, 0, false, ""});
+  auto r = game::rankMonsters(ms);
+  CHECK(r.at(100) == game::MonsterRank::Normal);
+  CHECK(r.at(200) == game::MonsterRank::Elite);
+  CHECK(r.at(300) == game::MonsterRank::Boss);
+}

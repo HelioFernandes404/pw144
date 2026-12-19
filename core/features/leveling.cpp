@@ -32,6 +32,7 @@ void LevelingEngine::start(int level) {
   if (phase_ != Phase::Stopped) return;
   phase_ = Phase::Seeking;
   paused_ = false;
+  recallHoldUntilMs_ = 0;
   startedMs_ = clock_.monoMs();
   kills_ = 0;
   expTotal_ = 0;
@@ -53,6 +54,10 @@ void LevelingEngine::stop(const std::string& reason) {
   if (phase_ == Phase::Stopped) return;
   phase_ = Phase::Stopped;
   target_ = 0;
+  // Only our own trip: the quest engine may already be walking with the same Navigator.
+  if (c_.nav && navUsed_ && c_.nav->purpose() == "leveling") c_.nav->cancel();
+  navUsed_ = navSwitched_ = false;
+  navRetryAtMs_ = 0;
   bus_.emit(ev::LevelingStopped{reason, kills_, expTotal_, (clock_.monoMs() - startedMs_) / 1000});
 }
 
@@ -62,6 +67,33 @@ void LevelingEngine::setGround(double x, double z) {
   if (phase_ != Phase::Stopped) return;
   c_.x = x;
   c_.z = z;
+  avoidTraps();
+}
+
+void LevelingEngine::startEscape(const platform::Vec3& p, std::int64_t now) {
+  double a = (escapes_++ % 8) * 0.7853981633974483;
+  exec_.moveTo(
+      {p.x + c_.escapeStepM * static_cast<float>(std::cos(a)), p.y, p.z + c_.escapeStepM * static_cast<float>(std::sin(a))});
+  escapeUntilMs_ = now + c_.escapeMs;
+  escapeFrom_ = p;
+}
+
+void LevelingEngine::avoidTraps() {
+  // A ground centred next to a spot that walled the character in leads back into it: move the
+  // centre away from each such spot until it is clear.
+  // The whole hunting circle stays trapRadiusM clear of the spot, not just its centre.
+  double clear = std::max<double>(c_.trapClearM, c_.radiusM + c_.trapRadiusM);
+  for (const auto& t : traps_) {
+    double dx = c_.x - t.x, dz = c_.z - t.z, d = std::hypot(dx, dz);
+    if (d >= clear) continue;
+    if (d < 1) dx = 1, dz = 0, d = 1;
+    c_.x = t.x + dx / d * clear;
+    c_.z = t.z + dz / d * clear;
+  }
+}
+
+void LevelingEngine::setTargets(std::set<std::uint32_t> tids) {
+  if (phase_ == Phase::Stopped) onlyTids_ = std::move(tids);
 }
 
 std::string LevelingEngine::nameOf(std::uint32_t tid) const {
@@ -84,6 +116,7 @@ void LevelingEngine::skip(std::uint32_t id, std::uint32_t tid, const std::string
 static double dist2d(const platform::Vec3& a, double x, double z) { return std::hypot(a.x - x, a.z - z); }
 
 bool LevelingEngine::usePotion(const LevelingView& v) {
+  if (!v.vitals) return false;
   const auto& vit = *v.vitals;
   auto now = clock_.monoMs();
   if (vit.maxHp <= 0 || vit.hp * 100.0 >= c_.potionHpPct * vit.maxHp) return false;
@@ -105,15 +138,22 @@ bool LevelingEngine::usePotion(const LevelingView& v) {
 }
 
 std::optional<LevelingEngine::Candidate> LevelingEngine::best(const LevelingView& v, const game::Character& me) const {
+  if (!v.monsters || !v.host) return std::nullopt;
   std::optional<Candidate> out;
   for (const auto& m : *v.monsters) {
     if (!m.selectable || skipped(m.id)) continue;
+    if (!onlyTids_.empty() && !onlyTids_.contains(m.tid)) continue;
+    if (std::any_of(traps_.begin(), traps_.end(), [&](const platform::Vec3& t) {
+          return std::hypot(m.position.x - t.x, m.position.z - t.z) <= c_.trapRadiusM;
+        }))
+      continue;
     if (m.maxHp > 0 && m.hp <= 0) continue;            // dead
     if (m.hasTarget() && m.target != me.id) continue;  // someone else's fight
     int band = c_.maxLevelAbove - (clock_.monoMs() < penaltyUntilMs_ ? 1 : 0);
     if (m.level > me.level + band) continue;
     if (dist2d(m.position, c_.x, c_.z) > c_.radiusM) continue;
-    if (v.players && std::any_of(v.players->begin(), v.players->end(), [&](const game::OtherPlayer& p) {
+    // Courtesy, except for a quest's monster: people camp its only spawn (its own fight is still respected).
+    if (onlyTids_.empty() && v.players && std::any_of(v.players->begin(), v.players->end(), [&](const game::OtherPlayer& p) {
           return game::distance2d(p.position, m.position) < c_.playerAvoidM;
         }))
       continue;  // another player farms there
@@ -147,6 +187,7 @@ void LevelingEngine::engage(const game::Monster& m, const game::Character& me, c
 }
 
 void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
+  if (!v.monsters || !v.host) return;
   auto now = clock_.monoMs();
   const game::Monster* m = nullptr;
   for (const auto& x : *v.monsters)
@@ -160,6 +201,7 @@ void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
     int gain = std::max(0, me.exp - expAtEngage_);
     expTotal_ += gain;
     ++kills_;
+    unreachableRow_ = 0;
     if (++killsSinceDeath_ >= c_.killsToClearDeaths) deathsInRow_ = 0;
     bus_.emit(ev::LevelingKill{targetTid_, nameOf(targetTid_), targetLevel_, gain, now - engagedMs_});
     killSpots_.push_back({targetPos_, now});
@@ -189,7 +231,15 @@ void LevelingEngine::fight(const LevelingView& v, const game::Character& me) {
   if (m->maxHp > 0) lastTargetHp_ = m->hp;
   if (damaged || d < bestDist_ - 1.0) lastProgressMs_ = now;
   bestDist_ = std::min(bestDist_, d);
-  if (now - lastProgressMs_ > c_.stuckMs) return skip(target_, targetTid_, "unreachable", c_.unreachableSkipMs);
+  if (now - lastProgressMs_ > c_.stuckMs) {
+    if (++unreachableRow_ >= c_.unreachableToEscape) {
+      // Rocks, crystal spikes: every target is unreachable from here, so step out first.
+      unreachableRow_ = 0;
+      startEscape(v.host->position, now);
+      bus_.emit(ev::LevelingTargetSkipped{target_, targetTid_, "escape"});
+    }
+    return skip(target_, targetTid_, "unreachable", c_.unreachableSkipMs);
+  }
   if (me.selectedTarget != target_) return;
   if (v.skills && m->maxHp > 0 && now - lastCastMs_ >= c_.skillGapMs && now >= nextCastMs_) {
     for (int id : rotation(v)) {
@@ -273,6 +323,7 @@ void LevelingEngine::tick(const LevelingView& v) {
     return;
   }
 
+  if (now < recallHoldUntilMs_) return;  // Portal da Cidade is casting
   switch (phase_) {
     case Phase::Fighting: return fight(v, me);
     case Phase::Resting: {
@@ -291,17 +342,67 @@ void LevelingEngine::tick(const LevelingView& v) {
       }
       return;
     }
-    case Phase::Returning:
-      if (attacker) return engage(*attacker, me, *v.host, true);
+    case Phase::Returning: {
+      if (attacker) {
+        returnProgressMs_ = 0;
+        route_.clear();
+        return engage(*attacker, me, *v.host, true);
+      }
       if (dist2d(v.host->position, c_.x, c_.z) <= c_.radiusM * 0.5) {
         phase_ = Phase::Seeking;
+        returnProgressMs_ = 0;
+        returnStalls_ = 0;
+        route_.clear();
+        if (c_.nav && navUsed_) c_.nav->cancel();
+        navUsed_ = navSwitched_ = false;
+        return;
+      }
+      if (c_.nav) return navigateBack(v, me, now);
+      // Following a walkable route around an obstacle: one waypoint at a time.
+      while (routeIdx_ < route_.size() &&
+             dist2d(v.host->position, route_[routeIdx_].first, route_[routeIdx_].second) <= c_.waypointM) {
+        ++routeIdx_;
+        returnProgressMs_ = 0;
+      }
+      if (routeIdx_ >= route_.size()) route_.clear();
+      double tx = route_.empty() ? c_.x : route_[routeIdx_].first, tz = route_.empty() ? c_.z : route_[routeIdx_].second;
+      double d = dist2d(v.host->position, tx, tz);
+      if (returnProgressMs_ == 0 || d < returnBest_ - 3) returnProgressMs_ = now, returnBest_ = d;
+      if (now - returnProgressMs_ > c_.returnStuckMs) {
+        // Against a wall on the way back: walk around it on the movemap; else step aside; at last,
+        // hunt somewhere near or go back to town.
+        returnProgressMs_ = 0;
+        ++returnStalls_;
+        if (returnStalls_ == 1 && c_.route) {
+          route_ = c_.route(v.host->position.x, v.host->position.z, static_cast<float>(c_.x), static_cast<float>(c_.z));
+          routeIdx_ = 0;
+          if (!route_.empty()) {
+            lastMoveMs_ = now - c_.moveReissueMs;
+            bus_.emit(ev::LevelingTargetSkipped{0, 0, "route"});
+            return;
+          }
+        }
+        route_.clear();
+        phase_ = Phase::Seeking;
+        if (returnStalls_ >= 3) {
+          returnStalls_ = 0;
+          if (groundNear(v, me)) return;  // the way back is blocked: hunt where we are instead
+          exec_.castSkill(c_.recallSkill);
+          recallHoldUntilMs_ = now + c_.recallHoldMs;  // any move cancels the cast
+          bus_.emit(ev::LevelingTargetSkipped{0, 0, "recall"});
+          return;
+        }
+        startEscape(v.host->position, now);
+        returnEscape_ = true;  // a wall on the way, not a pit: no trap if it fails
+        bus_.emit(ev::LevelingTargetSkipped{0, 0, "escape"});
         return;
       }
       if (now - lastMoveMs_ >= c_.moveReissueMs) {
         lastMoveMs_ = now;
-        exec_.moveTo({static_cast<float>(c_.x), v.host->position.y, static_cast<float>(c_.z)});
+        exec_.moveTo({static_cast<float>(tx), v.host->position.y, static_cast<float>(tz)});
       }
       return;
+    }
     case Phase::Looting:
       if (attacker) {
         lootId_ = 0;
@@ -310,6 +411,27 @@ void LevelingEngine::tick(const LevelingView& v) {
       return loot(v);
     case Phase::Seeking: break;
     default: return;
+  }
+  if (now < escapeUntilMs_ && !attacker) return;  // walking out of a stuck spot
+  if (escapeUntilMs_ > 0 && returnEscape_) {
+    escapeUntilMs_ = 0;
+    returnEscape_ = false;
+  }
+  if (escapeUntilMs_ > 0) {
+    escapeUntilMs_ = 0;
+    const auto& p = v.host->position;
+    if (std::hypot(p.x - escapeFrom_.x, p.z - escapeFrom_.z) >= 3) {
+      escapeFailures_ = 0;
+    } else if (++escapeFailures_ >= 2) {
+      // Walled in (a pit among rocks): no walk gets out. Back to town; never hunt near here again.
+      escapeFailures_ = 0;
+      traps_.push_back(p);
+      avoidTraps();
+      exec_.castSkill(c_.recallSkill);
+      recallHoldUntilMs_ = now + c_.recallHoldMs;  // any move cancels the cast
+      bus_.emit(ev::LevelingTargetSkipped{0, 0, "recall"});
+      return;
+    }
   }
 
   if (attacker) return engage(*attacker, me, *v.host, true);
@@ -335,7 +457,8 @@ void LevelingEngine::tick(const LevelingView& v) {
 }
 
 bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& me) {
-  if (!c_.autoGround || c_.grounds.empty() || groundCheckedLevel_ == me.level) return false;
+  if (!v.host) return false;
+  if (!onlyTids_.empty() || !c_.autoGround || c_.grounds.empty() || groundCheckedLevel_ == me.level) return false;
   groundCheckedLevel_ = me.level;
   // Level of the current ground: the candidate nearest its center.
   const LevelingConfig::GroundCandidate* here = nullptr;
@@ -353,7 +476,7 @@ bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& 
     int rel = g.level - me.level;
     if (rel < 0 || rel > std::min(2, band) || g.points < c_.groundMinPoints) continue;
     double d = dist2d(v.host->position, g.x, g.z);
-    if (d > c_.groundMaxDistM) continue;
+    if (d > c_.groundMaxDistM || !reachable(v, g)) continue;
     double score = d + (rel == 1 ? 0 : 150);
     if (score < bestScore) bestScore = score, best = &g, bestD = d;
   }
@@ -361,6 +484,71 @@ bool LevelingEngine::changeGround(const LevelingView& v, const game::Character& 
   c_.x = best->x;
   c_.z = best->z;
   c_.radiusM = std::max(c_.groundMinRadiusM, best->radius + 15);
+  avoidTraps();
+  bus_.emit(ev::LevelingGroundChanged{me.level, best->level, best->name, best->x, best->z, c_.radiusM, bestD});
+  phase_ = Phase::Returning;
+  lastMoveMs_ = clock_.monoMs() - c_.moveReissueMs;
+  return true;
+}
+
+void LevelingEngine::navigateBack(const LevelingView& v, const game::Character& me, std::int64_t now) {
+  if (!v.host) return;
+  auto& nav = *c_.nav;
+  if (now < navRetryAtMs_) return;  // a trip failed: stand a while (hazards learned, maybe a recall)
+  if (!navUsed_ && c_.reachable &&
+      !c_.reachable(v.host->position.x, v.host->position.z, static_cast<float>(c_.x), static_cast<float>(c_.z))) {
+    // The ground is on another island (e.g. the configured one): hunt at the nearest reachable one.
+    double save = c_.groundNearM;
+    c_.groundNearM = c_.groundMaxDistM;
+    bool switched = groundNear(v, me);
+    c_.groundNearM = save;
+    if (switched) return;
+  }
+  if (!navUsed_ || navX_ != c_.x || navZ_ != c_.z) {
+    nav.go(static_cast<float>(c_.x), static_cast<float>(c_.z), "leveling", v.host->position);
+    navUsed_ = true;
+    navX_ = c_.x;
+    navZ_ = c_.z;
+  }
+  auto st = nav.tick({v.host->position, v.motion});
+  if (st == Navigator::Status::Arrived) {
+    navUsed_ = false;
+    phase_ = Phase::Seeking;
+  } else if (st == Navigator::Status::Failed) {
+    navUsed_ = false;
+    nav.cancel();
+    bus_.emit(ev::LevelingTargetSkipped{0, 0, "nav_failed"});
+    if (!navSwitched_ && groundNear(v, me)) {  // once: hunt somewhere reachable from here
+      navSwitched_ = true;
+      return;
+    }
+    navRetryAtMs_ = now + c_.navRetryMs;
+  }
+}
+
+bool LevelingEngine::reachable(const LevelingView& v, const LevelingConfig::GroundCandidate& g) const {
+  if (!v.host) return false;
+  return !c_.reachable || c_.reachable(v.host->position.x, v.host->position.z, static_cast<float>(g.x), static_cast<float>(g.z));
+}
+
+bool LevelingEngine::groundNear(const LevelingView& v, const game::Character& me) {
+  if (!v.host) return false;
+  if (!onlyTids_.empty() || !c_.autoGround) return false;
+  int band = std::min(2, c_.maxLevelAbove);
+  const LevelingConfig::GroundCandidate* best = nullptr;
+  double bestD = c_.groundNearM;
+  for (const auto& g : c_.grounds) {
+    int rel = g.level - me.level;
+    if (rel < -c_.groundTooLowBy || rel > band || g.points < c_.groundMinPoints) continue;
+    if (dist2d({static_cast<float>(g.x), 0, static_cast<float>(g.z)}, c_.x, c_.z) <= c_.radiusM) continue;  // same ground
+    double d = dist2d(v.host->position, g.x, g.z);
+    if (d < bestD && reachable(v, g)) bestD = d, best = &g;
+  }
+  if (!best) return false;
+  c_.x = best->x;
+  c_.z = best->z;
+  c_.radiusM = std::max(c_.groundMinRadiusM, best->radius + 15);
+  avoidTraps();
   bus_.emit(ev::LevelingGroundChanged{me.level, best->level, best->name, best->x, best->z, c_.radiusM, bestD});
   phase_ = Phase::Returning;
   lastMoveMs_ = clock_.monoMs() - c_.moveReissueMs;
@@ -388,6 +576,7 @@ void LevelingEngine::spendPoints(const game::Character& me) {
 }
 
 std::vector<int> LevelingEngine::rotation(const LevelingView& v) const {
+  if (!v.skills) return {};
   struct C {
     int id, priority, cooldown;
   };
@@ -417,7 +606,7 @@ std::vector<int> LevelingEngine::rotation(const LevelingView& v) const {
 }
 
 bool LevelingEngine::castBuff(const LevelingView& v) {
-  if (c_.buffs.empty() || !v.skills) return false;
+  if (c_.buffs.empty() || !v.skills || !v.vitals) return false;
   auto now = clock_.monoMs();
   if (now < nextCastMs_) return false;
   for (int id : c_.buffs) {
@@ -436,6 +625,7 @@ bool LevelingEngine::castBuff(const LevelingView& v) {
 }
 
 void LevelingEngine::useMpPotion(const LevelingView& v) {
+  if (!v.vitals) return;
   const auto& vit = *v.vitals;
   auto now = clock_.monoMs();
   if (c_.mpPotionPct <= 0 || vit.maxMp <= 0 || vit.mp * 100.0 >= c_.mpPotionPct * vit.maxMp || !v.items) return;
@@ -456,6 +646,7 @@ bool LevelingEngine::hasHpPotion(const LevelingView& v) const {
 }
 
 void LevelingEngine::startFlee(const LevelingView& v, int attackers, const platform::Vec3& from) {
+  if (!v.host || !v.vitals) return;
   auto now = clock_.monoMs();
   const auto& me = v.host->position;
   double dx = me.x - from.x, dz = me.z - from.z;
@@ -503,7 +694,7 @@ void LevelingEngine::watchCrowd(const LevelingView& v) {
 }
 
 const game::GroundItem* LevelingEngine::lootCandidate(const LevelingView& v) const {
-  if (!v.groundItems || killSpots_.empty()) return nullptr;
+  if (!v.groundItems || !v.host || killSpots_.empty()) return nullptr;
   auto now = clock_.monoMs();
   const game::GroundItem* best = nullptr;
   double bestD = 1e9;

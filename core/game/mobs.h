@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace tcg::game {
@@ -47,6 +48,11 @@ struct MobData {
 };
 // Reads both from an install (read-only): data/elements.data and configs.pck.
 MobData loadMobData(const std::filesystem::path& install);
+
+// Boss / elite by HP against the median HP of every monster of the same level (no flag in
+// MONSTER_ESSENCE, re/notes/quests.md): >= 10x boss, >= 2x elite.
+enum class MonsterRank { Normal, Elite, Boss };
+std::unordered_map<std::uint32_t, MonsterRank> rankMonsters(const std::vector<MonsterTemplate>& monsters);
 
 std::string utf16leToUtf8(std::span<const std::byte> s);
 

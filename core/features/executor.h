@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace tcg::features {
 
@@ -13,6 +14,7 @@ struct ExecutorState {
   bool challengeVisible = false;  // Challenge dialog open in the Client
   std::uint64_t lastDone = 0;     // last command sequence executed
   std::string lastError;
+  std::string lastResult;  // text result of the last command that returns one (probe)
 };
 
 class ActionExecutor {
@@ -33,12 +35,20 @@ class ActionExecutor {
   virtual bool selectTarget(std::uint32_t /*id*/) { return false; }
   virtual bool normalAttack() { return false; }
   virtual bool castSkill(int /*skill*/) { return false; }
+  virtual bool jump() { return false; }  // native jump (ECMSG 0x121, re/notes/movement.md)
   virtual bool useItem(int /*slot*/) { return false; }
   virtual bool sit(bool /*down*/) { return false; }
   // Spend attribute points (C2S 0x16); the server checks the unspent count.
   virtual bool addStatusPoints(int /*vit*/, int /*intel*/, int /*str*/, int /*agi*/) { return false; }
+  // Market search (TC144 busca): mode 1 selling, 2 buying; results land in the Client's memory.
+  virtual bool marketSearch(int /*mode*/, const std::vector<std::uint32_t>& /*tids*/) { return false; }
   // Walk to an item on the ground and pick it up (Pickup mode 0).
   virtual bool pickup(std::uint32_t /*itemId*/) { return false; }
+  // Quests (re/notes/quests.md): NPC hello opens the service session; accept / return a task
+  // at that NPC. False when unsupported.
+  virtual bool npcHello(std::uint32_t /*npcId*/) { return false; }
+  virtual bool taskAccept(std::uint32_t /*task*/) { return false; }
+  virtual bool taskReturn(std::uint32_t /*task*/, std::uint32_t /*choice*/) { return false; }
   // Debug: a raw executor command (Payload verb line). False when unsupported.
   virtual bool raw(const std::string& /*verbAndArgs*/) { return false; }
 };

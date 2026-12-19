@@ -4,6 +4,7 @@
 #include <windows.h>
 
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 #include "game/navigator_blob.h"
@@ -231,6 +232,37 @@ bool reviveInTown(std::string& error) {
   return true;
 }
 
+namespace {
+bool sendRaw(const unsigned char* pkt, int len, std::string& error) {
+  if (!verified || !host()) return (error = "not in world"), false;
+  std::uint32_t game = u32(off::globals::game);
+  std::uint32_t net = game ? u32(game + kGameNet) : 0;
+  if (!net) return (error = "no net session"), false;
+  reinterpret_cast<SendGameData>(kSendGameData)(reinterpret_cast<void*>(net), pkt, len);
+  return true;
+}
+}  // namespace
+
+bool npcHello(std::uint32_t npcId, std::string& error) {
+  auto p = buildNpcHello(npcId);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool taskAccept(std::uint32_t task, std::string& error) {
+  auto p = buildTaskAccept(task);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool taskReturn(std::uint32_t task, std::uint32_t choice, std::string& error) {
+  auto p = buildTaskReturn(task, choice);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool transmit(std::uint32_t index, std::string& error) {
+  auto p = buildTransmit(index);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
 bool stopMove(std::string& error) { return dialogCommand("Win_AutoMove", "Stop", error); }
 
 bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error) {
@@ -291,6 +323,107 @@ bool requestMapMines(int xMin, int zMin, int xMax, int zMax, std::string& error)
   (void)clobA;
   (void)clobC;
   (void)clobD;
+  return true;
+}
+
+// Market search ("Procurar nas lojas", TC144 busca; re/notes/market-search.md): C2S opcode 0x450
+// {u8 1, u8 mode (1 selling, 2 buying), u8 seq, u8 n, n x u32 tid} through send_packet. The Client's
+// handler (0xa5ae90) only accepts a reply whose seq and mode match its globals, so they are set first.
+bool marketSearch(int mode, const std::vector<std::uint32_t>& tids, std::string& error) {
+  namespace mk = offsets::constants::market;
+  constexpr std::uint32_t kOpcode = mk::opcode, kMode = off::globals::market_mode, kSeq = off::globals::market_seq,
+                          kPending = off::globals::market_pending;
+  if (!verified || !host()) return (error = "not in world"), false;
+  if (!(u32(kServerFeatures) & mk::feature_bit)) return (error = "server has no market search feature"), false;
+  if ((mode != 1 && mode != 2) || tids.empty() || tids.size() > mk::max_items) return (error = "bad mode or item list"), false;
+  auto* seq = reinterpret_cast<volatile unsigned char*>(kSeq);
+  *seq = static_cast<unsigned char>(*seq + 1);
+  *reinterpret_cast<volatile std::uint32_t*>(kMode) = static_cast<std::uint32_t>(mode);
+  *reinterpret_cast<volatile unsigned char*>(kPending) = 0;
+  *reinterpret_cast<volatile std::int32_t*>(off::globals::market_state) = 0;  // 2 (or 5) again only for this reply
+  unsigned char buf[4 + 4 * mk::max_items] = {1, static_cast<unsigned char>(mode), *seq, static_cast<unsigned char>(tids.size())};
+  for (std::size_t i = 0; i < tids.size(); ++i) std::memcpy(buf + 4 + 4 * i, &tids[i], 4);
+  std::uint32_t len = static_cast<std::uint32_t>(4 + 4 * tids.size());
+  std::uint32_t fn = kSendPacket, clobA, clobC, clobD;
+  __asm__ volatile(
+      "movl %%esp, %%esi\n\t"
+      "pushl %[len]\n\t"
+      "call *%%eax\n\t"
+      "movl %%esi, %%esp\n\t"
+      : "=a"(clobA), "=c"(clobC), "=d"(clobD)
+      : "0"(fn), "1"(kOpcode), "2"(buf), [len] "g"(len)
+      : "esi", "memory", "cc");
+  (void)clobA;
+  (void)clobC;
+  (void)clobD;
+  return true;
+}
+
+// Game run: [[0x10a7bcc] + 0x1c]; world = [run + 0x14]; host message queue = [run + 0x68] + 8
+// (re/notes/movement.md).
+namespace {
+constexpr std::uint32_t kRunOffset = 0x1c, kRunWorld = 0x14, kRunMsgQueue = 0x68, kWorldWater = 0xc;
+constexpr std::uint32_t kPostMessage = 0x8253d0;   // thiscall(queue, const ECMSG*), RET 4
+constexpr std::uint32_t kVertRayTrace = 0x4674a0;  // ecx = &pos, edx = &hit, push &normal, xmm3 = length; caller pops
+constexpr std::uint32_t kWaterHeight = 0xbd03e0;   // thiscall(water, const vec3*), RET 4, float in xmm0
+constexpr std::uint32_t kMsgJump = 0x121;
+std::uint32_t gameRun() {
+  std::uint32_t game = u32(off::globals::game);
+  return game ? u32(game + kRunOffset) : 0;
+}
+}  // namespace
+
+bool jump(std::string& error) {
+  if (!verified || !host()) return (error = "not in world"), false;
+  std::uint32_t run = gameRun();
+  std::uint32_t queue = run ? u32(run + kRunMsgQueue) : 0;
+  if (!queue) return (error = "no message queue"), false;
+  std::uint32_t msg[9] = {kMsgJump, 0, 0, 0, 0, 0, 0, 0, 0};  // as the space bar (0x462200) posts it; the queue copies 0x24 bytes
+  using Post = void(__attribute__((thiscall))*)(void* q, const void* m);
+  reinterpret_cast<Post>(kPostMessage)(reinterpret_cast<void*>(queue + 8), msg);
+  return true;
+}
+
+bool probe(float x, float y, float z, std::string& result, std::string& error) {
+  if (!verified || !host()) return (error = "not in world"), false;
+  std::uint32_t run = gameRun();
+  std::uint32_t world = run ? u32(run + kRunWorld) : 0;
+  if (!world) return (error = "no world"), false;
+  float pos[3] = {x, y, z}, hit[3] = {0, 0, 0}, normal[3] = {0, 0, 0};
+  float length = 1000.0f;
+  std::uint32_t fn = kVertRayTrace, ok = 0, clobC, clobD;
+  __asm__ volatile(
+      "movl %%esp, %%esi\n\t"
+      "movss (%%edi), %%xmm3\n\t"
+      "pushl %%ebx\n\t"
+      "call *%%eax\n\t"
+      "movl %%esi, %%esp\n\t"
+      : "=a"(ok), "=c"(clobC), "=d"(clobD)
+      : "0"(fn), "1"(pos), "2"(hit), "b"(normal), "D"(&length)
+      : "esi", "memory", "cc");  // target has no SSE codegen: xmm regs are not ours to lose
+  (void)clobC;
+  (void)clobD;
+  float water = 0;
+  std::uint32_t waterObj = u32(world + kWorldWater);
+  if (waterObj) {
+    std::uint32_t wfn = kWaterHeight, wc, wd, wa;
+    __asm__ volatile(
+        "movl %%esp, %%esi\n\t"
+        "pushl %%edx\n\t"
+        "call *%%eax\n\t"
+        "movl %%esi, %%esp\n\t"
+        "movss %%xmm0, (%%edi)\n\t"
+        : "=a"(wa), "=c"(wc), "=d"(wd)
+        : "0"(wfn), "1"(waterObj), "2"(pos), "D"(&water)
+        : "esi", "memory", "cc");  // target has no SSE codegen: xmm regs are not ours to lose
+    (void)wa;
+    (void)wc;
+    (void)wd;
+  }
+  char buf[160];
+  std::snprintf(buf, sizeof buf, "%d %.3f %.3f %.3f", static_cast<int>(ok & 0xff), static_cast<double>(hit[1]),
+                static_cast<double>(normal[1]), static_cast<double>(water));
+  result = buf;
   return true;
 }
 

@@ -3,6 +3,37 @@
 
 Every line in `events-YYYY-MM-DD.jsonl` is one JSON object with `ts` (UTC, ms), `account`, `component`, `event` and the fields below.
 
+## `ai.call`
+
+One model call by an advisor AI, with its token use and cost (tcg stats sums them). Component: `ai`.
+
+| Field | Type |
+|---|---|
+| `agent` | string |
+| `model` | string |
+| `ms` | int |
+| `input_tokens` | int |
+| `output_tokens` | int |
+| `cost_usd` | float |
+| `ok` | bool |
+
+## `ai.connected`
+
+An advisor AI process (navigator-advisor, quest-planner) connected to the Daemon. Component: `ai`.
+
+| Field | Type |
+|---|---|
+| `role` | string |
+| `name` | string |
+
+## `ai.disconnected`
+
+An advisor AI process went away; the Daemon falls back to its own rules. Component: `ai`.
+
+| Field | Type |
+|---|---|
+| `role` | string |
+
 ## `bridge.stale`
 
 The Lua Bridge stopped updating its state file. Component: `session`.
@@ -454,6 +485,204 @@ Respawn time of a gathered Mine, from the first map list entry after the Gatheri
 | `tid` | uint |
 | `name` | string |
 | `respawn_s` | int |
+
+## `nav.advice_applied`
+
+An action from the Navigator advisor's closed menu was validated and executed. Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `action` | string |
+| `x` | float |
+| `z` | float |
+| `valid` | bool |
+| `reason` | string |
+
+## `nav.advice_requested`
+
+The Navigator advisor AI was asked what to do (last resort). Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `purpose` | string |
+| `x` | float |
+| `z` | float |
+| `attempts` | int |
+
+## `nav.arrived`
+
+The trip reached its destination. Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `purpose` | string |
+| `ms` | int |
+| `recoveries` | int |
+
+## `nav.failed`
+
+Every recovery step failed: the caller picks another goal or asks the Navigator advisor. Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `purpose` | string |
+| `reason` | string |
+| `x` | float |
+| `z` | float |
+
+## `nav.hazard_added`
+
+A place to keep out of was learned (shared by every Account on this map). Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `x` | float |
+| `z` | float |
+| `r` | float |
+| `reason` | string |
+
+## `nav.recall`
+
+Portal da Cidade cast to get out: teleported, or still here (cooldown or interrupted). Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `result` | string |
+
+## `nav.started`
+
+The Navigator planned a trip: legs from the movemap or the terrain, or a straight line when neither knows the ground. Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `purpose` | string |
+| `x` | float |
+| `z` | float |
+| `legs` | int |
+| `planner` | string |
+
+## `nav.stuck`
+
+No progress on the current leg (or a fall, slide or unplanned swim): the next recovery step is taken. Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `purpose` | string |
+| `step` | string |
+| `signal` | string |
+| `x` | float |
+| `z` | float |
+
+## `quest.accepted`
+
+A task was accepted at its giver NPC (it appeared in the active list). Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `task` | uint |
+| `name` | string |
+| `npc_tid` | uint |
+
+## `quest.delivered`
+
+A task was returned at its deliver NPC (it left the active list). Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `task` | uint |
+| `name` | string |
+| `npc_tid` | uint |
+
+## `quest.facts_loaded`
+
+Exp, gold and wanted monsters of the task catalog read from the Client's template table, once per session. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `tasks` | int |
+| `found` | int |
+
+## `quest.hunting`
+
+Auto Leveling runs for a kill task: only its monsters, on their spawn area. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `task` | uint |
+| `tids` | string |
+| `x` | float |
+| `z` | float |
+
+## `quest.idle`
+
+No task to accept, hunt or deliver right now. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `reason` | string |
+
+## `quest.plan_received`
+
+The Quest Planner's ranking arrived and is used for the next accepts. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `id` | int |
+| `count` | int |
+| `first` | uint |
+| `why` | string |
+
+## `quest.plan_requested`
+
+The task list changed: the Quest Planner was asked to rank the candidates. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `id` | int |
+| `candidates` | int |
+| `level` | int |
+
+## `quest.refused`
+
+Accepting or delivering a task failed; the task is skipped for a while. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `task` | uint |
+| `reason` | string |
+
+## `quest.started`
+
+Auto Quest started. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `active` | int |
+| `catalog` | int |
+
+## `quest.stopped`
+
+Auto Quest stopped. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `reason` | string |
+| `accepted` | int |
+| `delivered` | int |
+
+## `quest.target_chosen`
+
+Auto Quest walks to an NPC to accept or deliver a task. Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `task` | uint |
+| `name` | string |
+| `action` | string |
+| `npc_tid` | uint |
+| `x` | float |
+| `z` | float |
+| `distance_m` | float |
 
 ## `route.fallback`
 

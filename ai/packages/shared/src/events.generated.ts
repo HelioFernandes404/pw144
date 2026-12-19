@@ -2,6 +2,28 @@
 
 export const EVENT_SCHEMA_VERSION = 1;
 
+/** One model call by an advisor AI, with its token use and cost (tcg stats sums them). */
+export interface AiCall {
+  agent: string;
+  model: string;
+  ms: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  ok: boolean;
+}
+
+/** An advisor AI process (navigator-advisor, quest-planner) connected to the Daemon. */
+export interface AiConnected {
+  role: string;
+  name: string;
+}
+
+/** An advisor AI process went away; the Daemon falls back to its own rules. */
+export interface AiDisconnected {
+  role: string;
+}
+
 /** The Lua Bridge stopped updating its state file. */
 export interface BridgeStale {
   age_s: number;
@@ -319,6 +341,147 @@ export interface MapRespawnObserved {
   respawn_s: number;
 }
 
+/** An action from the Navigator advisor's closed menu was validated and executed. */
+export interface NavAdviceApplied {
+  action: string;
+  x: number;
+  z: number;
+  valid: boolean;
+  reason: string;
+}
+
+/** The Navigator advisor AI was asked what to do (last resort). */
+export interface NavAdviceRequested {
+  purpose: string;
+  x: number;
+  z: number;
+  attempts: number;
+}
+
+/** The trip reached its destination. */
+export interface NavArrived {
+  purpose: string;
+  ms: number;
+  recoveries: number;
+}
+
+/** Every recovery step failed: the caller picks another goal or asks the Navigator advisor. */
+export interface NavFailed {
+  purpose: string;
+  reason: string;
+  x: number;
+  z: number;
+}
+
+/** A place to keep out of was learned (shared by every Account on this map). */
+export interface NavHazardAdded {
+  x: number;
+  z: number;
+  r: number;
+  reason: string;
+}
+
+/** Portal da Cidade cast to get out: teleported, or still here (cooldown or interrupted). */
+export interface NavRecall {
+  result: string;
+}
+
+/** The Navigator planned a trip: legs from the movemap or the terrain, or a straight line when neither knows the ground. */
+export interface NavStarted {
+  purpose: string;
+  x: number;
+  z: number;
+  legs: number;
+  planner: string;
+}
+
+/** No progress on the current leg (or a fall, slide or unplanned swim): the next recovery step is taken. */
+export interface NavStuck {
+  purpose: string;
+  step: string;
+  signal: string;
+  x: number;
+  z: number;
+}
+
+/** A task was accepted at its giver NPC (it appeared in the active list). */
+export interface QuestAccepted {
+  task: number;
+  name: string;
+  npc_tid: number;
+}
+
+/** A task was returned at its deliver NPC (it left the active list). */
+export interface QuestDelivered {
+  task: number;
+  name: string;
+  npc_tid: number;
+}
+
+/** Exp, gold and wanted monsters of the task catalog read from the Client's template table, once per session. */
+export interface QuestFactsLoaded {
+  tasks: number;
+  found: number;
+}
+
+/** Auto Leveling runs for a kill task: only its monsters, on their spawn area. */
+export interface QuestHunting {
+  task: number;
+  tids: string;
+  x: number;
+  z: number;
+}
+
+/** No task to accept, hunt or deliver right now. */
+export interface QuestIdle {
+  reason: string;
+}
+
+/** The Quest Planner's ranking arrived and is used for the next accepts. */
+export interface QuestPlanReceived {
+  id: number;
+  count: number;
+  first: number;
+  why: string;
+}
+
+/** The task list changed: the Quest Planner was asked to rank the candidates. */
+export interface QuestPlanRequested {
+  id: number;
+  candidates: number;
+  level: number;
+}
+
+/** Accepting or delivering a task failed; the task is skipped for a while. */
+export interface QuestRefused {
+  task: number;
+  reason: string;
+}
+
+/** Auto Quest started. */
+export interface QuestStarted {
+  active: number;
+  catalog: number;
+}
+
+/** Auto Quest stopped. */
+export interface QuestStopped {
+  reason: string;
+  accepted: number;
+  delivered: number;
+}
+
+/** Auto Quest walks to an NPC to accept or deliver a task. */
+export interface QuestTargetChosen {
+  task: number;
+  name: string;
+  action: string;
+  npc_tid: number;
+  x: number;
+  z: number;
+  distance_m: number;
+}
+
 /** The server's map list became unavailable or came back; patrol mode on or off. */
 export interface RouteFallback {
   session_id: string;
@@ -414,6 +577,9 @@ export interface SolverDisconnected {
 }
 
 export interface EventMap {
+  "ai.call": AiCall;
+  "ai.connected": AiConnected;
+  "ai.disconnected": AiDisconnected;
   "bridge.stale": BridgeStale;
   "challenge.answer_read": ChallengeAnswerRead;
   "challenge.answered": ChallengeAnswered;
@@ -459,6 +625,25 @@ export interface EventMap {
   "leveling.target_chosen": LevelingTargetChosen;
   "leveling.target_skipped": LevelingTargetSkipped;
   "map.respawn_observed": MapRespawnObserved;
+  "nav.advice_applied": NavAdviceApplied;
+  "nav.advice_requested": NavAdviceRequested;
+  "nav.arrived": NavArrived;
+  "nav.failed": NavFailed;
+  "nav.hazard_added": NavHazardAdded;
+  "nav.recall": NavRecall;
+  "nav.started": NavStarted;
+  "nav.stuck": NavStuck;
+  "quest.accepted": QuestAccepted;
+  "quest.delivered": QuestDelivered;
+  "quest.facts_loaded": QuestFactsLoaded;
+  "quest.hunting": QuestHunting;
+  "quest.idle": QuestIdle;
+  "quest.plan_received": QuestPlanReceived;
+  "quest.plan_requested": QuestPlanRequested;
+  "quest.refused": QuestRefused;
+  "quest.started": QuestStarted;
+  "quest.stopped": QuestStopped;
+  "quest.target_chosen": QuestTargetChosen;
   "route.fallback": RouteFallback;
   "route.mine_gone": RouteMineGone;
   "route.session_ended": RouteSessionEnded;
@@ -477,6 +662,9 @@ export interface EventMap {
 export type EventName = keyof EventMap;
 
 export const EVENT_COMPONENT: Record<EventName, string> = {
+  "ai.call": "ai",
+  "ai.connected": "ai",
+  "ai.disconnected": "ai",
   "bridge.stale": "session",
   "challenge.answer_read": "challenge",
   "challenge.answered": "challenge",
@@ -522,6 +710,25 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "leveling.target_chosen": "leveling",
   "leveling.target_skipped": "leveling",
   "map.respawn_observed": "gathering",
+  "nav.advice_applied": "nav",
+  "nav.advice_requested": "nav",
+  "nav.arrived": "nav",
+  "nav.failed": "nav",
+  "nav.hazard_added": "nav",
+  "nav.recall": "nav",
+  "nav.started": "nav",
+  "nav.stuck": "nav",
+  "quest.accepted": "quest",
+  "quest.delivered": "quest",
+  "quest.facts_loaded": "quest",
+  "quest.hunting": "quest",
+  "quest.idle": "quest",
+  "quest.plan_received": "quest",
+  "quest.plan_requested": "quest",
+  "quest.refused": "quest",
+  "quest.started": "quest",
+  "quest.stopped": "quest",
+  "quest.target_chosen": "quest",
   "route.fallback": "gathering",
   "route.mine_gone": "gathering",
   "route.session_ended": "gathering",

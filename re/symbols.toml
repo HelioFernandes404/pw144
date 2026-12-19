@@ -20,6 +20,35 @@ found_by = "live memory walk; stable across sessions"
 note     = "re/notes/object-graph.md"
 
 # Server map Mine list (S2C/C2S 1120), re/notes/map-materials.md; validated live (phase 0.3).
+[globals.market_results_begin]
+address = 0x010ce2b8
+type    = "u32"
+status  = "confirmed"
+note    = "std::vector<market_result> begin (TC144 busca, \"Procurar nas lojas\"); end at +4; filled by 0xa5ae90"
+[globals.market_results_end]
+address = 0x010ce2bc
+type    = "u32"
+status  = "confirmed"
+[globals.market_mode]
+address = 0x01080778
+type    = "u32"
+status  = "confirmed"
+note    = "1 = selling (Vendendo), 2 = buying (Comprando); a reply is accepted only for this mode"
+[globals.market_seq]
+address = 0x0112c421
+type    = "u8"
+status  = "confirmed"
+note    = "request sequence; a reply is accepted only for this seq"
+[globals.market_pending]
+address = 0x0112c423
+type    = "u8"
+status  = "confirmed"
+note    = "must be 0 for the reply to be accepted"
+[globals.market_state]
+address = 0x0112c408
+type    = "i32"
+status  = "confirmed"
+note    = "2 = results stored, 4 = reply arriving, 5 = request failed"
 [globals.map_mines_valid]
 address = 0x0112d3d3
 type    = "u8"
@@ -72,6 +101,15 @@ note   = "re/notes/object-graph.md"
 [structs.game.fields]
 engine         = { offset = 0x04, type = "ptr", status = "confirmed" }
 player_manager = { offset = 0x1c, type = "ptr", status = "confirmed" }
+task_manager   = { offset = 0x228, type = "ptr", status = "confirmed", note = "ATaskTemplMan; loaded by 0x92ceb0 from 0x91d790; re/notes/quests.md" }
+
+[structs.task_manager]
+status = "confirmed"
+note   = "re/notes/quests.md; hash map id -> ATaskTempl* at +0 (insert 0x4631d0), live 11140 entries"
+[structs.task_manager.fields]
+count        = { offset = 0x04, type = "u32", status = "confirmed", note = "live 11140 (top tasks + sub-tasks)" }
+buckets      = { offset = 0x0c, type = "ptr", status = "confirmed", note = "u32 node* per bucket, bucket = id % bucket_count" }
+bucket_count = { offset = 0x18, type = "u32", status = "confirmed", note = "live 12289" }
 
 [structs.engine]
 status = "confirmed"
@@ -97,6 +135,7 @@ max_hp         = { offset = 0x518,  type = "i32",   status = "confirmed" }
 max_mp         = { offset = 0x51c,  type = "i32",   status = "confirmed" }
 state          = { offset = 0x764,  type = "u32",   status = "confirmed", note = "bit 7 = dead (live: set at death, cleared by the C2S 0x04 revive); bit 5 = sitting (live)" }
 pack           = { offset = 0xf98,  type = "ptr",   status = "confirmed", note = "CECInventory* main pack; live capacity 32; slot 3 potion count 10 -> 9 after UseItem(0, 3)" }
+task_pack      = { offset = 0xfa0,  type = "ptr",   status = "confirmed", note = "quest item pack (same CECInventory); live 5 x 20675 Calca de Barbaro after 5 kills; read by 0x91e510" }
 equip_pack     = { offset = 0xf9c,  type = "ptr",   status = "confirmed", note = "equipment pack; slot 0 = weapon (tid 25767, re/notes/weapon-requirements.md)" }
 id             = { offset = 0x4b8,  type = "u32",   status = "confirmed", note = "live 0x8d4c0; npc.target becomes it when a mob attacks us" }
 level          = { offset = 0x4c4,  type = "i32",   status = "confirmed", note = "live 8" }
@@ -109,6 +148,53 @@ agi            = { offset = 0x514,  type = "i32",   status = "confirmed" }
 selected_target = { offset = 0x59c, type = "u32",   status = "confirmed", note = "set by host_select_target; cleared by the Client when the mob dies" }
 skills         = { offset = 0x1424, type = "ptr",   status = "confirmed", note = "CECSkill* array; live [167 Portal da Cidade, 1111 Ataque Continuo]" }
 skill_count    = { offset = 0x1428, type = "i32",   status = "confirmed" }
+task_interface = { offset = 0x1400, type = "ptr",   status = "confirmed", note = "CECTaskInterface; live vtable 0xe2db50; re/notes/quests.md" }
+move_mode      = { offset = 0x6e4,  type = "i32",   status = "confirmed", note = "0 on ground, 3 airborne (live during a jump); 4 slide (static, re/notes/movement.md)" }
+move_env       = { offset = 0x6e8,  type = "i32",   status = "confirmed", note = "0 ground (live); 1 water, 2 air (static)" }
+ground_height  = { offset = 0xdd0,  type = "f32",   status = "confirmed", note = "live 236.51 = VertRayTrace hit under the host" }
+water_height   = { offset = 0xdd4,  type = "f32",   status = "hypothesis", note = "0 on dry land (live); static: water object height" }
+blocked_count  = { offset = 0xa88,  type = "i32",   status = "hypothesis", note = "set to 5 by GroundMove 0x4e42a0 when < 0.5 m in 1 s (static)" }
+
+[structs.task_interface]
+vtable = 0xe2db50                     # CECTaskInterface
+status = "confirmed"
+note   = "re/notes/quests.md"
+[structs.task_interface.fields]
+active_list   = { offset = 0x08, type = "ptr", status = "confirmed", note = "ActiveTaskList, 0x15e8 bytes; live count 4" }
+finished_list = { offset = 0x0c, type = "ptr", status = "confirmed", note = "FinishedTaskList, 0x4000 bytes; live count 17, ids ascending" }
+
+[structs.task_template]
+vtable = 0xe2e0ac                     # ATaskTempl, 0x830 bytes; fixed block = tasks.data record at +4
+status = "confirmed"
+note   = "re/notes/quests.md; file offset of a fixed field = template offset - 4"
+[structs.task_template.fields]
+id             = { offset = 0x004, type = "u32", status = "confirmed", note = "live 20475" }
+name           = { offset = 0x008, type = "u16", status = "confirmed", note = "wchar[30], decoded in memory, XOR'ed with the id in the file" }
+giver_npc      = { offset = 0x0f2, type = "u32", status = "confirmed", note = "file: 5269 of 11063 top tasks set; 407 -> 2181" }
+deliver_npc    = { offset = 0x0f6, type = "u32", status = "confirmed", note = "live 20489 -> 25122 Anciao" }
+level_min      = { offset = 0x14e, type = "u32", status = "confirmed", note = "live 20475 -> 5" }
+level_max      = { offset = 0x152, type = "u32", status = "confirmed", note = "live 20475 -> 150" }
+method         = { offset = 0x343, type = "u32", status = "confirmed", note = "1 kill (1345 with monsters), 3 talk (live), 0 parent" }
+monster_count  = { offset = 0x353, type = "u32", status = "confirmed", note = "file: > 0 on 1345 of 1362 kill tasks" }
+monsters       = { offset = 0x357, type = "ptr", status = "confirmed", note = "array of 0x1e-byte entries; 0x91da20" }
+type           = { offset = 0x049, type = "u32", status = "confirmed", note = "checked < 0xd by 0x92d160" }
+time_limit     = { offset = 0x04d, type = "u32", status = "confirmed", note = "seconds; file: 983 of 11063 set (30, 60, 1800, 3600, 36000); 20126 = 900" }
+team_members   = { offset = 0x2c1, type = "u32", status = "confirmed", note = "count of 0x24-byte TEAM_MEM_WANTED entries (loader 0x929860); > 0 on 440 tasks = party required" }
+given_count    = { offset = 0x182, type = "u32", status = "confirmed", note = "items given on accept; live 20128 = 1" }
+given_items    = { offset = 0x186, type = "ptr", status = "confirmed", note = "0x1e-byte entries {u32 item, u8 common, u32 count, f32 probability}; live 20128 -> 25152 x1" }
+premise_count  = { offset = 0x198, type = "u32", status = "confirmed", note = "live 20070 = 2 (refused by the server while they were missing)" }
+premises       = { offset = 0x19c, type = "u32", status = "confirmed", note = "u32[] of task ids that must be finished; live 20070 -> 20067, 20068; 20147 -> 20128" }
+item_count     = { offset = 0x35b, type = "u32", status = "confirmed", note = "items wanted (method 2); live 20147 = 1" }
+items          = { offset = 0x35f, type = "ptr", status = "confirmed", note = "0x1e-byte entries like given_items; live 20147 -> 24945 x4" }
+sites          = { offset = 0x37f, type = "ptr", status = "confirmed", note = "method 4: boxes of f32[6] min xyz, max xyz; 0x92029d" }
+site_count     = { offset = 0x383, type = "u32", status = "confirmed", note = "0x92028d" }
+site_map       = { offset = 0x387, type = "u32", status = "confirmed", note = "world id the site is in (1 = world); 0x920281" }
+next_sibling   = { offset = 0x558, type = "ptr", status = "confirmed", note = "ATaskTempl*; live 20195 -> 20196" }
+first_child    = { offset = 0x55c, type = "ptr", status = "confirmed", note = "ATaskTempl* (+0x550 = parent); live 20128 -> 20195" }
+award_type     = { offset = 0x400, type = "u32", status = "confirmed", note = "0x922de0: 0/1 fixed (award_success), 2 by time ratio (award_by_ratio), 3 by item count (award_by_item); +0x404 = failure type" }
+award_by_ratio = { offset = 0x410, type = "ptr", status = "confirmed", note = "{u32 count, f32 ratio[5], AWARD_DATA* awards}" }
+award_by_item  = { offset = 0x418, type = "ptr", status = "confirmed", note = "{u32 count, u32 item, u32 threshold[5], AWARD_DATA* awards}" }
+award_success  = { offset = 0x408, type = "ptr", status = "confirmed", note = "AWARD_DATA 0x10d bytes (loader 0x928bd0); exp at +4 matched 20072 (+840) and 20073 (+855) live" }
 
 [structs.world]
 status = "confirmed"
@@ -173,6 +259,11 @@ id = { offset = 0x4b8, type = "u32", status = "confirmed", note = "= the node ke
 [structs.npc]
 vtable = 0xdef3ac                     # CECMonster; CECNPCServer (service NPC) is 0xdefa58
 status = "confirmed"
+[structs.npc_server]
+vtable = 0xdefa58                     # CECNPCServer: service NPC (quest giver, shop); id/tid as structs.npc
+status = "confirmed"
+note   = "live: 10 at the lv12 village, tids 24973-24979 = coord_data NPCs; re/notes/quests.md"
+
 [structs.npc.fields]
 id         = { offset = 0x118, type = "u32", status = "confirmed" }
 tid        = { offset = 0x11c, type = "u32", status = "confirmed" }
@@ -240,6 +331,59 @@ idle   = 0x0
 move   = 0x2
 gather = 0xb
 
+[constants.market]
+status       = "confirmed"
+opcode       = 0x450   # C2S market search {u8 1, u8 mode, u8 seq, u8 n, n x u32 tid}, ecx of send_packet
+feature_bit  = 0x4     # globals.server_features
+max_items    = 32
+result_size  = 0x24
+state_done   = 2
+state_failed = 5
+owner        = 0x00    # market_result fields
+x            = 0x04
+y            = 0x08
+z            = 0x0c
+tid          = 0x10
+price        = 0x14
+units        = 0x18
+name         = 0x1c    # wchar_t* shop name
+[constants.task]
+status          = "confirmed"
+active_entries  = 0x08    # ActiveTaskList: u8 count at +0, entries from +8
+active_size     = 0x20
+active_id       = 0x00    # u16
+active_parent   = 0x02    # u8, 0xff none
+active_next     = 0x04    # u8 next sibling
+active_child    = 0x05    # u8 first child
+active_template = 0x0d    # ATaskTempl*, unaligned
+active_kills    = 0x15    # u16 per wanted monster
+finished_entries = 0x04   # FinishedTaskList: u16 count at +0, {u16 id, u16 flag} from +4
+finished_size   = 0x04
+method_kill     = 1
+method_collect  = 2       # items (0x35b list)
+method_talk     = 3
+method_reach    = 4       # stand inside a site box; the Client reports it by itself (0x920249)
+method_wait     = 5       # hyp: wait time (0x38b)
+node_next       = 0x00    # task_manager hash node {next, u32 id, ATaskTempl*, hash}
+node_id         = 0x04
+node_template   = 0x08
+award_size      = 0x10d   # AWARD_DATA
+award_ratio_list = 0x18   # award_by_ratio: AWARD_DATA*
+award_item_list  = 0x1c   # award_by_item: AWARD_DATA*
+award_type_ratio = 2
+award_type_item  = 3
+award_gold      = 0x00    # AWARD_DATA
+award_exp       = 0x04
+monster_size    = 0x1e    # {u32 tid, u32 count, u32 drop item, u32 drop count, u8 common, ...}
+item_size       = 0x1e    # given and wanted items
+item_tid        = 0x00
+item_wanted     = 0x05
+site_size       = 0x18
+nsev_task_return = 6      # C2S 0x25 service {u32 type, u32 len, data}
+nsev_task_accept = 7
+opcode_npc_hello = 0x23
+opcode_npc_serve = 0x25
+
 [constants.map_mines]
 status      = "confirmed"
 entry_size  = 0xc
@@ -291,6 +435,24 @@ address   = 0x8253d0
 signature = "void __thiscall SendMessage(void* target /*ecx = [[ebx+28]+104]+8*/, Msg* msg)"
 status    = "confirmed"
 note      = "re/notes/navigator-moveto.md"
+
+[functions.vert_ray_trace]
+address   = 0x4674a0
+signature = "bool VertRayTrace(Vec3* pos /*ecx*/, Vec3* hit /*edx*/, Vec3* normal /*stack*/, float length /*xmm3*/); plain RET, caller pops"
+status    = "confirmed"
+found_by  = "Ghidra (called by the host ground update 0x504dc0); live: (2450,-3950) 215.800 = t2bk terrain; roofs/rocks above the ground elsewhere (269.4, normal.y 0.225)"
+note      = "re/notes/movement.md; terrain + ornaments (buildings, rocks)"
+
+[functions.water_height]
+address   = 0xbd03e0
+signature = "float __thiscall WaterHeight(void* water /*[world+0xc]*/, Vec3* pos); RET 4, float in xmm0"
+status    = "confirmed"
+note      = "live: 0 on dry land, 216.0 over the sea at (2450, -3950)"
+
+[constants.ecmsg]
+status = "confirmed"
+jump   = 0x121
+note   = "posted to send_move_message as a 9-dword ECMSG {0x121, 0...}: live jump +5.0 m, move_mode 3 while airborne. A 7-dword message crashed the client (the queue copies 0x24 bytes)."
 
 [functions.lua_playerapi_moveto_body]
 address  = 0x84e3ba

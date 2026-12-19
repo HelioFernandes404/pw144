@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace tcg::game {
 
@@ -24,5 +25,7 @@ inline constexpr int attack = 1, bless = 2, curse = 3, passive = 5;
 using SkillTable = std::unordered_map<int, SkillInfo>;
 SkillTable parseSkillTable(std::string_view jsonl);
 SkillTable loadSkillTable(const std::filesystem::path& file);
+// The character's class: the class most of its learned skills belong to (-1: none known).
+int classOf(const std::vector<int>& learnedSkillIds, const SkillTable& table);
 
 }  // namespace tcg::game
