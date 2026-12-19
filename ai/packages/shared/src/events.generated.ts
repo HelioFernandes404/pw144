@@ -186,11 +186,12 @@ export interface FarmPointsFailed {
   unspent: number;
 }
 
-/** Unspent attribute points sent to the server, Full DEX: STR only up to the highest weapon requirement of the level, the rest DEX. */
+/** Unspent attribute points sent to the server, by class: Mercenary STR up to the dagger requirement, rest DEX; Feiticeira STR up to the arcane armor requirement (capped), rest INT. */
 export interface FarmPointsSpent {
   level: number;
   str: number;
   agi: number;
+  intel: number;
   str_target: number;
 }
 
