@@ -80,6 +80,8 @@ std::optional<std::vector<ActiveQuest>> readActiveQuests(const platform::Memory&
       q.method = static_cast<int>(m.u32(q.templ + tt::method).value_or(0));
       q.levelMin = static_cast<int>(m.u32(q.templ + tt::level_min).value_or(0));
       q.levelMax = static_cast<int>(m.u32(q.templ + tt::level_max).value_or(0));
+      q.acceptTime = at<std::uint32_t>(es, k::active_accept_time);
+      q.waitSeconds = static_cast<int>(m.u32(q.templ + tt::wait_seconds).value_or(0));
       auto n = m.u32(q.templ + tt::monster_count).value_or(0);
       auto arr = m.u32(q.templ + tt::monsters).value_or(0);
       for (std::uint32_t j = 0; arr && j < n && j < 8; ++j) {
@@ -162,29 +164,38 @@ int fillTaskFacts(const platform::Memory& m, std::vector<TaskInfo>& tasks) {
     } else if (auto aw = m.u32(*tp + tt::award_success); aw && *aw) {
       take(*aw);
     }
+    t.waitSeconds = static_cast<int>(m.u32(*tp + tt::wait_seconds).value_or(0));
     t.monsterTids = readMonsterTids(m, *tp);
     t.premises.clear();
     auto np = m.u32(*tp + tt::premise_count).value_or(0);
     for (std::uint32_t j = 0; j < np && j < 20; ++j)
       if (auto id = m.u32(*tp + tt::premises + 4 * j); id && *id) t.premises.push_back(*id);
+    t.needed = readItems(m, *tp + tt::need_count, *tp + tt::need_items);
     t.items = readItems(m, *tp + tt::item_count, *tp + tt::items);
     t.given = readItems(m, *tp + tt::given_count, *tp + tt::given_items);
     t.steps.clear();
-    auto child = m.u32(*tp + tt::first_child).value_or(0);
-    while (child && t.steps.size() < 32 && m.u32(child) == tt::vtable) {
-      SubTask s;
-      s.id = m.u32(child + tt::id).value_or(0);
-      s.deliverNpc = m.u32(child + tt::deliver_npc).value_or(0);
-      s.method = static_cast<int>(m.u32(child + tt::method).value_or(0));
-      s.timeLimitS = static_cast<int>(m.u32(child + tt::time_limit).value_or(0));
-      s.siteMap = static_cast<int>(m.u32(child + tt::site_map).value_or(0));
-      s.site = m.u32(child + tt::site_count).value_or(0) > 0;
-      s.monsterTids = readMonsterTids(m, child);
-      s.items = readItems(m, child + tt::item_count, child + tt::items);
-      t.monsterTids.insert(t.monsterTids.end(), s.monsterTids.begin(), s.monsterTids.end());
-      t.steps.push_back(std::move(s));
-      child = m.u32(child + tt::next_sibling).value_or(0);
-    }
+    // A container may nest containers (TK 8815 -> 8837..8841 -> boxes/mobs/wait). Flatten the
+    // descendant steps so the planner sees every kill, delivery, site and wait task.
+    auto walk = [&](auto&& self, std::uint32_t parent, int depth) -> void {
+      if (depth > 4) return;
+      for (auto child = m.u32(parent + tt::first_child).value_or(0); child && t.steps.size() < 64 && m.u32(child) == tt::vtable;
+           child = m.u32(child + tt::next_sibling).value_or(0)) {
+        SubTask s;
+        s.id = m.u32(child + tt::id).value_or(0);
+        s.deliverNpc = m.u32(child + tt::deliver_npc).value_or(0);
+        s.method = static_cast<int>(m.u32(child + tt::method).value_or(0));
+        s.timeLimitS = static_cast<int>(m.u32(child + tt::time_limit).value_or(0));
+        s.waitSeconds = static_cast<int>(m.u32(child + tt::wait_seconds).value_or(0));
+        s.siteMap = static_cast<int>(m.u32(child + tt::site_map).value_or(0));
+        s.site = m.u32(child + tt::site_count).value_or(0) > 0;
+        s.monsterTids = readMonsterTids(m, child);
+        s.items = readItems(m, child + tt::item_count, child + tt::items);
+        t.monsterTids.insert(t.monsterTids.end(), s.monsterTids.begin(), s.monsterTids.end());
+        t.steps.push_back(std::move(s));
+        self(self, child, depth + 1);
+      }
+    };
+    walk(walk, *tp, 0);
   }
   return found;
 }

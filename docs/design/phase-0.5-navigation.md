@@ -56,6 +56,11 @@ Done and live-tested on the Heliox:
   level-52 target; ~US$0.02 per call). Navigator advisor answers from the closed menu (live).
 - `tcg stats`: `ai_calls` (calls, tokens, cost per agent) and `navigation` counts.
 
+Flight (2026-12-19): far trips without a worthwhile teleport route take off (ECMSG 0x170),
+climb 64 m with held up input (ECMSG 0xdd every frame, payload `hold` thread), cruise with the
+native auto-move at that altitude, then stop and land. Teleports keep priority when they save
+at least 800 m; the Navigator advisor can also choose `fly`. Details: `re/notes/flight.md`.
+
 Still open:
 
 - Hazards are one world file (`hazards-world.json`), not one per map; they expire after 24 h.

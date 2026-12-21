@@ -35,8 +35,18 @@ bool dialogCommand(const char* dialog, const char* command, std::string& error);
 bool dialogVisible(const char* dialog);
 // Native jump (ECMSG 0x121, as the space bar posts it) and a downward ground/water probe at (x, y, z).
 bool jump(std::string& error);
+// Takeoff / land: local host message 0x170 sub-code 0x60 (fly) / 0x61 (land), what the Client's
+// flight action posts (re/notes/flight.md). Flight state is host state bit 0x10.
+bool fly(std::string& error);
+bool land(std::string& error);
+// Movement/joystick input: ECMSG 0xdd, sub-code 0..7 = 8-way direction, 8 = up (0x10), 9 = down (0x20).
+// The handler ORs the bits into host+0xaf8 and starts the keyboard-move work.
+bool input(int sub, std::string& error);
 bool probe(float x, float y, float z, std::string& result, std::string& error);
 // C2S 1120: ask the server for the map Mine list of a world rect (re/notes/map-materials.md).
 bool requestMapMines(int xMin, int zMin, int xMax, int zMax, std::string& error);
+// NPC shop buy: C2S 0x25 service type 1 with one entry {item tid, 0-based sell-list index, count}.
+// Matches 0x507560 (re/notes/tk.md). The NPC service session must already be open (npcHello).
+bool npcBuy(std::uint32_t tid, int index, int count, std::string& error);
 
 }  // namespace tcg::payload

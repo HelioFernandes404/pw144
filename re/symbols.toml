@@ -133,7 +133,7 @@ cur_hp         = { offset = 0x4cc,  type = "i32",   status = "confirmed", note =
 cur_mp         = { offset = 0x4d0,  type = "i32",   status = "confirmed", note = "live 204/204 = UI" }
 max_hp         = { offset = 0x518,  type = "i32",   status = "confirmed" }
 max_mp         = { offset = 0x51c,  type = "i32",   status = "confirmed" }
-state          = { offset = 0x764,  type = "u32",   status = "confirmed", note = "bit 7 = dead (live: set at death, cleared by the C2S 0x04 revive); bit 5 = sitting (live)" }
+state          = { offset = 0x764,  type = "u32",   status = "confirmed", note = "bit 7 = dead (live: set at death, cleared by the C2S 0x04 revive); bit 5 = sitting (live); bit 4 = flying (live, ECMSG 0x170 sub 0x60/0x61)" }
 pack           = { offset = 0xf98,  type = "ptr",   status = "confirmed", note = "CECInventory* main pack; live capacity 32; slot 3 potion count 10 -> 9 after UseItem(0, 3)" }
 task_pack      = { offset = 0xfa0,  type = "ptr",   status = "confirmed", note = "quest item pack (same CECInventory); live 5 x 20675 Calca de Barbaro after 5 kills; read by 0x91e510" }
 equip_pack     = { offset = 0xf9c,  type = "ptr",   status = "confirmed", note = "equipment pack; slot 0 = weapon (tid 25767, re/notes/weapon-requirements.md)" }
@@ -152,11 +152,13 @@ money          = { offset = 0x5a0,  type = "i32",   status = "confirmed", note =
 waypoints      = { offset = 0x1480, type = "ptr",   status = "confirmed", note = "u16 ids of activated waypoints (list at +0x147c, data here); filled by msg 0xb4/0xb3; live 73 on account 3" }
 waypoint_count = { offset = 0x1484, type = "i32",   status = "confirmed" }
 task_interface = { offset = 0x1400, type = "ptr",   status = "confirmed", note = "CECTaskInterface; live vtable 0xe2db50; re/notes/quests.md" }
-move_mode      = { offset = 0x6e4,  type = "i32",   status = "confirmed", note = "0 on ground, 3 airborne (live during a jump); 4 slide (static, re/notes/movement.md)" }
-move_env       = { offset = 0x6e8,  type = "i32",   status = "confirmed", note = "0 ground (live); 1 water, 2 air (static)" }
+move_mode      = { offset = 0x6e4,  type = "i32",   status = "confirmed", note = "0 on ground, 1 flying (live in air), 3 airborne (live during a jump); 4 slide (static, re/notes/movement.md)" }
+move_env       = { offset = 0x6e8,  type = "i32",   status = "confirmed", note = "0 ground (live); 1 water, 2 air (live flying)" }
 ground_height  = { offset = 0xdd0,  type = "f32",   status = "confirmed", note = "live 236.51 = VertRayTrace hit under the host" }
 water_height   = { offset = 0xdd4,  type = "f32",   status = "hypothesis", note = "0 on dry land (live); static: water object height" }
-blocked_count  = { offset = 0xa88,  type = "i32",   status = "hypothesis", note = "set to 5 by GroundMove 0x4e42a0 when < 0.5 m in 1 s (static)" }
+blocked_count  = { offset = 0xa88,  type = "i32",   status = "hypothesis", note = "set to 5 by GroundMove 0x4e42a0 when < 0.5 m in 1 s (static); CECHPWorkMove stops moving at >= 3" }
+input_bits     = { offset = 0xaf8,  type = "u32",   status = "confirmed", note = "live: ECMSG 0xdd ORs 0x1/0x2/0x4/0x8 (8-way), 0x10 up, 0x20 down; cleared to 0 each host tick 0x501f60, so a hold must be posted every frame; re/notes/flight.md" }
+fly_speed      = { offset = 0x534,  type = "f32",   status = "confirmed", note = "live 7.5 while env=2; CECHPWorkMove 0x51c6f0 uses it as the speed cap" }
 
 [structs.task_interface]
 vtable = 0xe2db50                     # CECTaskInterface
@@ -182,9 +184,12 @@ monster_count  = { offset = 0x353, type = "u32", status = "confirmed", note = "f
 monsters       = { offset = 0x357, type = "ptr", status = "confirmed", note = "array of 0x1e-byte entries; 0x91da20" }
 type           = { offset = 0x049, type = "u32", status = "confirmed", note = "checked < 0xd by 0x92d160" }
 time_limit     = { offset = 0x04d, type = "u32", status = "confirmed", note = "seconds; file: 983 of 11063 set (30, 60, 1800, 3600, 36000); 20126 = 900" }
+wait_seconds   = { offset = 0x38b, type = "u32", status = "confirmed", note = "method 5 wait in seconds; 0x6061e0 requires accept_time + wait_seconds < now; TK 8847..8851 = 1200" }
 team_members   = { offset = 0x2c1, type = "u32", status = "confirmed", note = "count of 0x24-byte TEAM_MEM_WANTED entries (loader 0x929860); > 0 on 440 tasks = party required" }
-given_count    = { offset = 0x182, type = "u32", status = "confirmed", note = "items given on accept; live 20128 = 1" }
-given_items    = { offset = 0x186, type = "ptr", status = "confirmed", note = "0x1e-byte entries {u32 item, u8 common, u32 count, f32 probability}; live 20128 -> 25152 x1" }
+need_count     = { offset = 0x170, type = "u32", status = "confirmed", note = "items required to accept (0x6061e0/0x9225b0); task 8815 needs 14311 x1" }
+need_items     = { offset = 0x174, type = "ptr", status = "confirmed", note = "0x11-byte ITEM entries like given_items; checked by 0x9225b0" }
+given_count    = { offset = 0x182, type = "u32", status = "confirmed", note = "task items (common = 0) given on accept; live 20128 = 1; common items counted at +0x17e" }
+given_items    = { offset = 0x186, type = "ptr", status = "confirmed", note = "0x11-byte entries {u32 item, u8 common, u32 count, f32 probability, i32 period}; live 20128 -> 25152 x1" }
 premise_count  = { offset = 0x198, type = "u32", status = "confirmed", note = "live 20070 = 2 (refused by the server while they were missing)" }
 premises       = { offset = 0x19c, type = "u32", status = "confirmed", note = "u32[] of task ids that must be finished; live 20070 -> 20067, 20068; 20147 -> 20128" }
 item_count     = { offset = 0x35b, type = "u32", status = "confirmed", note = "items wanted (method 2); live 20147 = 1" }
@@ -359,6 +364,7 @@ active_parent   = 0x02    # u8, 0xff none
 active_next     = 0x04    # u8 next sibling
 active_child    = 0x05    # u8 first child
 active_template = 0x0d    # ATaskTempl*, unaligned
+active_accept_time = 0x07 # u32 unix seconds, confirmed live (re/notes/quest-awards.md)
 active_kills    = 0x15    # u16 per wanted monster
 finished_entries = 0x04   # FinishedTaskList: u16 count at +0, {u16 id, u16 flag} from +4
 finished_size   = 0x04
@@ -366,7 +372,7 @@ method_kill     = 1
 method_collect  = 2       # items (0x35b list)
 method_talk     = 3
 method_reach    = 4       # stand inside a site box; the Client reports it by itself (0x920249)
-method_wait     = 5       # hyp: wait time (0x38b)
+method_wait     = 5       # wait_seconds; can-finish 0x6061e0 (re/notes/tk.md)
 node_next       = 0x00    # task_manager hash node {next, u32 id, ATaskTempl*, hash}
 node_id         = 0x04
 node_template   = 0x08
@@ -454,8 +460,11 @@ note      = "live: 0 on dry land, 216.0 over the sea at (2450, -3950)"
 
 [constants.ecmsg]
 status = "confirmed"
-jump   = 0x121
-note   = "posted to send_move_message as a 9-dword ECMSG {0x121, 0...}: live jump +5.0 m, move_mode 3 while airborne. A 7-dword message crashed the client (the queue copies 0x24 bytes)."
+jump       = 0x121
+move_input = 0xdd
+fly        = 0x170
+auto_move  = 0x14a
+note       = "posted to send_move_message as a 9-dword ECMSG {0x121, 0...}: live jump +5.0 m, move_mode 3 while airborne. A 7-dword message crashed the client (the queue copies 0x24 bytes). 0xdd: dword[3] = 0..7 directions, 8 up, 9 down; 0x170: dword[4] = 0x60 takeoff, 0x61 land; 0x14a: subtype 3 auto-move path (stored at dword[3], Vec3 at dword[4..6]); re/notes/flight.md."
 
 [functions.lua_playerapi_moveto_body]
 address  = 0x84e3ba

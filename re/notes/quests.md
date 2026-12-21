@@ -242,3 +242,13 @@ Points in another region file count as another landmass. `game::MoveMap` (core/g
   Kergan 2202 -> 7901 Tormentas, then 25533 -> 7102 (2879, -2932), 20 s for both, fee 1200.
   The 133 m walk left from 7102 stalled at the landing (wall/hole), the advisor got it out.
 - Open: the third field as a level.
+
+## Castigo e Louvor (TK) and task template additions (2026-12-19)
+
+Full TK task tree, token prices, NPC coords and the NPC shop buy packet are in
+[tk.md](tk.md). Template fields added after decoding `0x929860`/`0x9225b0`/`0x6061e0`:
+`+0x170/+0x174` = items required to accept (checked by `0x9225b0`, error 9); `+0x38b` = method 5
+wait seconds (`0x6061e0`: accept time + wait < now); active entry `+0x07` = accept unix time.
+`+0x182/+0x186` are task items (common = 0) given on accept; common given items are counted at
+`+0x17e`. Container children are recursive (8815 -> 8837..8841 -> 15 leaves); `fillTaskFacts`
+flattens them.

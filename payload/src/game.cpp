@@ -243,6 +243,28 @@ bool sendRaw(const unsigned char* pkt, int len, std::string& error) {
 }
 }  // namespace
 
+bool npcBuy(std::uint32_t tid, int index, int count, std::string& error) {
+  if (!tid || index < 0 || count <= 0) return (error = "bad npcbuy args"), false;
+  // C2S 0x25 service type 1: 6 zero u32, count, then count x {u32 tid, u32 index, u32 count}.
+  auto put16 = [](std::vector<unsigned char>& b, std::uint16_t v) {
+    b.push_back(static_cast<unsigned char>(v & 0xff));
+    b.push_back(static_cast<unsigned char>((v >> 8) & 0xff));
+  };
+  auto put32 = [](std::vector<unsigned char>& b, std::uint32_t v) {
+    for (int i = 0; i < 4; ++i) b.push_back(static_cast<unsigned char>((v >> (8 * i)) & 0xff));
+  };
+  std::vector<unsigned char> pkt;
+  put16(pkt, 0x25);
+  put32(pkt, 1);
+  put32(pkt, 28 + 12);  // data length: 7 u32 header + one 12-byte entry
+  for (int i = 0; i < 6; ++i) put32(pkt, 0);
+  put32(pkt, 1);
+  put32(pkt, tid);
+  put32(pkt, static_cast<std::uint32_t>(index));
+  put32(pkt, static_cast<std::uint32_t>(count));
+  return sendRaw(pkt.data(), static_cast<int>(pkt.size()), error);
+}
+
 bool npcHello(std::uint32_t npcId, std::string& error) {
   auto p = buildNpcHello(npcId);
   return sendRaw(p.data(), static_cast<int>(p.size()), error);
@@ -367,21 +389,49 @@ constexpr std::uint32_t kPostMessage = 0x8253d0;   // thiscall(queue, const ECMS
 constexpr std::uint32_t kVertRayTrace = 0x4674a0;  // ecx = &pos, edx = &hit, push &normal, xmm3 = length; caller pops
 constexpr std::uint32_t kWaterHeight = 0xbd03e0;   // thiscall(water, const vec3*), RET 4, float in xmm0
 constexpr std::uint32_t kMsgJump = 0x121;
+constexpr std::uint32_t kMsgActionState = 0x170;  // sub-code at msg[4]: 0x60 fly, 0x61 land
+constexpr std::uint32_t kStateFlyingBit = 0x10;
 std::uint32_t gameRun() {
   std::uint32_t game = u32(off::globals::game);
   return game ? u32(game + kRunOffset) : 0;
+}
+bool postMessage(const std::uint32_t (&msg)[9], std::string& error) {
+  std::uint32_t run = gameRun();
+  std::uint32_t queue = run ? u32(run + kRunMsgQueue) : 0;
+  if (!queue) return (error = "no message queue"), false;
+  using Post = void(__attribute__((thiscall))*)(void* q, const void* m);
+  reinterpret_cast<Post>(kPostMessage)(reinterpret_cast<void*>(queue + 8), msg);
+  return true;
 }
 }  // namespace
 
 bool jump(std::string& error) {
   if (!verified || !host()) return (error = "not in world"), false;
-  std::uint32_t run = gameRun();
-  std::uint32_t queue = run ? u32(run + kRunMsgQueue) : 0;
-  if (!queue) return (error = "no message queue"), false;
   std::uint32_t msg[9] = {kMsgJump, 0, 0, 0, 0, 0, 0, 0, 0};  // as the space bar (0x462200) posts it; the queue copies 0x24 bytes
-  using Post = void(__attribute__((thiscall))*)(void* q, const void* m);
-  reinterpret_cast<Post>(kPostMessage)(reinterpret_cast<void*>(queue + 8), msg);
-  return true;
+  return postMessage(msg, error);
+}
+
+bool fly(std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (u32(reinterpret_cast<std::uintptr_t>(h) + kHostState) & kStateFlyingBit) return (error = "already flying"), false;
+  std::uint32_t msg[9] = {kMsgActionState, 0, 0, 0, 0x60, 0, 0, 0, 0};
+  return postMessage(msg, error);
+}
+
+bool land(std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (!(u32(reinterpret_cast<std::uintptr_t>(h) + kHostState) & kStateFlyingBit)) return (error = "not flying"), false;
+  std::uint32_t msg[9] = {kMsgActionState, 0, 0, 0, 0x61, 0, 0, 0, 0};
+  return postMessage(msg, error);
+}
+
+bool input(int sub, std::string& error) {
+  if (!verified || !host()) return (error = "not in world"), false;
+  if (sub < 0 || sub > 9) return (error = "sub-code must be 0..9"), false;
+  std::uint32_t msg[9] = {0xdd, 0, 0, static_cast<std::uint32_t>(sub), 0, 0, 0, 0, 0};
+  return postMessage(msg, error);
 }
 
 bool probe(float x, float y, float z, std::string& result, std::string& error) {

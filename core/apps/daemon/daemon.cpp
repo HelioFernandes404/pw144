@@ -366,6 +366,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   std::unordered_map<std::uint32_t, game::MonsterTemplate> monsterInfo;
   constexpr float kWaterLevel = 216;  // sea surface around the start islands (live probe); per map later
   features::NavConfig navConfig;
+  navConfig.allowFly = true;        // long trips without a good teleport route take off (re/notes/flight.md)
   game::TeleportNetwork teleports;  // far trips go through teleporters (re/notes/quests.md)
   if (farmMode) {
     try {
@@ -377,6 +378,10 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     }
     auto mobData = game::loadMobData(acc.original);
     questConfig.catalog = game::loadTaskFile(acc.original / "data" / "tasks.data");
+    // TK 70-74 (Castigo e Louvor, task 8815): token 14311 is sold by NPC 14335 (sell service
+    // 14344, 0-based item index 2, 16000 coins; re/notes/tk.md). Not registered yet: enable
+    // `questConfig.shopOffers[14311] = {14335, 2, 16000};` after the live buy check in tk.md.
+
     moves = std::make_shared<game::MoveMap>(acc.original / "maps" / "world" / "movemap");
     terrain = std::make_shared<game::Terrain>(acc.original / "maps" / "world");
     // Movemap (buildings included) when both ends share an island, else the terrain (swims to beaches).

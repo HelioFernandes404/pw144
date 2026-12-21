@@ -28,6 +28,10 @@ struct FakeExecutor : features::ActionExecutor {
   bool normalAttack() override { return combat && (log.push_back("attack"), true); }
   bool castSkill(int s) override { return combat && (log.push_back("cast " + std::to_string(s)), true); }
   bool jump() override { return combat && (log.push_back("jump"), true); }
+  bool fly = true;
+  bool takeoff() override { return fly && (log.push_back("takeoff"), true); }
+  bool land() override { return fly && (log.push_back("land"), true); }
+  bool holdInput(int sub) override { return fly && (log.push_back("hold " + std::to_string(sub)), true); }
   bool useItem(int slot) override { return combat && (log.push_back("useitem " + std::to_string(slot)), true); }
   bool sit(bool down) override { return combat && (log.push_back(down ? "sit" : "stand"), true); }
   bool addStatusPoints(int vit, int intel, int str, int agi) override {
@@ -41,6 +45,10 @@ struct FakeExecutor : features::ActionExecutor {
   bool taskAccept(std::uint32_t t) override { return combat && (log.push_back("accept " + std::to_string(t)), true); }
   bool taskReturn(std::uint32_t t, std::uint32_t c) override {
     return combat && (log.push_back("return " + std::to_string(t) + " " + std::to_string(c)), true);
+  }
+  bool npcBuy(std::uint32_t tid, int index, int count) override {
+    return combat &&
+           (log.push_back("buy " + std::to_string(tid) + " " + std::to_string(index) + " " + std::to_string(count)), true);
   }
   std::string last() const { return log.empty() ? "" : log.back(); }
   int count(const std::string& prefix) const {

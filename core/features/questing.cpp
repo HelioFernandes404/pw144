@@ -82,10 +82,24 @@ bool objectiveDone(const game::QuestMonster& m, const std::vector<game::Inventor
   if (!m.dropItem) return m.wanted > 0 && m.killed >= m.wanted;
   return items && countOf(m.dropItem, *items) >= std::max(m.dropWanted, 1);
 }
+// First item required to accept `t` that is missing, and how many units are missing.
+int missingNeeded(const game::TaskInfo& t, const std::vector<game::InventoryItem>* items, std::uint32_t& tid) {
+  for (const auto& need : t.needed) {
+    int have = items ? countOf(need.tid, *items) : 0;
+    int want = std::max(need.count, 1);
+    if (have < want) {
+      tid = need.tid;
+      return want - have;
+    }
+  }
+  return 0;
+}
 }  // namespace
 
-bool QuestEngine::complete(const game::ActiveQuest& q, const std::vector<game::InventoryItem>* items) {
+bool QuestEngine::complete(const game::ActiveQuest& q, const std::vector<game::InventoryItem>* items, std::int64_t nowUnix) {
   if (q.method == 3) return true;  // talk: done by talking to the deliver NPC
+  if (q.method == 5)               // wait: 0x6061e0, accept_time + wait_seconds < now (wait 0 = no wait)
+    return q.waitSeconds <= 0 || (q.acceptTime > 0 && nowUnix >= q.acceptTime + q.waitSeconds);
   if (q.method == 2)
     return items && !q.items.empty() && std::all_of(q.items.begin(), q.items.end(), [&](const auto& w) {
              return countOf(w.tid, *items) >= std::max(w.count, 1);
@@ -193,8 +207,11 @@ void QuestEngine::begin(std::uint32_t task, std::uint32_t npc, Service s, const 
   for (const auto& t : c_.catalog)
     if (name.empty() && t.id == task) name = t.name;
   name_ = name;
-  bus_.emit(ev::QuestTargetChosen{task, name, s == Service::Accept ? "accept" : "deliver", npc, p->x, p->z,
-                                  dist(v.host->position, *p)});
+  bus_.emit(ev::QuestTargetChosen{task, name,
+                                  s == Service::Accept   ? "accept"
+                                  : s == Service::Return ? "deliver"
+                                                         : "buy",
+                                  npc, p->x, p->z, dist(v.host->position, *p)});
 }
 
 std::string QuestEngine::kindFilter(const game::TaskInfo& t, int level) const {
@@ -220,15 +237,19 @@ std::string QuestEngine::kindFilter(const game::TaskInfo& t, int level) const {
   if (t.method == 2 && !given(t.items)) return "item_source";
   if (t.method == 0) {
     if (t.steps.empty()) return "method";
+    bool leaf = false;
     for (const auto& s : t.steps) {
       if (s.timeLimitS > 0) return "timed";
+      if (s.method == 0) continue;  // nested container already flattened into its leaves
+      leaf = true;
       bool ok = (s.method == 1 && !s.monsterTids.empty()) || (s.method == 2 && s.deliverNpc && given(s.items)) ||
-                (s.method == 3 && s.deliverNpc) || (s.method == 4 && s.site && s.siteMap == 1);
+                (s.method == 3 && s.deliverNpc) || (s.method == 4 && s.site && s.siteMap == 1) || (s.method == 5 && s.deliverNpc);
       if (!ok) return "step_method";
       if (s.deliverNpc && !c_.npcSpawns.contains(s.deliverNpc)) return "step_npc";
       for (auto tid : s.monsterTids)
         if (!c_.mobSpawns.contains(tid)) return "step_monster";
     }
+    if (!leaf) return "step_method";
   }
   if (factsLoaded_ && t.exp <= 0) return "no_exp";
   return "";
@@ -261,6 +282,8 @@ std::vector<const game::TaskInfo*> QuestEngine::candidates(const QuestView& v) c
     if (!t.giverNpc || skipped(t.id) || placeholderName(t.name) || !kindFilter(t, me.level).empty()) continue;
     if (t.levelMin > me.level + c_.maxQuestLevelAbove || (t.levelMax > 0 && me.level > t.levelMax)) continue;
     if (v.finished->contains(t.id) || findActive(*v.active, t.id) || !premisesMet(t, *v.finished)) continue;
+    std::uint32_t missingTid = 0;
+    if (missingNeeded(t, v.items ? &*v.items : nullptr, missingTid) > 0 && !c_.shopOffers.contains(missingTid)) continue;
     auto p = nearestSpawn(t.giverNpc, here, c_.npcSpawns);
     if (!p) continue;
     double d = dist(here, *p);
@@ -312,6 +335,11 @@ nlohmann::json QuestEngine::rejections(const QuestView& v) const {
       add(k + (k == "method" ? ":" + std::to_string(t.method) : ""), t.id);
       continue;
     }
+    std::uint32_t missingTid = 0;
+    if (missingNeeded(t, v.items ? &*v.items : nullptr, missingTid) > 0 && !c_.shopOffers.contains(missingTid)) {
+      add("missing_item", t.id);
+      continue;
+    }
     auto p = nearestSpawn(t.giverNpc, v.host->position, c_.npcSpawns);
     if (!p) {
       add(c_.npcSpawns.contains(t.giverNpc) ? "giver_other_island" : "giver_unknown", t.id);
@@ -348,6 +376,7 @@ void QuestEngine::plan(const QuestView& v) {
 bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
   if (!v.host || !v.active || !v.finished) return false;
   const auto& here = v.host->position;
+  const auto nowUnix = clock_.epochMs() / 1000;
   auto reach = [&](std::uint32_t npc) {
     auto p = nearestSpawn(npc, here, c_.npcSpawns);
     return p && dist(here, *p) <= c_.giverMaxDistM;
@@ -365,13 +394,13 @@ bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
   for (const auto& q : byExp) {
     if (allowCross_ && expOf(q.id) < c_.crossMinExp) continue;  // not worth a crossing
     if (q.child >= 0 || !q.deliverNpc || skipped(q.id) || !reach(q.deliverNpc)) continue;
-    if (!complete(q, v.items ? &*v.items : nullptr)) continue;
+    if (!complete(q, v.items ? &*v.items : nullptr, nowUnix)) continue;
     begin(q.id, q.deliverNpc, Service::Return, v);
     return true;
   }
   // A finished step without a deliverer closes by itself: wait for what comes next.
   for (const auto& q : byExp) {
-    if (q.child >= 0 || q.parent < 0 || q.deliverNpc || !complete(q, v.items ? &*v.items : nullptr)) continue;
+    if (q.child >= 0 || q.parent < 0 || q.deliverNpc || !complete(q, v.items ? &*v.items : nullptr, nowUnix)) continue;
     if (closing_ != q.id) closing_ = q.id, closingMs_ = clock_.monoMs();
     if (clock_.monoMs() - closingMs_ > c_.closeWaitMs) continue;
     hunt_.reset();
@@ -402,7 +431,7 @@ bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
   }
   // 2. hunt
   for (const auto& q : byExp) {
-    if (q.method != 1 || q.monsters.empty() || skipped(q.id) || complete(q, v.items ? &*v.items : nullptr)) continue;
+    if (q.method != 1 || q.monsters.empty() || skipped(q.id) || complete(q, v.items ? &*v.items : nullptr, nowUnix)) continue;
     std::optional<QuestPoint> best;
     HuntRequest h{q.id, 0, 0, c_.huntRadiusM, {}};
     // Only what is still missing: each finished objective moves the hunt to the next monster.
@@ -498,6 +527,19 @@ bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
     pick = cands.front();
   }
   if (!pick) return false;
+  std::uint32_t missingTid = 0;
+  int missing = missingNeeded(*pick, v.items ? &*v.items : nullptr, missingTid);
+  if (missing > 0) {
+    auto offer = c_.shopOffers.find(missingTid);
+    if (offer == c_.shopOffers.end()) return false;  // filtered out by candidates()
+    begin(pick->id, offer->second.npc, Service::Buy, v);
+    if (phase_ != Phase::Walking) return true;
+    buyItem_ = missingTid;
+    buyIndex_ = static_cast<std::uint32_t>(offer->second.index);
+    buyCount_ = missing;
+    buyBefore_ = v.items ? countOf(missingTid, *v.items) : 0;
+    return true;
+  }
   begin(pick->id, pick->giverNpc, Service::Accept, v);
   return true;
 }
@@ -566,10 +608,31 @@ void QuestEngine::serve(const QuestView& v) {
   auto now = clock_.monoMs();
   if (phase_ == Phase::Hello) {
     if (now - phaseMs_ < c_.helloGapMs) return;
-    bool ok = service_ == Service::Accept ? exec_.taskAccept(task_) : exec_.taskReturn(task_, 0);
+    bool ok = service_ == Service::Accept   ? exec_.taskAccept(task_)
+              : service_ == Service::Return ? exec_.taskReturn(task_, 0)
+                                            : exec_.npcBuy(buyItem_, static_cast<int>(buyIndex_), buyCount_);
     if (!ok) return refuse(task_, "send_failed");
     phase_ = Phase::Serving;
     sentMs_ = now;
+    return;
+  }
+  if (service_ == Service::Buy) {
+    if (v.items && countOf(buyItem_, *v.items) >= buyBefore_ + buyCount_) {
+      bus_.emit(ev::QuestBought{task_, buyItem_, buyCount_, npcTid_});
+      closeDialog();
+      phase_ = Phase::Planning;
+      return;
+    }
+    if (now - sentMs_ > c_.replyTimeoutMs) {
+      if (serviceTry_ < c_.serviceTries) {
+        closeDialog();
+        standMs_ = -1;
+        phase_ = Phase::Walking;
+        phaseMs_ = progressMs_ = now;
+        return;
+      }
+      refuse(task_, "buy_failed");
+    }
     return;
   }
   bool active = findActive(*v.active, task_) != nullptr;

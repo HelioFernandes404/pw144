@@ -36,8 +36,16 @@ struct QuestPoint {
   float x = 0, y = 0, z = 0;
 };
 
+// An item a task needs to be accepted, sold by a service NPC (NPC shop, C2S 0x25 type 1).
+struct ShopOffer {
+  std::uint32_t npc = 0;  // NPC tid that sells it
+  int index = 0;          // 0-based position in the NPC's sell service list (packet field)
+  int price = 0;          // unit price in coins (budget checks; 0 = unknown)
+};
+
 struct QuestConfig {
   std::vector<game::TaskInfo> catalog;                                   // data\tasks.data
+  std::unordered_map<std::uint32_t, ShopOffer> shopOffers;               // item tid -> NPC shop offer
   std::unordered_map<std::uint32_t, std::vector<QuestPoint>> npcSpawns;  // NPC tid -> coord_data points
   std::unordered_map<std::uint32_t, std::vector<QuestPoint>> mobSpawns;  // monster tid -> points
   std::set<int> methods{0, 1, 2, 3};                                     // several steps, kill, hand over given items, talk
@@ -155,11 +163,11 @@ class QuestEngine {
   // Why a catalog task is not eligible by kind ("" = eligible).
   std::string kindFilter(const game::TaskInfo& t, int level) const;
 
-  // Objectives met (exposed for tests).
-  static bool complete(const game::ActiveQuest& q, const std::vector<game::InventoryItem>* items);
+  // Objectives met (exposed for tests). `nowUnix` is wall-clock unix seconds for method 5.
+  static bool complete(const game::ActiveQuest& q, const std::vector<game::InventoryItem>* items, std::int64_t nowUnix = 0);
 
  private:
-  enum class Service { Accept, Return };
+  enum class Service { Accept, Return, Buy };
   void plan(const QuestView& v);
   bool planRound(const QuestView& v, std::string& idle);
   void walk(const QuestView& v);
@@ -187,6 +195,8 @@ class QuestEngine {
   std::optional<HuntRequest> hunt_;
   std::uint32_t task_ = 0, npcTid_ = 0, npcId_ = 0;
   Service service_ = Service::Accept;
+  std::uint32_t buyItem_ = 0, buyIndex_ = 0;
+  int buyCount_ = 0, buyBefore_ = 0;
   QuestPoint dest_{};
   platform::Vec3 standPos_{};
   std::int64_t standMs_ = -1;  // since when the character stands at standPos_ (-1: walking)

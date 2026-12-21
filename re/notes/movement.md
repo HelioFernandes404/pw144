@@ -32,6 +32,11 @@ Phase 0.5 (2026-12-18). Investigation: 5 parallel agents + critic; live checks o
   (`0x51c6f0`) the work falls back to type 0 = **straight line**. This is how the character walked
   off the "Penhasco Quebra Onda" cliff and swam. No stuck detection, no re-plan.
 
+## Flight
+
+See [flight.md](flight.md): takeoff/land ECMSG 0x170, held input ECMSG 0xdd, climb/cruise and
+the live 64 m cruise flow.
+
 ## Map files (all maps: world and instances)
 
 - `world.trn2` + `world_N.t2bk` (TBKB v6): terrain heights for **every** map; 33 x 33 f32 vertex

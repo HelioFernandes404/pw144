@@ -374,6 +374,27 @@ export interface NavFailed {
   z: number;
 }
 
+/** The flight could not take off, climb or cruise; the trip falls back to walking. */
+export interface NavFlyFailed {
+  purpose: string;
+  reason: string;
+}
+
+/** The flight reached its destination and landed. */
+export interface NavFlyLanded {
+  purpose: string;
+  ms: number;
+  altitude: number;
+}
+
+/** A far goal: the trip takes off and climbs to the safe altitude before cruising. */
+export interface NavFlyStarted {
+  purpose: string;
+  x: number;
+  z: number;
+  altitude: number;
+}
+
 /** A place to keep out of was learned (shared by every Account on this map). */
 export interface NavHazardAdded {
   x: number;
@@ -433,6 +454,14 @@ export interface NavTeleported {
 export interface QuestAccepted {
   task: number;
   name: string;
+  npc_tid: number;
+}
+
+/** A required item was bought from the NPC shop before accepting the task (it appeared in the task package). */
+export interface QuestBought {
+  task: number;
+  item: number;
+  count: number;
   npc_tid: number;
 }
 
@@ -654,6 +683,9 @@ export interface EventMap {
   "nav.advice_requested": NavAdviceRequested;
   "nav.arrived": NavArrived;
   "nav.failed": NavFailed;
+  "nav.fly_failed": NavFlyFailed;
+  "nav.fly_landed": NavFlyLanded;
+  "nav.fly_started": NavFlyStarted;
   "nav.hazard_added": NavHazardAdded;
   "nav.recall": NavRecall;
   "nav.started": NavStarted;
@@ -662,6 +694,7 @@ export interface EventMap {
   "nav.teleport_planned": NavTeleportPlanned;
   "nav.teleported": NavTeleported;
   "quest.accepted": QuestAccepted;
+  "quest.bought": QuestBought;
   "quest.delivered": QuestDelivered;
   "quest.facts_loaded": QuestFactsLoaded;
   "quest.hunting": QuestHunting;
@@ -742,6 +775,9 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "nav.advice_requested": "nav",
   "nav.arrived": "nav",
   "nav.failed": "nav",
+  "nav.fly_failed": "nav",
+  "nav.fly_landed": "nav",
+  "nav.fly_started": "nav",
   "nav.hazard_added": "nav",
   "nav.recall": "nav",
   "nav.started": "nav",
@@ -750,6 +786,7 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "nav.teleport_planned": "nav",
   "nav.teleported": "nav",
   "quest.accepted": "quest",
+  "quest.bought": "quest",
   "quest.delivered": "quest",
   "quest.facts_loaded": "quest",
   "quest.hunting": "quest",

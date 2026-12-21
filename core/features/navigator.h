@@ -62,6 +62,23 @@ struct NavConfig {
   std::int64_t helloHoldMs = 2500;          // between npcHello and transmit
   int transmitAttempts = 2;                 // per hop, before giving it up
   std::int64_t teleportJumpWaitMs = 15'000;
+  // Flight: when no good teleport route exists and the goal is far, take off, climb to
+  // flyAltitudeM above the takeoff ground, cruise, then land.
+  bool allowFly = false;
+  double flyMinWalkM = 1200;
+  double flyAltitudeM = 64;
+  double flyClimbTolM = 1.0;
+  double flyArriveM = 8;
+  std::int64_t flyTakeoffWaitMs = 1800;  // takeoff animation / CECHPWorkFly before up input
+  std::int64_t flyTakeoffTimeoutMs = 5000;
+  std::int64_t flyClimbTimeoutMs = 30'000;
+  std::int64_t flyClimbStallMs = 6000;
+  std::int64_t flyCruiseTimeoutMs = 240'000;
+  std::int64_t flyProgressMs = 20'000;
+  double flyProgressM = 5;
+  std::int64_t flyReissueMs = 3000;
+  std::int64_t flyLandTimeoutMs = 45'000;
+  double flyLandTolM = 2.0;
   std::int64_t adviceTimeoutMs = 90'000;
 };
 
@@ -138,6 +155,10 @@ class Navigator {
   void startHop(const platform::Vec3& from);
   void endTeleport(const platform::Vec3& from);
   void teleportFailed(const std::string& reason, const platform::Vec3& from);
+  enum class FlyState { None, Takeoff, Climb, Cruise, Land };
+  bool flyTick(const NavView& v);
+  void startFlight(const platform::Vec3& from);
+  void flightFailed(const std::string& reason, const platform::Vec3& at);
 
   NavConfig c_;
   ActionExecutor& exec_;
@@ -174,6 +195,11 @@ class Navigator {
   TState tstate_ = TState::None;
   std::int64_t tstateMs_ = 0;
   platform::Vec3 tfrom_{};
+  // Flight
+  FlyState flyState_ = FlyState::None;
+  bool travelDecided_ = false, flyDisabled_ = false;
+  std::int64_t flyStateMs_ = 0, flyProgressMs_ = 0, flyIssueMs_ = 0;
+  float flyBaseY_ = 0, flyTargetY_ = 0, flyBest_ = 0, flyClimbBest_ = 0;
   int tries_ = 0;  // transmits sent on this hop
   std::set<std::pair<std::uint32_t, std::uint32_t>> blocked_;
   TeleportContext tctx_;

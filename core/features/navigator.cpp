@@ -34,14 +34,19 @@ void Navigator::go(float x, float z, const std::string& purpose, const platform:
   route_.clear();
   hop_ = 0;
   tstate_ = TState::None;
+  flyState_ = FlyState::None;
+  flyDisabled_ = false;
+  travelDecided_ = false;
   blocked_.clear();
   replan(from);
   bus_.emit(ev::NavStarted{purpose_, x, z, static_cast<int>(legs_.size()), legs_.size() > 1 ? "plan" : "straight"});
 }
 
 void Navigator::cancel() {
+  if (flyState_ != FlyState::None) exec_.holdInput(-1);
   status_ = Status::Idle;
   tstate_ = TState::None;
+  flyState_ = FlyState::None;
   route_.clear();
   legs_.clear();
   detour_.reset();
@@ -137,18 +142,22 @@ void Navigator::teleportFailed(const std::string& reason, const platform::Vec3& 
 bool Navigator::teleportTick(const NavView& v) {
   const auto& p = v.position;
   auto now = clock_.monoMs();
-  if (!routeChecked_ && c_.teleports && tctx_.valid) {
-    routeChecked_ = true;
-    double walk = d2(p, goal_.x, goal_.z);
-    if (walk >= c_.teleportMinWalkM) {
-      auto lim = tctx_.limits;
-      lim.blocked.insert(blocked_.begin(), blocked_.end());
-      auto r = c_.teleports->plan(p.x, p.z, goal_.x, goal_.z, lim, c_.teleportPlan);
-      if (r && r->walkM - r->costM >= c_.teleportMinSaveM) {
-        route_ = r->hops;
-        hop_ = 0;
-        bus_.emit(ev::NavTeleportPlanned{purpose_, static_cast<int>(route_.size()), r->fee, r->walkM, r->costM});
-        startHop(p);
+  if (!routeChecked_) {
+    if (!c_.teleports) {
+      routeChecked_ = true;
+    } else if (tctx_.valid) {
+      routeChecked_ = true;
+      double walk = d2(p, goal_.x, goal_.z);
+      if (walk >= c_.teleportMinWalkM) {
+        auto lim = tctx_.limits;
+        lim.blocked.insert(blocked_.begin(), blocked_.end());
+        auto r = c_.teleports->plan(p.x, p.z, goal_.x, goal_.z, lim, c_.teleportPlan);
+        if (r && r->walkM - r->costM >= c_.teleportMinSaveM) {
+          route_ = r->hops;
+          hop_ = 0;
+          bus_.emit(ev::NavTeleportPlanned{purpose_, static_cast<int>(route_.size()), r->fee, r->walkM, r->costM});
+          startHop(p);
+        }
       }
     }
   }
@@ -211,6 +220,137 @@ bool Navigator::teleportTick(const NavView& v) {
     }
   }
   return true;
+}
+
+void Navigator::startFlight(const platform::Vec3& from) {
+  auto now = clock_.monoMs();
+  flyState_ = FlyState::Takeoff;
+  flyStateMs_ = now;
+  flyBaseY_ = from.y;
+  flyTargetY_ = from.y + static_cast<float>(c_.flyAltitudeM);
+  flyBest_ = static_cast<float>(d2(from, goal_.x, goal_.z));
+  flyProgressMs_ = now;
+  flyIssueMs_ = 0;
+  exec_.stop();
+  if (!exec_.takeoff()) {
+    flightFailed("takeoff_refused", from);
+    return;
+  }
+  bus_.emit(ev::NavFlyStarted{purpose_, goal_.x, goal_.z, flyTargetY_});
+}
+
+void Navigator::flightFailed(const std::string& reason, const platform::Vec3& at) {
+  auto now = clock_.monoMs();
+  exec_.holdInput(-1);
+  if (flyState_ == FlyState::Climb || flyState_ == FlyState::Cruise) {
+    exec_.stop();
+    exec_.land();
+  }
+  flyState_ = FlyState::None;
+  flyDisabled_ = true;
+  bus_.emit(ev::NavFlyFailed{purpose_, reason});
+  // Flight is an optimization: fall back to the normal ground plan from here.
+  if (tstate_ == TState::None) {
+    dest_ = {goal_.x, at.y, goal_.z};
+    lastGood_ = at;
+    haveY_ = false;
+    step_ = recoveries_ = detours_ = 0;
+    signal_.clear();
+    replan(at);
+    progressMs_ = now;
+    lastMoveMs_ = 0;
+  }
+}
+
+bool Navigator::flyTick(const NavView& v) {
+  const auto& p = v.position;
+  auto now = clock_.monoMs();
+  bool airborne = v.motion && v.motion->env == 2;
+  if (flyState_ == FlyState::Takeoff) {
+    if (now - flyStateMs_ < c_.flyTakeoffWaitMs) return true;
+    if (!airborne) {
+      if (now - flyStateMs_ > c_.flyTakeoffTimeoutMs) flightFailed("takeoff_timeout", p);
+      return true;
+    }
+    exec_.holdInput(8);  // climb
+    flyState_ = FlyState::Climb;
+    flyStateMs_ = now;
+    flyProgressMs_ = now;
+    flyClimbBest_ = p.y;
+    return true;
+  }
+  if (flyState_ == FlyState::Climb) {
+    if (!airborne && now - flyStateMs_ > 1000) {
+      flightFailed("fell_during_climb", p);
+      return true;
+    }
+    if (p.y >= flyTargetY_ - static_cast<float>(c_.flyClimbTolM)) {
+      exec_.holdInput(-1);
+      flyState_ = FlyState::Cruise;
+      flyStateMs_ = now;
+      flyBest_ = static_cast<float>(d2(p, goal_.x, goal_.z));
+      flyProgressMs_ = now;
+      flyIssueMs_ = 0;
+      return true;
+    }
+    if (p.y > flyClimbBest_ + 0.5F) {
+      flyClimbBest_ = p.y;
+      flyProgressMs_ = now;
+    } else if (now - flyProgressMs_ > c_.flyClimbStallMs) {
+      flightFailed("climb_stalled", p);
+      return true;
+    }
+    if (now - flyStateMs_ > c_.flyClimbTimeoutMs) flightFailed("climb_timeout", p);
+    return true;
+  }
+  if (flyState_ == FlyState::Cruise) {
+    if (!airborne) {
+      flightFailed("landed_early", p);
+      return true;
+    }
+    if (d2(p, goal_.x, goal_.z) <= c_.flyArriveM) {
+      exec_.stop();  // CECHPWorkFall would otherwise fight the cruise work
+      exec_.land();
+      flyState_ = FlyState::Land;
+      flyStateMs_ = now;
+      return true;
+    }
+    if (now - flyStateMs_ > c_.flyCruiseTimeoutMs) {
+      flightFailed("cruise_timeout", p);
+      return true;
+    }
+    double d = d2(p, goal_.x, goal_.z);
+    if (d < flyBest_ - c_.flyProgressM) {
+      flyBest_ = static_cast<float>(d);
+      flyProgressMs_ = now;
+    } else if (now - flyProgressMs_ > c_.flyProgressMs) {
+      flightFailed("no_progress", p);
+      return true;
+    }
+    if (now - flyIssueMs_ >= c_.flyReissueMs) {
+      issue(goal_.x, goal_.z, now);
+      flyIssueMs_ = now;
+    }
+    return true;
+  }
+  if (flyState_ == FlyState::Land) {
+    // land clears the flying bit and starts CECHPWorkFall immediately (env becomes 0 at once),
+    // so wait until the character is actually back at ground height.
+    bool down = v.motion && !airborne && (p.y <= v.motion->groundHeight + static_cast<float>(c_.flyLandTolM));
+    if (down || now - flyStateMs_ > c_.flyLandTimeoutMs) {
+      if (!down) {
+        flightFailed("land_timeout", p);
+        return true;
+      }
+      status_ = Status::Arrived;
+      bus_.emit(ev::NavFlyLanded{purpose_, static_cast<int>(now - startMs_), flyTargetY_});
+      bus_.emit(ev::NavArrived{purpose_, static_cast<int>(now - startMs_), recoveries_ + 1});
+      flyState_ = FlyState::None;
+      return true;
+    }
+    return true;
+  }
+  return false;
 }
 
 bool Navigator::takeAdviceRequest() {
@@ -300,6 +440,17 @@ Navigator::Status Navigator::tick(const NavView& v) {
     replan(p);  // after an advised wait
   }
   if (teleportTick(v)) return status_;
+  if (flyState_ != FlyState::None) {
+    flyTick(v);
+    return status_;
+  }
+  if (!travelDecided_ && routeChecked_ && tstate_ == TState::None) {
+    travelDecided_ = true;
+    if (c_.allowFly && !flyDisabled_ && d2(p, goal_.x, goal_.z) >= c_.flyMinWalkM) {
+      startFlight(p);
+      if (flyState_ != FlyState::None) return status_;
+    }
+  }
   if (tstate_ == TState::None && d2(p, dest_.x, dest_.z) <= c_.arriveM) {
     status_ = Status::Arrived;
     bus_.emit(ev::NavArrived{purpose_, static_cast<int>(now - startMs_), recoveries_});
@@ -400,6 +551,17 @@ bool Navigator::applyAdvice(const NavAdvice& a, const NavView& v, std::string& r
     status_ = Status::Moving;
     step_ = 1;
     progressMs_ = now;
+  } else if (a.action == "fly") {
+    if (!c_.allowFly)
+      ok = false, reason = "flight disabled";
+    else {
+      detour_.reset();
+      goal_ = dest_;
+      travelDecided_ = true;
+      status_ = Status::Moving;
+      step_ = 0;
+      startFlight(p);
+    }
   } else if (a.action == "recall") {
     if (!recallReady())
       ok = false, reason = "on cooldown";
