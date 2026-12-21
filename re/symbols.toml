@@ -578,6 +578,12 @@ signature = "bool __thiscall GNET session send(ecx = u32(game+0x20), const void*
 status    = "confirmed"
 found_by  = "callers 0x5107e0 / 0x5c8460; called directly live: C2S 0x16 {0,0,0,24} -> AGI 17 -> 41, points 24 -> 0"
 
+[functions.host_cmd_fly]
+address   = 0x4e3340
+signature = "bool __thiscall CECHostPlayer::CmdFly(int unused /*RET 4; callers push a dummy*/)"
+status    = "confirmed"
+found_by  = "decomp: needs host_can_do(4) and an item in equip slot 12 (flag +0x38 bit 13 clear); sends the generic use-item C2S 0x28 {pack 1, slot 12, tid} via 0x836b50, which toggles flight; the server answers S2C 0x3c takeoff / 0x3d landing (re/notes/flight.md). Live 2026-12-21: see flight.md"
+
 [functions.host_can_do]
 address   = 0x50b650
 signature = "bool __thiscall CECHostPlayer::CanDo(int what /*0 sit, 2 melee, 8 skill, 9 item, 0x12 select*/)"

@@ -230,8 +230,8 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
 
   auto& tk = section(doc, "tk", false);
   onlyKeys(tk, "tk",
-           {"tiers", "variant", "max_cycles", "max_deaths", "money_margin", "shop_index", "fly_min_m", "wait_margin_s",
-            "hunt_radius_m", "hunt_rotate_s", "hunt_stall_s", "travel_timeout_s", "wait_return_cap_s"});
+           {"tiers", "variant", "max_cycles", "max_deaths", "money_margin", "shop_index", "fly_min_m", "fly_altitude_m",
+            "wait_margin_s", "hunt_radius_m", "hunt_rotate_s", "hunt_stall_s", "travel_timeout_s", "wait_return_cap_s"});
   if (auto* arr = tk["tiers"].as_array()) {
     c.tk.tiers.clear();
     for (auto& e : *arr) {
@@ -262,7 +262,9 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
     bad("tk", "shop_index must be an integer");
   }
   c.tk.flyMinM = opt<double>(tk, "tk", "fly_min_m", c.tk.flyMinM);
-  if (c.tk.flyMinM < 50 || c.tk.flyMinM > 5000) bad("tk", "fly_min_m must be 50..5000");
+  if (c.tk.flyMinM < 10 || c.tk.flyMinM > 5000) bad("tk", "fly_min_m must be 10..5000");
+  c.tk.flyAltitudeM = opt<double>(tk, "tk", "fly_altitude_m", c.tk.flyAltitudeM);
+  if (c.tk.flyAltitudeM < 10 || c.tk.flyAltitudeM > 300) bad("tk", "fly_altitude_m must be 10..300");
   c.tk.waitMarginS = static_cast<int>(opt<std::int64_t>(tk, "tk", "wait_margin_s", c.tk.waitMarginS));
   if (c.tk.waitMarginS < 0 || c.tk.waitMarginS > 600) bad("tk", "wait_margin_s must be 0..600");
   c.tk.huntRadiusM = opt<double>(tk, "tk", "hunt_radius_m", c.tk.huntRadiusM);

@@ -35,8 +35,8 @@ bool dialogCommand(const char* dialog, const char* command, std::string& error);
 bool dialogVisible(const char* dialog);
 // Native jump (ECMSG 0x121, as the space bar posts it) and a downward ground/water probe at (x, y, z).
 bool jump(std::string& error);
-// Takeoff / land: local host message 0x170 sub-code 0x60 (fly) / 0x61 (land), what the Client's
-// flight action posts (re/notes/flight.md). Flight state is host state bit 0x10.
+// Takeoff / land: the Client's own flight toggle (host_cmd_fly: use-item of equip slot 12); the
+// server confirms with S2C 0x3c/0x3d (re/notes/flight.md). Flight state is host state bit 0x10.
 bool fly(std::string& error);
 bool land(std::string& error);
 // Movement/joystick input: ECMSG 0xdd, sub-code 0..7 = 8-way direction, 8 = up (0x10), 9 = down (0x20).

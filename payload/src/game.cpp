@@ -102,7 +102,8 @@ bool verifyBuild(std::string& why) {
                         {kApplySkill, "host_apply_skill"},
                         {kUseItem, "host_use_item_in_pack"},
                         {kSendGameData, "send_game_data"},
-                        {kHostCanDo, "host_can_do"}};
+                        {kHostCanDo, "host_can_do"},
+                        {offsets::functions::host_cmd_fly, "host_cmd_fly"}};
   for (auto& f : fns) {
     if (!readable(f.address, 16)) {
       why = std::string("not mapped: ") + f.name;
@@ -389,7 +390,6 @@ constexpr std::uint32_t kPostMessage = 0x8253d0;   // thiscall(queue, const ECMS
 constexpr std::uint32_t kVertRayTrace = 0x4674a0;  // ecx = &pos, edx = &hit, push &normal, xmm3 = length; caller pops
 constexpr std::uint32_t kWaterHeight = 0xbd03e0;   // thiscall(water, const vec3*), RET 4, float in xmm0
 constexpr std::uint32_t kMsgJump = 0x121;
-constexpr std::uint32_t kMsgActionState = 0x170;  // sub-code at msg[4]: 0x60 fly, 0x61 land
 constexpr std::uint32_t kStateFlyingBit = 0x10;
 std::uint32_t gameRun() {
   std::uint32_t game = u32(off::globals::game);
@@ -411,20 +411,27 @@ bool jump(std::string& error) {
   return postMessage(msg, error);
 }
 
+// The flight toggle the Client's fly key uses: a use-item C2S for equip slot 12; the server
+// answers with S2C 0x3c / 0x3d, which post ECMSG 0x170 (re/notes/flight.md).
+static bool cmdFly(void* h, std::string& error) {
+  // thiscall with one unused stack dword (RET 4; callers push a dummy, e.g. 0x4d0c1b).
+  if (!reinterpret_cast<Fn1>(offsets::functions::host_cmd_fly)(h, 0))
+    return (error = "fly refused (no flying item, or busy)"), false;
+  return true;
+}
+
 bool fly(std::string& error) {
   void* h = host();
   if (!verified || !h) return (error = "not in world"), false;
   if (u32(reinterpret_cast<std::uintptr_t>(h) + kHostState) & kStateFlyingBit) return (error = "already flying"), false;
-  std::uint32_t msg[9] = {kMsgActionState, 0, 0, 0, 0x60, 0, 0, 0, 0};
-  return postMessage(msg, error);
+  return cmdFly(h, error);
 }
 
 bool land(std::string& error) {
   void* h = host();
   if (!verified || !h) return (error = "not in world"), false;
   if (!(u32(reinterpret_cast<std::uintptr_t>(h) + kHostState) & kStateFlyingBit)) return (error = "not flying"), false;
-  std::uint32_t msg[9] = {kMsgActionState, 0, 0, 0, 0x61, 0, 0, 0, 0};
-  return postMessage(msg, error);
+  return cmdFly(h, error);
 }
 
 bool input(int sub, std::string& error) {

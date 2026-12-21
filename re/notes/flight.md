@@ -44,9 +44,14 @@ build 2457.
   smoothly 220.5 -> 236.0 m, then the server snaps it back to 231.9; again to 235.7 -> 233.3; then
   every ~0.5 m of climb is snapped back to 233.28 (the server's last accepted height). This is the
   "flicker" the user saw while climbing and cruising, and the cause of every `climb_stalled`.
-- [hyp] The real request is the use of the equipped flying item (fly sword / wings) through a
-  C2S use-item for the equip pack; the server answers 0x3c. To find: the Client's fly command
-  (key action) and its C2S packet.
+- [decomp] The real request: `host_cmd_fly` `0x4e3340` (thiscall, ecx = host, one unused stack
+  dword, RET 4). Needs `host_can_do(4)` and an item in equip slot 12 (`[host+0xf9c]`, flag
+  `+0x38` bit 13 clear); not when move_env is 2, nor in water unless `0x50c880`. It sends the
+  generic use-item C2S `0x28 {u8 pack 1, u8 count 1, u16 slot 12, u32 tid}` through `0x836b50`
+  (batched); while work 10 runs it sends C2S `0x2f` instead. The same call toggles landing.
+- [runtime, 2026-12-21, account 2] Payload `fly` now calls it: takeoff, climb 235 -> 294.7 m
+  (60 m), straight cruise ~9.4 m/s, **0 rollbacks** in 1744 samples over 60 s. Calling it without
+  the stack dword crashed the Client (stack imbalance).
 
 ## Static
 

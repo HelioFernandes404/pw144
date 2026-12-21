@@ -57,7 +57,8 @@ struct TkConfig {
   int maxDeaths = 3;                     // deaths in one cycle
   int moneyMargin = 20'000;              // kept on top of the token price (teleport fees)
   std::optional<int> shopIndex;          // overrides the Tier's index (live check of the index base)
-  double flyMinM = 300;                  // the Navigator flies trips longer than this
+  double flyMinM = 30;                   // the Navigator flies trips longer than this (flight first)
+  double flyAltitudeM = 60;              // climb this far above the takeoff ground, then fly straight
   int waitMarginS = 15;                  // after accept + wait before turning the wait step in
   double approachM = 40;                 // the trip ends this close to the NPC's spawn; the rest is the approach
   double approachMaxDyM = 4;             // NPC this much higher/lower (roof, ledge): hop over by air

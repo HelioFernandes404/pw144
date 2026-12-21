@@ -370,9 +370,12 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   std::unordered_map<std::uint32_t, game::MonsterTemplate> monsterInfo;
   constexpr float kWaterLevel = 216;  // sea surface around the start islands (live probe); per map later
   features::NavConfig navConfig;
-  navConfig.allowFly = true;                           // long trips without a good teleport route take off (re/notes/flight.md)
-  if (tkMode) navConfig.flyMinWalkM = acc.tk.flyMinM;  // TK flies more (docs/design/phase-0.8-tk.md)
-  game::TeleportNetwork teleports;                     // far trips go through teleporters (re/notes/quests.md)
+  navConfig.allowFly = true;  // long trips without a good teleport route take off (re/notes/flight.md)
+  if (tkMode) {               // TK flies first: up, straight, down (docs/design/phase-0.8-tk.md)
+    navConfig.flyMinWalkM = acc.tk.flyMinM;
+    navConfig.flyAltitudeM = acc.tk.flyAltitudeM;
+  }
+  game::TeleportNetwork teleports;  // far trips go through teleporters (re/notes/quests.md)
   if (farmMode) {
     try {
       teleports = game::loadTeleportNetwork(acc.skillTable.parent_path() / "teleporters.json",

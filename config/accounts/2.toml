@@ -54,7 +54,8 @@ no_gathering_incident_s = 300
 [tk]                        # TK (docs/design/phase-0.8-tk.md); combat comes from [farm]
 tiers = ["70-74"]               # enabled Tiers; the others need their live check first
 max_cycles = 1                  # 0 = no limit (1 for the first live run)
-fly_min_m = 300                 # fly trips longer than this
+fly_min_m = 30                  # flight first: fly any trip longer than this
+fly_altitude_m = 60             # climb this far above the takeoff ground, then fly straight
 # shop_index = 2                # token index in the envoy's shop; flip to 3 if the buy is refused (1-based)
 # money_margin = 20000          # kept on top of the token price (teleport fees)
 
