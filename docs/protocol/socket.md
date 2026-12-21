@@ -23,6 +23,19 @@ Only one `challenge-solver` is active; a new one replaces the previous.
 | `tk.start` / `tk.stop` | `{"type":"ok"}`, or `error` unless `[account] mode = "tk"` (docs/design/phase-0.8-tk.md); `tk.stop` stops at once |
 | `event` `{event, fields}` | appended to the Account's event log; rejected unless declared in `core/observability/events.toml` |
 
+## Player booths
+
+```json
+→ {"type":"booth.open","owner":555024}   ← {"type":"booth.open","sent":true}
+→ {"type":"booth.read"}
+← {"type":"booth.read","selling":[{"slot":1,"tid":808,"count":41,"price":7900}],
+   "buying":[{"slot":3,"tid":808,"count":100,"price":7075}]}
+```
+
+`booth.open` sends the NPC hello on the owner (the market search's `owner`); the character must
+stand next to the booth and the activity be stopped. `booth.read` reads the last booth opened
+(re/notes/booth.md).
+
 ## Challenge solving
 
 ```json

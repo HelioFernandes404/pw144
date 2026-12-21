@@ -141,6 +141,28 @@ std::optional<json> ControlServer::common(const Command& c, const World& w) {
     }
     return r;
   }
+  if (type == "booth.open") {  // a player booth: the NPC hello on its owner (re/notes/booth.md)
+    auto owner = req.value("owner", std::uint32_t{0});
+    bool sent = owner != 0 && !activity_.drivesCharacter() && s_.exec.npcHello(owner);
+    return json{{"type", "booth.open"}, {"sent", sent}};
+  }
+  if (type == "booth.read") {
+    json out{{"type", "booth.read"}};
+    const auto* host = w.host();
+    auto b = host ? w.reader().otherBooth(*host) : std::nullopt;
+    if (!b) {
+      out["error"] = "unreadable";
+      return out;
+    }
+    auto list = [](const std::vector<game::BoothItem>& items) {
+      json a = json::array();
+      for (const auto& i : items) a.push_back({{"slot", i.slot}, {"tid", i.tid}, {"count", i.count}, {"price", i.price}});
+      return a;
+    };
+    out["selling"] = list(b->selling);
+    out["buying"] = list(b->buying);
+    return out;
+  }
   if (type == "relog") {
     session_.requestRelog("cli");
     return json{{"type", "ok"}};

@@ -4,6 +4,8 @@
 
 #include <catch_amalgamated.hpp>
 
+#include <array>
+
 using namespace tcg;
 
 TEST_CASE("GameReader reads host, action and Mines from the object graph") {
@@ -256,4 +258,41 @@ TEST_CASE("mapRequestRect keeps a small rect and windows a wide one around the c
   CHECK(mapRequestRect({-3200, 3500, -900, 4750}, -2000, 4000) == std::array<int, 4>{-3000, 3500, -1000, 4750});
   CHECK(mapRequestRect({-3200, 3500, -900, 4750}, -3150, 4000) == std::array<int, 4>{-3200, 3500, -1200, 4750});
   CHECK(mapRequestRect({-3200, 3500, -900, 4750}, -950, 4000) == std::array<int, 4>{-2900, 3500, -900, 4750});
+}
+
+TEST_CASE("otherBooth reads the open booth's sale and wanted lists (re/notes/booth.md)") {
+  using test::WorldFixture;
+  WorldFixture w;
+  game::GameReader r(w.mem);
+  CHECK_FALSE(r.otherBooth(*r.host()));  // no packs
+  // Two CECDealInventory: items[size], info[size] {origin, amount, used, 0}; item tid/count/price.
+  auto pack = [&](std::uint32_t base, std::uint32_t hostOff, std::vector<std::array<int, 4>> rows) {
+    w.zero(base, 0x1000);
+    w.mem.put<std::uint32_t>(WorldFixture::kHost + hostOff, base);
+    w.mem.put<std::uint32_t>(base, 0xdf03ac);
+    w.mem.put<std::uint32_t>(base + 0x0c, base + 0x100);
+    w.mem.put<std::int32_t>(base + 0x10, 20);
+    w.mem.put<std::uint32_t>(base + 0x24, base + 0x200);
+    for (std::uint32_t i = 0; i < rows.size(); ++i) {
+      auto [origin, tid, count, price] = rows[i];
+      std::uint32_t item = base + 0x800 + 0x40 * i;
+      w.mem.put<std::uint32_t>(base + 0x100 + 4 * i, item);
+      w.mem.put<std::uint32_t>(item + 0x0c, static_cast<std::uint32_t>(tid));
+      w.mem.put<std::int32_t>(item + 0x14, count);
+      w.mem.put<std::int32_t>(item + 0x1c, price);
+      w.mem.put<std::int32_t>(base + 0x200 + 16 * i, origin);
+    }
+  };
+  pack(0x2600000, offsets::host::other_booth_sell_pack, {{0, 11314, 5, 25000}, {1, 808, 41, 7900}});
+  pack(0x2601000, offsets::host::other_booth_buy_pack, {{3, 808, 100, 7075}, {4, 803, 100, 7075}});
+  auto b = r.otherBooth(*r.host());
+  REQUIRE(b);
+  REQUIRE(b->selling.size() == 2);
+  CHECK(b->selling[1].tid == 808);
+  CHECK(b->selling[1].price == 7900);
+  REQUIRE(b->buying.size() == 2);
+  CHECK(b->buying[1].slot == 4);
+  CHECK(b->buying[1].tid == 803);
+  CHECK(b->buying[1].count == 100);
+  CHECK(b->buying[1].price == 7075);
 }
