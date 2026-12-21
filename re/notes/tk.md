@@ -99,20 +99,18 @@ Decompiled from `0x507560` (buy), `0x507880` (sell), `0x55a0c0` / `0x55a030` (ca
 
 ## Implementation in this repo
 
-- `game::TaskInfo::needed` (template +0x170/+0x174), `TaskInfo::waitSeconds` and
-  `SubTask::waitSeconds` (+0x38b), recursive flattening of container children (depth ≤ 4, 64
-  steps max) so 8815 exposes 8837..8841 and the 15 leaves to the planner.
-- `game::ActiveQuest::acceptTime` (+0x07) and `waitSeconds`; `QuestEngine::complete` handles
-  method 5 with wall-clock seconds (`accept + wait <= now`).
-- `QuestEngine` accepts a task whose `needed` item is missing if `QuestConfig::shopOffers` has an
-  offer: it walks to the offer NPC, sends npcHello, calls `exec_.npcBuy(tid, index, count)`, waits
-  for the item to appear in the pack (`quest.bought` event), then accepts. `QuestEngine` only
-  considers tasks whose needed items are either owned or buyable (`missing_item` rejection).
-- Daemon does **not** register the TK 70–74 offer yet (live check 1 pending). Value to enable:
-  `shopOffers[14311] = {npc 14335, index 2, 16000}`.
-- `payload` verb `npcbuy` builds the exact type-1 packet; tests in `test_quests.cpp` and
-  `test_questing.cpp` cover needed/wait fields, method 5 completion, nested TK container and the
-  buy→accept flow.
+- TK is its own activity since phase 0.8 (`features/tk.h`, docs/design/phase-0.8-tk.md):
+  `[account] mode = "tk"`, `tcg tk-start` / `tk-stop`, settings in `[tk]`. Auto Quest ignores the
+  TK roots and their steps (`QuestConfig::excludedRoots`).
+- `decideTk` is a pure function of the state read in memory (level, money, active list, pack +
+  task pack, wall clock): root active -> one container's next part (box -> kills -> wait/turn-in);
+  token in pack -> accept; else buy. Containers are grouped by the active list's `parent` index;
+  the container with the fewest parts left (then most kills) is worked, ties by list order.
+- `TkEngine` uses `npcBuy` (index from the Tier table, `[tk] shop_index` overrides), `taskAccept`,
+  `taskReturn` on the child id, and a `HuntRequest` for Auto Farm. A refused wait turn-in is
+  retried every 60 s up to `wait_return_cap_s` (server timer vs data).
+- Still from phase 0.7: `game::TaskInfo::needed`, `waitSeconds`, container flattening,
+  `ActiveQuest::acceptTime`, the Payload verb `npcbuy`.
 
 ## Still to validate live (MVP 70–74)
 
@@ -125,6 +123,7 @@ Decompiled from `0x507560` (buy), `0x507880` (sell), `0x55a0c0` / `0x55a030` (ca
 3. Real timer: 1200 s vs the 60 min text; server may override.
 4. Check task-pack items are visible in the task UI and that the four unused containers do not fail
    8815 (+0x9c) after one container succeeds.
-5. Level-up crossing 74 → 75: the next tier root is 8816 and token 14312 (index 3); add its
-   shop offer once the above works. Other tokens/indices are in this note; NPCs are 14347
-   (80–94) and 14336/14337 (95+).
+5. Level-up crossing 74 → 75: the next tier root is 8816 and token 14312 (index 3); enable
+   `"75-79"` in `[tk] tiers` once the above works. Other tokens/indices are in this note; NPCs
+   are 14347 (80–94) and 14336/14337 (95+).
+6. Whether the server accepts 8815 again right after a cycle (no cooldown) [hyp].

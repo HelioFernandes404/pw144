@@ -1,7 +1,7 @@
 // tcg: command line for humans and AI agents. Every command prints JSON on stdout.
 //   tcg status [--account N]                 live state from the Daemon socket
 //   tcg stats [--account N] [--hours H]      aggregates from the event log (no Daemon needed)
-//   tcg relog | route-start | route-stop | farm-start | farm-stop [--account N]
+//   tcg relog | route-start | route-stop | farm-start | farm-stop | tk-start | tk-stop [--account N]
 //   tcg prepare-client [--account N]         build/refresh the Account's Client copy
 //   tcg read-state --pid P                   one memory read (host, action, Mines)
 //   tcg dump --pid P --out FILE              full memory dump (zstd)
@@ -240,10 +240,12 @@ int pckCommand(const Args& a) {
 int main(int argc, char** argv) {
   auto a = parse(argc, argv);
   if (a.positional.empty()) {
-    std::cerr << "usage: tcg "
-                 "status|stats|relog|route-start|route-stop|farm-start|farm-stop|market|quests|quest-start|quest-stop|prepare-"
-                 "client|read-state|dump|dump-"
-                 "info|pck ...\n";
+    std::cerr
+        << "usage: tcg "
+           "status|stats|relog|route-start|route-stop|farm-start|farm-stop|market|quests|quest-start|quest-stop|tk-start|tk-stop|"
+           "prepare-"
+           "client|read-state|dump|dump-"
+           "info|pck ...\n";
     return 2;
   }
   // Alias: Auto Farm is also "auto-farm-start" / "auto-farm-stop".
@@ -331,6 +333,8 @@ int main(int argc, char** argv) {
       return print(ask(account(a), {{"type", "payload.cmd"}, {"line", line}}));
     }
     if (cmd == "quest-start") return print(ask(account(a), {{"type", "quest.start"}}));
+    if (cmd == "tk-start") return print(ask(account(a), {{"type", "tk.start"}}));
+    if (cmd == "tk-stop") return print(ask(account(a), {{"type", "tk.stop"}}));
     if (cmd == "quest-stop") return print(ask(account(a), {{"type", "quest.stop"}}));
     if (cmd == "quests") return print(ask(account(a), {{"type", "quest.list"}}));
     if (cmd == "peek")

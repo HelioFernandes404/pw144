@@ -279,6 +279,7 @@ std::vector<const game::TaskInfo*> QuestEngine::candidates(const QuestView& v) c
   const auto& me = *v.character;
   const auto& here = v.host->position;
   for (const auto& t : c_.catalog) {
+    if (c_.excludedRoots.contains(t.id)) continue;
     if (!t.giverNpc || skipped(t.id) || placeholderName(t.name) || !kindFilter(t, me.level).empty()) continue;
     if (t.levelMin > me.level + c_.maxQuestLevelAbove || (t.levelMax > 0 && me.level > t.levelMax)) continue;
     if (v.finished->contains(t.id) || findActive(*v.active, t.id) || !premisesMet(t, *v.finished)) continue;
@@ -312,7 +313,7 @@ nlohmann::json QuestEngine::rejections(const QuestView& v) const {
   };
   for (const auto* tp : byExp) {
     const auto& t = *tp;
-    if (!t.giverNpc || placeholderName(t.name)) continue;
+    if (!t.giverNpc || placeholderName(t.name) || c_.excludedRoots.contains(t.id)) continue;
     if (t.levelMin > me.level + c_.maxQuestLevelAbove || (t.levelMax > 0 && me.level > t.levelMax)) continue;
     if (t.levelMin + 15 < me.level) continue;  // long outgrown: noise
     if (v.finished->contains(t.id)) {
@@ -388,7 +389,17 @@ bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
     hunt_.reset();
   }
   // The most exp first, among deliveries and among hunts.
-  std::vector<game::ActiveQuest> byExp = *v.active;
+  // Tasks of another activity (TK roots and every step under them) are left alone.
+  std::vector<game::ActiveQuest> byExp;
+  const auto& all = *v.active;
+  for (std::size_t i = 0; i < all.size(); ++i) {
+    bool off = false;
+    for (int j = static_cast<int>(i), guard = 0; j >= 0 && static_cast<std::size_t>(j) < all.size() && guard < 8; ++guard) {
+      if (c_.excludedRoots.contains(all[static_cast<std::size_t>(j)].id)) off = true;
+      j = all[static_cast<std::size_t>(j)].parent;
+    }
+    if (!off) byExp.push_back(all[i]);
+  }
   std::stable_sort(byExp.begin(), byExp.end(), [&](const auto& a, const auto& b) { return expOf(a.id) > expOf(b.id); });
   // 1. deliver
   for (const auto& q : byExp) {

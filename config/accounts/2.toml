@@ -4,7 +4,7 @@ id = 2
 role = ""                       # character name (fill in)
 area = "The Classic PW"         # server group, not the server name
 keyring_app = "theclassicpw-2"   # secret-tool lookup app <keyring_app> campo usuario|senha
-mode = "gather"                 # "gather" (Route) | "farm" (Auto Farm); one activity per Account
+mode = "tk"                     # "gather" (Route) | "farm" (Auto Farm) | "tk" (TK); one activity per Account
 
 [client]
 original = "The Classic PW 1.4.4"   # never modified
@@ -51,7 +51,14 @@ incident_cap_gb = 100
 retention_days = 30
 no_gathering_incident_s = 300
 
-[farm]                      # Auto Farm (docs/design/phase-0.4.md)
+[tk]                        # TK (docs/design/phase-0.8-tk.md); combat comes from [farm]
+tiers = ["70-74"]               # enabled Tiers; the others need their live check first
+max_cycles = 0                  # 0 = no limit
+fly_min_m = 300                 # fly trips longer than this
+# shop_index = 2                # token index in the envoy's shop; flip to 3 if the buy is refused (1-based)
+# money_margin = 20000          # kept on top of the token price (teleport fees)
+
+[farm]                      # Auto Farm (docs/design/phase-0.4.md); also TK's combat
 ground = [2685, -2760]          # placeholder: start with `tcg farm-start --account 2 --here`
 radius_m = 40
 skills = [1111]                 # always in the Rotation (Mercenary: Ataque Continuo)

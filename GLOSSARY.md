@@ -87,3 +87,11 @@ _Avoid_: área de mobs, spot, farm area, map zone
 **Rotation**:
 The ordered, conditional list of skills a class uses in combat.
 _Avoid_: combo, macro, sequência
+
+**TK**:
+The repeatable Task "Castigo e Louvor", available from level 60, which an Account accepts by spending a token bought from the Task's NPC; one Tier per 5-level band.
+_Avoid_: Castigo e Louvor (in code and docs), tarefa do token, TK quest
+
+**Tier**:
+One level band of TK (60–64, 65–69, 70–74, …), with its own root Task, token and reward.
+_Avoid_: faixa, nível da TK, band

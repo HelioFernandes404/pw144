@@ -75,3 +75,25 @@ TEST_CASE("[market] sell list") {
   REQUIRE(c.marketSell.size() == 9);
   CHECK(c.marketSell[0] == 809u);
 }
+
+TEST_CASE("mode tk and [tk]") {
+  std::string t = kBase;
+  t.replace(t.find("role = \"Nick\""), 13, "role = \"Nick\"\nmode = \"tk\"");
+  CHECK_THROWS(config::loadAccount(write(t), "/repo"));  // [farm] (combat) is required
+  t += "[farm]\nskills = [1111]\n[tk]\ntiers = [\"70-74\"]\nmax_cycles = 3\nshop_index = 3\nfly_min_m = 250\n";
+  auto c = config::loadAccount(write(t), "/repo");
+  CHECK(c.mode == config::AccountConfig::Mode::Tk);
+  CHECK(c.tk.tiers == std::set<std::string>{"70-74"});
+  CHECK(c.tk.maxCycles == 3);
+  CHECK(c.tk.shopIndex == 3);
+  CHECK(c.tk.flyMinM == 250);
+  auto bad = t;
+  bad.replace(bad.find("\"70-74\"]"), 8, "\"99-99\"]");
+  CHECK_THROWS(config::loadAccount(write(bad), "/repo"));
+}
+
+TEST_CASE("repository profile for Account 2 runs TK") {
+  auto c = config::loadAccount(std::filesystem::path(TCG_SOURCE_DIR) / "config/accounts/2.toml", TCG_SOURCE_DIR);
+  CHECK(c.mode == config::AccountConfig::Mode::Tk);
+  CHECK(c.tk.tiers.contains("70-74"));
+}

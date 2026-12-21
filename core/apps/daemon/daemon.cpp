@@ -10,6 +10,7 @@
 #include "features/payload_executor.h"
 #include "features/questing.h"
 #include "features/session.h"
+#include "features/tk.h"
 #include "game/map_mines.h"
 #include "game/market.h"
 #include "game/mobs.h"
@@ -357,7 +358,10 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   features::SessionSupervisor session(acc.session, control, bus, clock, o.observe);
   features::GatheringEngine gathering(acc.route, exec, bus, clock);
   features::HostMonitor hostMonitor({}, exec, bus, clock);
-  const bool farmMode = acc.mode == config::AccountConfig::Mode::Farm;
+  // farmMode: the level infrastructure (data, Navigator, Auto Farm), for Auto Farm/Quest and TK.
+  const bool tkMode = acc.mode == config::AccountConfig::Mode::Tk;
+  const bool levelMode = acc.mode == config::AccountConfig::Mode::Farm;  // Auto Farm / Auto Quest commands
+  const bool farmMode = levelMode || tkMode;
   std::unordered_map<std::uint32_t, game::MonsterTemplate> templates;
   auto farmConfig = acc.farm;
   features::QuestConfig questConfig;
@@ -366,8 +370,9 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   std::unordered_map<std::uint32_t, game::MonsterTemplate> monsterInfo;
   constexpr float kWaterLevel = 216;  // sea surface around the start islands (live probe); per map later
   features::NavConfig navConfig;
-  navConfig.allowFly = true;        // long trips without a good teleport route take off (re/notes/flight.md)
-  game::TeleportNetwork teleports;  // far trips go through teleporters (re/notes/quests.md)
+  navConfig.allowFly = true;                           // long trips without a good teleport route take off (re/notes/flight.md)
+  if (tkMode) navConfig.flyMinWalkM = acc.tk.flyMinM;  // TK flies more (docs/design/phase-0.8-tk.md)
+  game::TeleportNetwork teleports;                     // far trips go through teleporters (re/notes/quests.md)
   if (farmMode) {
     try {
       teleports = game::loadTeleportNetwork(acc.skillTable.parent_path() / "teleporters.json",
@@ -378,9 +383,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     }
     auto mobData = game::loadMobData(acc.original);
     questConfig.catalog = game::loadTaskFile(acc.original / "data" / "tasks.data");
-    // TK 70-74 (Castigo e Louvor, task 8815): token 14311 is sold by NPC 14335 (sell service
-    // 14344, 0-based item index 2, 16000 coins; re/notes/tk.md). Not registered yet: enable
-    // `questConfig.shopOffers[14311] = {14335, 2, 16000};` after the live buy check in tk.md.
+    // TK is its own activity (features/tk.h): Auto Quest leaves its Tasks alone.
+    questConfig.excludedRoots = features::tkRoots();
 
     moves = std::make_shared<game::MoveMap>(acc.original / "maps" / "world" / "movemap");
     terrain = std::make_shared<game::Terrain>(acc.original / "maps" / "world");
@@ -472,6 +476,12 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   features::FarmEngine farm(farmConfig, std::move(templates), exec, bus, clock);
   nav.setHazards(loadHazards(hazardsPath(acc)));
   if (farmMode) questConfig.nav = &nav;
+  auto tkConfig = acc.tk;
+  tkConfig.npcSpawns = questConfig.npcSpawns;
+  tkConfig.mobSpawns = questConfig.mobSpawns;
+  if (tkMode) tkConfig.nav = &nav;
+  features::TkEngine tk(std::move(tkConfig), exec, bus, clock);
+  std::optional<features::HuntRequest> tkHunt;
   std::vector<AiLink> ai;
   for (const auto& w : o.aiWorkers) ai.push_back(AiLink{w.role, w.command, -1, {}, 0, -1'000'000});
   auto aiLink = [&](const std::string& role) -> AiLink* {
@@ -517,6 +527,11 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     if (name == ev::HostDied::kName) {
       log.recordIncident("death", "the character died", dumpPid);
       platform::notify("tcg: character died", "reviving in town, Incident recorded");
+    } else if (name == ev::TkStopped::kName) {
+      auto reason = f.value("reason", "");
+      if (reason != "stopped" && reason != "tier_exit" && reason != "max_cycles")  // the ones that need a look
+        log.recordIncident("tk_" + reason.substr(0, reason.find(':')), reason, dumpPid);
+      platform::notify("tcg: TK stopped", reason);
     } else if (name == ev::FarmStopped::kName && f.value("reason", "").rfind("died_", 0) == 0) {
       platform::notify("tcg: Auto Farm stopped", f.value("reason", ""));
     } else if (name == ev::InventoryFull::kName) {
@@ -572,7 +587,8 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   std::int64_t lastMapRequestMs = -1'000'000, lastMapSentOkMs = -1'000'000;
   std::int64_t nextSnapshotMs = 0, nextPruneMs = clock.monoMs() + 3600'000, memoryWarnMs = 0;
   bool routeWanted = !farmMode && o.startRoute && !o.observe;
-  bool levelWanted = farmMode && o.startRoute && !o.observe;
+  bool levelWanted = levelMode && o.startRoute && !o.observe;
+  bool tkWanted = tkMode && o.startRoute && !o.observe;
   bool questWanted = false;
   bool memoryOk = false;
   int solverPid = 0;
@@ -584,7 +600,10 @@ int run(const Options& o, const std::atomic<bool>& stop) {
               {"mode", o.observe ? "observe" : "active"},
               {"session", session.status()},
               {"gathering", gathering.status()},
-              {"activity", farmMode ? "farm" : "gather"},
+              {"activity", tkMode     ? "tk"
+                           : farmMode ? "farm"
+                                      : "gather"},
+              {"tk", tk.status()},
               {"farm", farm.status()},
               {"quest", quest.status()},
               {"host", hostMonitor.status()},
@@ -772,7 +791,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         session.requestRelog("cli");
         server.send(msg.client, json{{"type", "ok"}}.dump());
       } else if (type == "quest.start" || type == "quest.stop") {  // Auto Quest drives Auto Farm
-        questWanted = type == "quest.start" && farmMode && !o.observe;
+        questWanted = type == "quest.start" && levelMode && !o.observe;
         if (questWanted) {
           levelWanted = false;
           farm.stop("quest_started");
@@ -782,15 +801,26 @@ int run(const Options& o, const std::atomic<bool>& stop) {
           farm.setTargets({});
           questHunt.reset();
         }
-        server.send(msg.client, json{{"type", farmMode ? "ok" : "error"}, {"error", farmMode ? "" : "mode is not level"}}.dump());
+        server.send(msg.client,
+                    json{{"type", levelMode ? "ok" : "error"}, {"error", levelMode ? "" : "mode is not farm"}}.dump());
       } else if (type == "farm.start" || type == "farm.stop") {
-        levelWanted = type == "farm.start" && farmMode && !o.observe;
+        levelWanted = type == "farm.start" && levelMode && !o.observe;
         if (levelWanted && req.value("here", false) && view.host) {
           farm.stop("ground_moved");
           farm.setGround(view.host->position.x, view.host->position.z);
         }
         if (!levelWanted) farm.stop();
-        server.send(msg.client, json{{"type", farmMode ? "ok" : "error"}, {"error", farmMode ? "" : "mode is not level"}}.dump());
+        server.send(msg.client,
+                    json{{"type", levelMode ? "ok" : "error"}, {"error", levelMode ? "" : "mode is not farm"}}.dump());
+      } else if (type == "tk.start" || type == "tk.stop") {  // TK drives Auto Farm for its kills
+        tkWanted = type == "tk.start" && tkMode && !o.observe;
+        if (!tkWanted) {
+          tk.stop();
+          farm.stop("tk_stopped");
+          farm.setTargets({});
+          tkHunt.reset();
+        }
+        server.send(msg.client, json{{"type", tkMode ? "ok" : "error"}, {"error", tkMode ? "" : "mode is not tk"}}.dump());
       } else if (type == "route.start" || type == "route.stop") {
         if (farmMode && type == "route.start") {
           server.send(msg.client, json{{"type", "error"}, {"error", "mode is level"}}.dump());
@@ -1044,6 +1074,39 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         questHunt.reset();
       }
     }
+    // -------- TK (deterministic; no AI in its flow)
+    if (tkWanted && ready && !tk.running()) tk.start(character ? character->level : 0);
+    tk.setPaused(!ready || challenge.active());
+    if (tk.running() && memory && memory->ok() && view.host) {
+      game::GameReader reader(*memory);
+      features::TkView tv{view.host,
+                          character,
+                          vitals && vitals->dead,
+                          reader.money(*view.host),
+                          game::readActiveQuests(*memory, view.host->host),
+                          reader.items(*view.host),
+                          reader.serviceNpcs(*view.host),
+                          reader.motion(*view.host)};
+      if (auto t = reader.taskItems(*view.host); t && tv.items) tv.items->insert(tv.items->end(), t->begin(), t->end());
+      tk.tick(tv);
+      if (!tk.running()) tkWanted = false;  // stopped by itself: stays stopped until tcg tk-start
+      auto h = tk.hunt();
+      if (h && (!tkHunt || !(*tkHunt == *h))) {
+        farm.stop("tk_target");  // ground and targets are set while stopped
+        farm.setTargets(h->tids);
+        farm.setGround(h->x, h->z);
+        tkHunt = h;
+      } else if (!h && tkHunt) {
+        farm.stop("tk_objective_done");
+        farm.setTargets({});
+        tkHunt.reset();
+      }
+    } else if (tkHunt && !tk.running()) {
+      farm.stop("tk_stopped");
+      farm.setTargets({});
+      tkHunt.reset();
+    }
+    if (tkMode && !tkHunt && farm.phase() != features::FarmEngine::Phase::Stopped) farm.stop("tk_service");
     // No task to work on: level normally until one becomes available (level ups unlock tasks).
     bool questIdle = questWanted && quest.phase() == features::QuestEngine::Phase::Idle;
     if (questWanted && !questIdle && !questHunt && farm.phase() != features::FarmEngine::Phase::Stopped)
@@ -1054,7 +1117,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       for (const auto& t : farm.traps()) j.push_back({t.x, t.y, t.z});
       std::ofstream(trapsPath) << j.dump();
     }
-    if ((levelWanted || questHunt || questIdle) && ready && farm.phase() == features::FarmEngine::Phase::Stopped)
+    if ((levelWanted || questHunt || questIdle || tkHunt) && ready && farm.phase() == features::FarmEngine::Phase::Stopped)
       farm.start(character ? character->level : 0);
     farm.setPaused(!ready || challenge.active());
     if (farmMode && farm.phase() != features::FarmEngine::Phase::Stopped && memory && memory->ok() && view.host) {
@@ -1074,7 +1137,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     // The Navigator serves both engines: its advisor and its learned hazards, whoever drives it.
     if (farmMode && memory && memory->ok() && view.host) {
       auto* nl = aiLink("navigator-advisor");
-      nav.setAdvisor(nl && nl->available());
+      nav.setAdvisor(nl && nl->available() && !tkMode);  // TK: no AI in its flow
       if (nav.takeAdviceRequest() && nl && nl->available())
         server.send(nl->client,
                     json{{"type", "nav.advise"},
