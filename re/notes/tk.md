@@ -34,8 +34,10 @@ Demônio), all named `^ffffffCastigo e Louvor`, giver **14335** for 60–79 and 
 - **Children**: 5 containers **8837..8841** (`Por Justiça`), all `+0x9a = 0`, `+0x9b = 0`:
   `0x923c70` starts every sibling when `+0x9b == 0`. Each container has `+0x9c = 1` (fails if a
   child fails) and `+0x9d = 1`: a completed child container completes the parent immediately
-  (`0x924650`). So all five variants go active, and **any one** complete chain (box + 70 kills +
-  wait) finishes 8815.
+  (`0x924650`). [runtime 2026-12-21] Not all five go active: the envoy's "Missão" list offers the
+  five containers and the player picks one; only that container (and the root) becomes active.
+  `taskaccept 8815` (the root) is refused with "Missão não disponível"; accepting the container id
+  is the [hyp] to confirm (the dialog sends the id of the picked list entry, service 0x80000006).
 - Each container 8837..8841 has three children, all started together:
   1. `Louve os Bons` **8948..8952**: method 2, deliver NPC **9426** (`Líder da Vila Perdida`),
      wants **14326 x1** (the Caixa de Brocado given by 8815).

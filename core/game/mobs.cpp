@@ -104,6 +104,8 @@ std::vector<MonsterTemplate> parseMonsterEssence(std::span<const std::byte> b) {
     m.damageMin = at<std::int32_t>(b, r + me::damage_min);
     m.damageMax = at<std::int32_t>(b, r + me::damage_max);
     m.aggressive = at<std::uint32_t>(b, r + me::aggressive) == 1;
+    m.strategy = static_cast<int>(at<std::uint32_t>(b, r + me::strategy));
+    m.attackRange = at<float>(b, r + me::attack_range);
     out.push_back(std::move(m));
   }
   return out;

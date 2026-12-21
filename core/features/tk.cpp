@@ -15,9 +15,22 @@ const std::vector<TkTier>& tkTiers() {
   // list 14344 (tokens 14309..14317 at indices 0..8) [data]. 80-94 (envoy 14347): its sell list
   // was not decoded, the index is a hypothesis. 95+ (two roots, 8820/8821) is left out.
   static const std::vector<TkTier> tiers{
-      {"60-64", 60, 64, 8798, 14309, 14335, 0, 12000},        {"65-69", 65, 69, 8814, 14310, 14335, 1, 14000},
-      {"70-74", 70, 74, 8815, 14311, 14335, 2, 16000, 42871}, {"75-79", 75, 79, 8816, 14312, 14335, 3, 18000},
-      {"80-84", 80, 84, 8817, 14313, 14347, 4, 20000},        {"85-89", 85, 89, 8818, 14314, 14347, 5, 22000},
+      {"60-64", 60, 64, 8798, 14309, 14335, 0, 12000},
+      {"65-69", 65, 69, 8814, 14310, 14335, 1, 14000},
+      {"70-74",
+       70,
+       74,
+       8815,
+       14311,
+       14335,
+       2,
+       16000,
+       42871,
+       9426,
+       {{8837, 7008}, {8838, 7059}, {8839, 7048}, {8840, 7043}, {8841, 7054}}},
+      {"75-79", 75, 79, 8816, 14312, 14335, 3, 18000},
+      {"80-84", 80, 84, 8817, 14313, 14347, 4, 20000},
+      {"85-89", 85, 89, 8818, 14314, 14347, 5, 22000},
       {"90-94", 90, 94, 8819, 14315, 14347, 6, 24000},
   };
   return tiers;
@@ -178,6 +191,24 @@ TkStep rootStep(const TkFacts& f, const TkConfig& c, const std::vector<game::Act
 
 }  // namespace
 
+std::uint32_t chooseVariant(const TkTier& tier, const TkConfig& c) {
+  if (tier.variants.empty()) return tier.root;
+  for (const auto& v : tier.variants)
+    if (v.monster == c.variant) return v.container;
+  // The monster spawn nearest the box NPC (the box comes first, the kills right after); ties: list order.
+  const auto box = c.npcSpawns.find(tier.boxNpc);
+  std::uint32_t best = tier.variants.front().container;
+  double bestD = 1e18;
+  for (const auto& v : tier.variants) {
+    auto mob = c.mobSpawns.find(v.monster);
+    if (box == c.npcSpawns.end() || mob == c.mobSpawns.end()) continue;
+    for (const auto& b : box->second)
+      for (const auto& m : mob->second)
+        if (double d = std::hypot(b.x - m.x, b.z - m.z); d < bestD) bestD = d, best = v.container;
+  }
+  return best;
+}
+
 TkStep decideTk(const TkFacts& f, const TkConfig& c) {
   if (f.deathsThisCycle >= c.maxDeaths) return stopStep("too_many_deaths");
   if (f.active) {
@@ -196,7 +227,7 @@ TkStep decideTk(const TkFacts& f, const TkConfig& c) {
   s.npc = tier->envoy;
   if (countOf(tier->token, f.items) >= 1) {
     s.kind = TkStep::Kind::Accept;
-    s.task = tier->root;
+    s.task = chooseVariant(*tier, c);
     return s;
   }
   if (f.money < tier->price + c.moneyMargin) return stopStep("no_money", tier);

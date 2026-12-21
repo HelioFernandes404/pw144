@@ -230,8 +230,8 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
 
   auto& tk = section(doc, "tk", false);
   onlyKeys(tk, "tk",
-           {"tiers", "max_cycles", "max_deaths", "money_margin", "shop_index", "fly_min_m", "wait_margin_s", "hunt_radius_m",
-            "hunt_rotate_s", "hunt_stall_s", "travel_timeout_s", "wait_return_cap_s"});
+           {"tiers", "variant", "max_cycles", "max_deaths", "money_margin", "shop_index", "fly_min_m", "wait_margin_s",
+            "hunt_radius_m", "hunt_rotate_s", "hunt_stall_s", "travel_timeout_s", "wait_return_cap_s"});
   if (auto* arr = tk["tiers"].as_array()) {
     c.tk.tiers.clear();
     for (auto& e : *arr) {
@@ -241,6 +241,13 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
       if (!known) bad("tk", "tiers: unknown Tier '" + n.value_or("?") + "'");
       c.tk.tiers.insert(*n);
     }
+  }
+  if (auto vr = opt<std::int64_t>(tk, "tk", "variant", 0); vr != 0) {
+    bool known = false;
+    for (const auto& t : features::tkTiers())
+      for (const auto& v : t.variants) known |= v.monster == static_cast<std::uint32_t>(vr);
+    if (!known) bad("tk", "variant must be the monster tid of a Por Justiça choice (or 0 = nearest)");
+    c.tk.variant = static_cast<std::uint32_t>(vr);
   }
   c.tk.maxCycles = static_cast<int>(opt<std::int64_t>(tk, "tk", "max_cycles", c.tk.maxCycles));
   if (c.tk.maxCycles < 0) bad("tk", "max_cycles must be >= 0 (0 = no limit)");

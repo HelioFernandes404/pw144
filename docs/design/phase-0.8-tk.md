@@ -24,9 +24,12 @@ Incidents this phase records.
    - TK delivered → start again.
 
    The loop needs no stored progress, so it resumes after a relog or daemon restart.
-4. **Sub-task choice (5 "Por Justiça" containers).** Decided after the first live check (are all
-   five active, or one?). Until then the code works on the active container with the most
-   progress, ties broken by list order, and never mixes containers.
+4. **Sub-task choice (5 "Por Justiça" containers).** Settled live: the player picks one at the
+   envoy ("Missão" → "Castigo e Louvor" → one of five monsters), and only that container becomes
+   active. TK accepts the container id (`taskaccept 8837+k`), never the root (refused: "Missão não
+   disponível"). Choice: `[tk] variant` (monster tid), else the monster spawn nearest the box NPC
+   (9426); for 70–74 that is the Rato Infernal Ressuscitado (8838), ~220 m from the Líder. The
+   reward of the root is the same whatever the choice (81000 exp, 16200 SP, 42871 x2).
 5. **Order:** buy → accept (the wait clock starts) → box to the Líder da Vila Perdida (9426) →
    70 kills → back to the envoy (14335), wait there if the timer has not run out → turn in.
    The real timer (1200 s in the data, "60 minutos" in the text) is checked live.
@@ -76,3 +79,7 @@ Incidents this phase records.
    To capture next: which tab/item, what becomes active, whether the item is then used or the
    task starts by itself. A Payload send hook (log of `send_game_data` 0x8c1040) would capture
    the exact packet the Client sends.
+4. Manual accept (user, 16:26Z): token bought in the shop window, then "Missão" → "Castigo e
+   Louvor" → five monsters to choose. Chose Chefe sem Cabeça: active = 8815, 8837 (Por Justiça),
+   8948 (box), 8842 (kill 7008 x70), 8847 (wait). Only the chosen container is active. TK resumed
+   it from memory (`tk-start`): box step to 9426.

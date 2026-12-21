@@ -24,16 +24,25 @@
 
 namespace tcg::features {
 
+// One "Por Justiça" choice: the player picks it at the envoy (live 2026-12-21); accepting the
+// container makes the root and only that container active.
+struct TkVariant {
+  std::uint32_t container = 0;
+  std::uint32_t monster = 0;  // its kill objective
+};
+
 // One level band of TK (re/notes/tk.md, "Task tree").
 struct TkTier {
   std::string name;  // "70-74"
   int levelMin = 0, levelMax = 0;
-  std::uint32_t root = 0;    // root Task
-  std::uint32_t token = 0;   // item needed to accept (Sinal de Prêmio e Castigo N)
-  std::uint32_t envoy = 0;   // NPC that sells the token, gives TK and takes the wait step
-  int shopIndex = 0;         // 0-based index of the token in the envoy's sell list
-  int price = 0;             // coins
-  std::uint32_t reward = 0;  // item the root awards (a cycle without it failed); 0 = not decoded
+  std::uint32_t root = 0;             // root Task
+  std::uint32_t token = 0;            // item needed to accept (Sinal de Prêmio e Castigo N)
+  std::uint32_t envoy = 0;            // NPC that sells the token, gives TK and takes the wait step
+  int shopIndex = 0;                  // 0-based index of the token in the envoy's sell list
+  int price = 0;                      // coins
+  std::uint32_t reward = 0;           // item the root awards (a cycle without it failed); 0 = not decoded
+  std::uint32_t boxNpc = 0;           // takes the box (Louve os Bons)
+  std::vector<TkVariant> variants{};  // empty: not decoded, the root itself is accepted
 };
 
 // Every Tier from the client data; only `TkConfig::tiers` are run.
@@ -43,6 +52,7 @@ std::set<std::uint32_t> tkRoots();
 
 struct TkConfig {
   std::set<std::string> tiers{"70-74"};  // enabled Tier names
+  std::uint32_t variant = 0;             // monster tid of the variant to pick; 0 = the one nearest the box NPC
   int maxCycles = 0;                     // 0 = no limit
   int maxDeaths = 3;                     // deaths in one cycle
   int moneyMargin = 20'000;              // kept on top of the token price (teleport fees)
@@ -97,6 +107,9 @@ struct TkStep {
   // Same key = same step (progress inside a Hunt does not change it).
   std::string key() const;
 };
+
+// The container to accept: TkConfig::variant, else the monster spawn nearest the box NPC.
+std::uint32_t chooseVariant(const TkTier& tier, const TkConfig& c);
 
 // The next step for this state; Stop carries the reason. Pure: same facts, same step.
 TkStep decideTk(const TkFacts& f, const TkConfig& c);

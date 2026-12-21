@@ -97,3 +97,12 @@ TEST_CASE("repository profile for Account 2 runs TK") {
   CHECK(c.mode == config::AccountConfig::Mode::Tk);
   CHECK(c.tk.tiers.contains("70-74"));
 }
+
+TEST_CASE("[tk] variant must be a Por Justiça monster") {
+  std::string t = kBase;
+  t.replace(t.find("role = \"Nick\""), 13, "role = \"Nick\"\nmode = \"tk\"");
+  t += "[farm]\nskills = [1111]\n[tk]\nvariant = 7059\n";
+  CHECK(config::loadAccount(write(t), "/repo").tk.variant == 7059);
+  t.replace(t.find("7059"), 4, "1234");
+  CHECK_THROWS(config::loadAccount(write(t), "/repo"));
+}

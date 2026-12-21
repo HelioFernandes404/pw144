@@ -92,8 +92,20 @@ TEST_CASE("tk decide: a token in the pack is accepted at the envoy") {
   x.items = {{3, 14311, 1}};
   auto s = x.decide();
   CHECK(s.kind == Kind::Accept);
-  CHECK(s.task == 8815);
+  CHECK(s.task == 8837);  // the "Por Justiça" choice is accepted, not the root (live 2026-12-21)
   CHECK(s.npc == 14335);
+  features::TkConfig rat;
+  rat.variant = 7059;
+  CHECK(x.decide(rat).task == 8838);
+}
+
+TEST_CASE("tk decide: the variant whose monsters spawn nearest the box NPC") {
+  Facts x;
+  x.items = {{3, 14311, 1}};
+  features::TkConfig c;
+  c.npcSpawns = {{9426, {{2382, 0, -742}}}};
+  c.mobSpawns = {{7008, {{1800, 0, -670}}}, {7059, {{2600, 0, -760}}}, {7048, {{2100, 0, 300}}}};
+  CHECK(x.decide(c).task == 8838);  // the rats, ~220 m from the Líder
 }
 
 TEST_CASE("tk decide: stop conditions") {
@@ -267,7 +279,7 @@ TEST_CASE("tk engine: buy, then accept, from the state in memory") {
   r.tick();
   r.tick();
   r.tick(2000);
-  CHECK(r.exec.last() == "accept 8815");
+  CHECK(r.exec.last() == "accept 8839");  // 7048 spawns nearest the box NPC in the rig
   r.v.items = std::vector<game::InventoryItem>{{0, 14326, 1}};
   r.v.active = accepted();
   r.tick();
