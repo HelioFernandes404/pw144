@@ -160,11 +160,6 @@ LevelKit::LevelKit(const Services& s, Flight flight) : s_(s), trapsPath_(s.acc.r
   farmConfig.reachable = [moves = moves_](float ax, float az, float bx, float bz) {
     return moves->connected(ax, az, bx, bz).value_or(!moves->covers(ax, az));
   };
-  farmConfig.route = [plan = navConfig.plan](float ax, float az, float bx, float bz) {
-    std::vector<std::pair<float, float>> out;
-    for (const auto& l : plan(ax, az, bx, bz, {})) out.emplace_back(l.x, l.z);
-    return out;
-  };
   features::GroundFilter gf;  // candidates around the configured ground (one island)
   gf.xMin = acc.farm.x - farmConfig.groundMaxDistM - 200;
   gf.xMax = acc.farm.x + farmConfig.groundMaxDistM + 200;
@@ -182,8 +177,7 @@ LevelKit::LevelKit(const Services& s, Flight flight) : s_(s), trapsPath_(s.acc.r
   farmConfig.skillTable = game::loadSkillTable(acc.skillTable);
 
   nav_ = std::make_unique<features::Navigator>(navConfig, s.exec, s.bus, s.clock);
-  farmConfig.nav = nav_.get();
-  farm_ = std::make_unique<features::FarmEngine>(farmConfig, std::move(templates), s.exec, s.bus, s.clock);
+  farm_ = std::make_unique<features::FarmEngine>(farmConfig, std::move(templates), *nav_, s.exec, s.bus, s.clock);
   nav_->setHazards(loadHazards(hazardsPath(acc)));
   if (std::ifstream in(trapsPath_); in) {
     auto j = json::parse(in, nullptr, false);

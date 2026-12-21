@@ -78,14 +78,9 @@ struct FarmConfig {
   float escapeStepM = 15;       // then walk this far, a different compass direction each time
   std::int64_t escapeMs = 6000;
   std::int64_t recallHoldMs = 15'000;  // stand still while Portal da Cidade casts (~10 s)
-  std::int64_t returnStuckMs = 45'000;
-  // Walkable route (x, z waypoints) from a to b, e.g. game::MoveMap::route; empty when unknown.
-  std::function<std::vector<std::pair<float, float>>(float, float, float, float)> route;
-  double waypointM =
-      5;  // a route waypoint counts as reached this close  // no 3 m closer to the ground in this long: stuck on the way back
-  int recallSkill = 167;   // Portal da Cidade: when stepping out fails twice, go back to town
-  float trapClearM = 45;   // and keep the hunting ground's centre this far from it
-  float trapRadiusM = 30;  // and ignore mobs this close to the spot that trapped the character
+  int recallSkill = 167;               // Portal da Cidade: when stepping out fails twice, go back to town
+  float trapClearM = 45;               // and keep the hunting ground's centre this far from it
+  float trapRadiusM = 30;              // and ignore mobs this close to the spot that trapped the character
   // Death: HostMonitor revives in town; then meditate, walk back with the level band lowered by 1
   // for deathPenaltyMs. maxDeathsInRow deaths with fewer than killsToClearDeaths kills between: stop.
   int maxDeathsInRow = 3;
@@ -101,10 +96,7 @@ struct FarmConfig {
   std::vector<GroundCandidate> grounds;
   int groundTooLowBy = 2;
   double groundMaxDistM = 800, groundMinRadiusM = 40;
-  // The way back to the ground goes through the Navigator (legs, hazards, recall, advisor) when
-  // set; it replaces the route / escape / ground-near ladder below.
-  std::int64_t landRetryMs = 5000;  // landing toggle retry while still in the air before a fight
-  Navigator* nav = nullptr;
+  std::int64_t landRetryMs = 5000;       // landing toggle retry while still in the air before a fight
   std::int64_t navRetryMs = 2 * 60'000;  // after a failed trip: stand, then try again
   // Whether the character can walk from (ax, az) to (bx, bz): same island. Unset: always.
   std::function<bool(float ax, float az, float bx, float bz)> reachable;
@@ -150,8 +142,9 @@ class FarmEngine {
  public:
   enum class Phase { Stopped, Paused, Seeking, Fighting, Resting, Returning, Looting, Fleeing, Dead };
 
-  FarmEngine(FarmConfig config, std::unordered_map<std::uint32_t, game::MonsterTemplate> templates, ActionExecutor& executor,
-             observability::EventBus& bus, const platform::Clock& clock);
+  // The way back to the ground goes through the Navigator (legs, hazards, recall, advisor).
+  FarmEngine(FarmConfig config, std::unordered_map<std::uint32_t, game::MonsterTemplate> templates, Navigator& nav,
+             ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock);
 
   void start(int level = 0);
   void stop(const std::string& reason = "stopped");
@@ -205,6 +198,7 @@ class FarmEngine {
   std::set<std::uint32_t> onlyTids_;
   std::unordered_map<std::uint32_t, game::MonsterTemplate> templates_;
   std::int64_t lastLandMs_ = -1'000'000;
+  Navigator& nav_;
   ActionExecutor& exec_;
   observability::EventBus& bus_;
   const platform::Clock& clock_;
@@ -234,12 +228,6 @@ class FarmEngine {
   int unreachableRow_ = 0, escapes_ = 0;
   std::int64_t escapeUntilMs_ = 0;
   int escapeFailures_ = 0;
-  std::int64_t returnProgressMs_ = 0;
-  double returnBest_ = 0;
-  int returnStalls_ = 0;
-  bool returnEscape_ = false;
-  std::vector<std::pair<float, float>> route_;
-  std::size_t routeIdx_ = 0;
   std::int64_t recallHoldUntilMs_ = 0;
   platform::Vec3 escapeFrom_{};
   std::vector<platform::Vec3> traps_;

@@ -9,9 +9,9 @@ namespace tcg::features {
 
 namespace ev = tcg::events;
 
-FarmEngine::FarmEngine(FarmConfig config, std::unordered_map<std::uint32_t, game::MonsterTemplate> templates,
+FarmEngine::FarmEngine(FarmConfig config, std::unordered_map<std::uint32_t, game::MonsterTemplate> templates, Navigator& nav,
                        ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
-    : c_(std::move(config)), templates_(std::move(templates)), exec_(executor), bus_(bus), clock_(clock) {}
+    : c_(std::move(config)), templates_(std::move(templates)), nav_(nav), exec_(executor), bus_(bus), clock_(clock) {}
 
 const char* FarmEngine::phaseName(Phase p) {
   switch (p) {
@@ -55,7 +55,7 @@ void FarmEngine::stop(const std::string& reason) {
   phase_ = Phase::Stopped;
   target_ = 0;
   // Only our own trip: the quest engine may already be walking with the same Navigator.
-  if (c_.nav && navUsed_ && c_.nav->purpose() == "farm") c_.nav->cancel();
+  if (navUsed_ && nav_.purpose() == "farm") nav_.cancel();
   navUsed_ = navSwitched_ = false;
   navRetryAtMs_ = 0;
   bus_.emit(ev::FarmStopped{reason, kills_, expTotal_, (clock_.monoMs() - startedMs_) / 1000});
@@ -292,7 +292,7 @@ void FarmEngine::tick(const FarmView& v) {
 
   // Skills and attacks are refused in the air ("status atual"): outside a flight of the Navigator's
   // own, land first and fight on the ground.
-  if (v.motion && v.motion->env == 2 && !(c_.nav && c_.nav->flying())) {
+  if (v.motion && v.motion->env == 2 && !nav_.flying()) {
     if (now - lastLandMs_ >= c_.landRetryMs) {
       lastLandMs_ = now;
       exec_.stop();
@@ -352,69 +352,16 @@ void FarmEngine::tick(const FarmView& v) {
       }
       return;
     }
-    case Phase::Returning: {
-      if (attacker) {
-        returnProgressMs_ = 0;
-        route_.clear();
-        return engage(*attacker, me, *v.host, true);
-      }
-      if (c_.nav && navUsed_ && c_.nav->flying()) {
-        // A flight of ours: let the Navigator finish it (straight to the ground, then land).
-      } else if (dist2d(v.host->position, c_.x, c_.z) <= c_.radiusM * 0.5) {
+    case Phase::Returning:
+      if (attacker) return engage(*attacker, me, *v.host, true);
+      // A flight of ours: let the Navigator finish it (straight to the ground, then land).
+      if (!(navUsed_ && nav_.flying()) && dist2d(v.host->position, c_.x, c_.z) <= c_.radiusM * 0.5) {
         phase_ = Phase::Seeking;
-        returnProgressMs_ = 0;
-        returnStalls_ = 0;
-        route_.clear();
-        if (c_.nav && navUsed_) c_.nav->cancel();
+        if (navUsed_) nav_.cancel();
         navUsed_ = navSwitched_ = false;
         return;
       }
-      if (c_.nav) return navigateBack(v, me, now);
-      // Following a walkable route around an obstacle: one waypoint at a time.
-      while (routeIdx_ < route_.size() &&
-             dist2d(v.host->position, route_[routeIdx_].first, route_[routeIdx_].second) <= c_.waypointM) {
-        ++routeIdx_;
-        returnProgressMs_ = 0;
-      }
-      if (routeIdx_ >= route_.size()) route_.clear();
-      double tx = route_.empty() ? c_.x : route_[routeIdx_].first, tz = route_.empty() ? c_.z : route_[routeIdx_].second;
-      double d = dist2d(v.host->position, tx, tz);
-      if (returnProgressMs_ == 0 || d < returnBest_ - 3) returnProgressMs_ = now, returnBest_ = d;
-      if (now - returnProgressMs_ > c_.returnStuckMs) {
-        // Against a wall on the way back: walk around it on the movemap; else step aside; at last,
-        // hunt somewhere near or go back to town.
-        returnProgressMs_ = 0;
-        ++returnStalls_;
-        if (returnStalls_ == 1 && c_.route) {
-          route_ = c_.route(v.host->position.x, v.host->position.z, static_cast<float>(c_.x), static_cast<float>(c_.z));
-          routeIdx_ = 0;
-          if (!route_.empty()) {
-            lastMoveMs_ = now - c_.moveReissueMs;
-            bus_.emit(ev::FarmTargetSkipped{0, 0, "route"});
-            return;
-          }
-        }
-        route_.clear();
-        phase_ = Phase::Seeking;
-        if (returnStalls_ >= 3) {
-          returnStalls_ = 0;
-          if (groundNear(v, me)) return;  // the way back is blocked: hunt where we are instead
-          exec_.castSkill(c_.recallSkill);
-          recallHoldUntilMs_ = now + c_.recallHoldMs;  // any move cancels the cast
-          bus_.emit(ev::FarmTargetSkipped{0, 0, "recall"});
-          return;
-        }
-        startEscape(v.host->position, now);
-        returnEscape_ = true;  // a wall on the way, not a pit: no trap if it fails
-        bus_.emit(ev::FarmTargetSkipped{0, 0, "escape"});
-        return;
-      }
-      if (now - lastMoveMs_ >= c_.moveReissueMs) {
-        lastMoveMs_ = now;
-        exec_.moveTo({static_cast<float>(tx), v.host->position.y, static_cast<float>(tz)});
-      }
-      return;
-    }
+      return navigateBack(v, me, now);
     case Phase::Looting:
       if (attacker) {
         lootId_ = 0;
@@ -425,10 +372,6 @@ void FarmEngine::tick(const FarmView& v) {
     default: return;
   }
   if (now < escapeUntilMs_ && !attacker) return;  // walking out of a stuck spot
-  if (escapeUntilMs_ > 0 && returnEscape_) {
-    escapeUntilMs_ = 0;
-    returnEscape_ = false;
-  }
   if (escapeUntilMs_ > 0) {
     escapeUntilMs_ = 0;
     const auto& p = v.host->position;
@@ -505,7 +448,6 @@ bool FarmEngine::changeGround(const FarmView& v, const game::Character& me) {
 
 void FarmEngine::navigateBack(const FarmView& v, const game::Character& me, std::int64_t now) {
   if (!v.host) return;
-  auto& nav = *c_.nav;
   if (now < navRetryAtMs_) return;  // a trip failed: stand a while (hazards learned, maybe a recall)
   if (!navUsed_ && c_.reachable &&
       !c_.reachable(v.host->position.x, v.host->position.z, static_cast<float>(c_.x), static_cast<float>(c_.z))) {
@@ -517,18 +459,18 @@ void FarmEngine::navigateBack(const FarmView& v, const game::Character& me, std:
     if (switched) return;
   }
   if (!navUsed_ || navX_ != c_.x || navZ_ != c_.z) {
-    nav.go(static_cast<float>(c_.x), static_cast<float>(c_.z), "farm", v.host->position);
+    nav_.go(static_cast<float>(c_.x), static_cast<float>(c_.z), "farm", v.host->position);
     navUsed_ = true;
     navX_ = c_.x;
     navZ_ = c_.z;
   }
-  auto st = nav.tick({v.host->position, v.motion});
+  auto st = nav_.tick({v.host->position, v.motion});
   if (st == Navigator::Status::Arrived) {
     navUsed_ = false;
     phase_ = Phase::Seeking;
   } else if (st == Navigator::Status::Failed) {
     navUsed_ = false;
-    nav.cancel();
+    nav_.cancel();
     bus_.emit(ev::FarmTargetSkipped{0, 0, "nav_failed"});
     if (!navSwitched_ && groundNear(v, me)) {  // once: hunt somewhere reachable from here
       navSwitched_ = true;
