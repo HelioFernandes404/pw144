@@ -12,7 +12,7 @@ TEST_CASE("navigator blob fits the MoveTo body exactly") {
 }
 
 TEST_CASE("patching the original executable is deterministic") {
-  std::filesystem::path exe = "/home/helio/The Classic Games/The Classic PW 1.4.4/ELEMENTCLIENT.EXE";
+  std::filesystem::path exe = "/home/helio/pw144/The Classic PW 1.4.4/ELEMENTCLIENT.EXE";
   if (!std::filesystem::exists(exe)) SKIP("original executable not available");
   std::ifstream in(exe, std::ios::binary);
   std::vector<char> raw((std::istreambuf_iterator<char>(in)), {});

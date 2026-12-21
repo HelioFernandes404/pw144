@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Rota — mapa ao vivo</title>
+<style>
+  :root { --bg:#0f1114; --panel:#171a1f; --card:#1e2229; --line:#2a2f38; --text:#e3e6eb; --muted:#8b93a0;
+          --ok:#5fd38d; --bad:#ff6b6b; --warn:#f2c14e; --sky:#4fc3f7; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.45 system-ui, sans-serif;
+         display:grid; grid-template-columns:1fr 360px; height:100vh; overflow:hidden; }
+  main { position:relative; }
+  #map { width:100%; height:100%; display:block; cursor:grab; background:#2b2a26; }
+  .toolbar { position:absolute; top:12px; left:12px; display:flex; gap:6px; flex-wrap:wrap; }
+  .toolbar button { background:rgba(20,22,26,.85); color:var(--text); border:1px solid var(--line); border-radius:6px;
+                    padding:5px 10px; font:inherit; cursor:pointer; backdrop-filter:blur(4px); }
+  .toolbar button.on { border-color:var(--sky); color:var(--sky); }
+  .tools { position:absolute; bottom:44px; left:12px; display:flex; gap:6px; align-items:center; flex-wrap:wrap;
+           background:rgba(20,22,26,.88); border:1px solid var(--line); border-radius:8px; padding:6px; backdrop-filter:blur(4px); }
+  .tools button { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 10px; font:inherit; cursor:pointer; }
+  .tools button.on { border-color:var(--warn); color:var(--warn); }
+  .tools button.save { border-color:var(--ok); color:var(--ok); }
+  .tools button.save.dirty { background:var(--ok); color:#111; font-weight:600; }
+  .tools .msg { color:var(--muted); font-size:12px; padding:0 6px; max-width:420px; }
+  #pt { position:absolute; display:none; background:rgba(15,17,20,.96); border:1px solid var(--line); border-radius:8px; padding:8px; font-size:12px; }
+  #pt input { width:70px; background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:4px; padding:3px 5px; font:inherit; }
+  #pt button { background:var(--card); color:var(--text); border:1px solid var(--line); border-radius:4px; padding:3px 8px; font:inherit; cursor:pointer; margin-left:4px; }
+  #banner { position:absolute; top:12px; right:12px; padding:6px 12px; border-radius:6px; font-weight:600; display:none; }
+  #banner.bad { display:block; background:rgba(255,107,107,.9); color:#111; }
+  #tip { position:absolute; pointer-events:none; background:rgba(15,17,20,.92); border:1px solid var(--line);
+         border-radius:6px; padding:5px 8px; font-size:12px; display:none; white-space:nowrap; }
+  aside { background:var(--panel); border-left:1px solid var(--line); overflow:auto; padding:14px; }
+  h1 { font-size:16px; margin:0 0 2px; }
+  .sub { color:var(--muted); font-size:12px; margin-bottom:12px; }
+  .cards { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:8px 10px; }
+  .card b { display:block; color:var(--muted); font-weight:500; font-size:11px; text-transform:uppercase; letter-spacing:.05em; }
+  .card span { font-size:15px; font-weight:600; }
+  .card.wide { grid-column:1 / -1; }
+  .bar { height:6px; background:#2a2f38; border-radius:3px; margin-top:5px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--ok); }
+  h2 { font-size:11px; text-transform:uppercase; letter-spacing:.07em; color:var(--muted); margin:18px 0 8px; }
+  .legend { display:grid; grid-template-columns:1fr 1fr; gap:4px 10px; font-size:12px; }
+  .legend span { display:flex; align-items:center; gap:6px; }
+  .sw { width:12px; height:12px; border-radius:3px; flex:none; border:1px solid #0008; }
+  ol { list-style:none; padding:0; margin:0; font-size:12px; }
+  ol li { padding:4px 0; border-bottom:1px solid var(--line); display:flex; gap:8px; }
+  ol li time { color:var(--muted); font-variant-numeric:tabular-nums; flex:none; }
+  .ok { color:var(--ok); } .bad { color:var(--bad); } .warn { color:var(--warn); }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="map"></canvas>
+  <div class="toolbar">
+    <button id="bFollow" class="on">Seguir personagem</button>
+    <button id="bArea">Ver área</button>
+    <button id="bAll">Todas as minas</button>
+    <button id="bWay">Pontos fixos</button>
+    <button id="bTimers" class="on">Cronômetros</button>
+  </div>
+  <div class="tools">
+    <button id="tTrail" title="Clique para pôr pontos; duplo clique ou Enter termina; Backspace desfaz o último; Esc cancela">Desenhar trilha</button>
+    <button id="tAvoid" title="Clique em volta da montanha; duplo clique ou Enter fecha a área">Área a evitar</button>
+    <button id="tEdit" title="Arraste um ponto (trilha, área ou ponto fixo) para mover; clique para altura ou remover; duplo clique numa linha cria um ponto">Editar pontos</button>
+    <button id="tErase" title="Clique numa trilha ou área para apagá-la">Apagar</button>
+    <button id="tDone" class="save" style="display:none">✓ Concluir</button>
+    <button id="tCancel" style="display:none">✕ Cancelar</button>
+    <button id="tSave" class="save">Salvar</button>
+    <span class="msg" id="tMsg"></span>
+  </div>
+  <div id="pt"><span id="ptAltRow">Altura acima do chão: <input id="ptAlt" type="number" min="0" max="300" step="5" placeholder="padrão"> m</span>
+    <button id="ptOk">OK</button><button id="ptDel">Remover ponto</button></div>
+  <div id="banner"></div>
+  <div id="tip"></div>
+</main>
+<aside>
+  <h1 id="title">Rota</h1>
+  <div class="sub" id="sub"></div>
+  <div class="cards" id="cards"></div>
+  <h2>Legenda</h2>
+  <div class="legend" id="legend"></div>
+  <h2>Eventos</h2>
+  <ol id="events"></ol>
+</aside>
+<script>
+// World ↔ map art: 8 x 11 tiles of 1024 px, 1 px = 1 m; x grows east, z grows north (up).
+const X0 = -4096, Z0 = 5632, TILE = 1024, COLS = 8, ROWS = 11;
+const COLORS = { 3077:'#d49a54', 3082:'#7fb2e5', 3087:'#c08cf0', 3092:'#f0704f' };
+const EV = {
+  'gathering.gathered': ['ok', m => `coletou ${m.name}`],
+  'gathering.failed': ['bad', m => `falhou ${m.name}: ${m.reason}`],
+  'gathering.started': ['', m => `indo coletar ${m.name}`],
+  'route.target_chosen': ['', m => `alvo ${m.name} a ${Math.round(m.distance_m)} m`],
+  'route.mine_gone': ['warn', m => `${m.name} perdida: ${m.reason}`],
+  'route.evade': ['warn', m => `atacado (−${m.lost} HP), subindo`],
+  'route.fallback': ['warn', m => m.patrol ? 'sem lista de minas: pontos fixos' : 'lista de minas voltou'],
+  'route.session_started': ['', () => 'Rota iniciada'],
+  'route.session_ended': ['', m => `Rota encerrada (${m.gathered} ok, ${m.failed} falhas)`],
+  'route.waypoint_reached': ['', () => 'chegou num ponto fixo'],
+  'nav.fly_started': ['', m => `voo a ${Math.round(m.altitude)} m`],
+  'nav.fly_failed': ['bad', m => `voo falhou: ${m.reason}`],
+  'nav.stuck': ['warn', m => `travado: ${m.action || m.signal || ''}`],
+  'challenge.opened': ['warn', () => 'desafio aberto'],
+  'challenge.closed': ['', m => `desafio ${m.outcome === 'solved' ? 'resolvido' : m.outcome}`],
+  'host.died': ['bad', () => 'MORREU'],
+  'session.in_world': ['ok', () => 'entrou no jogo'],
+  'session.lost': ['bad', () => 'caiu do jogo'],
+  'incident.recorded': ['warn', m => `incidente: ${m.kind}`],
+};
+const cv = document.getElementById('map'), cx = cv.getContext('2d'), tip = document.getElementById('tip');
+const opt = { follow:true, all:false, way:false, timers:true };
+let S = null, view = null, drag = null, fetchedAt = 0;
+// Editable layers: a local copy of the profile's trails/avoid, saved with the Save button.
+let L = null, dirty = false, tool = null, draft = null, sel = null, moving = null, mouseW = null;
+const tiles = {};
+
+function tileImg(r, c) {
+  const k = `${String(r).padStart(2,'0')}${c}`;
+  if (!tiles[k]) { tiles[k] = new Image(); tiles[k].src = `/tiles/${k}.jpg`; }
+  return tiles[k];
+}
+const R = () => devicePixelRatio;
+const sx = x => cv.width / 2 + (x - view.cx) * view.scale;
+const sy = z => cv.height / 2 - (z - view.cz) * view.scale;
+const wx = px => view.cx + (px - cv.width / 2) / view.scale;
+const wz = py => view.cz - (py - cv.height / 2) / view.scale;
+
+function fitArea() {
+  const pts = S.area.length ? S.area : S.waypoints;
+  if (!pts.length) return;
+  const xs = pts.map(p => p[0]), zs = pts.map(p => p[1]);
+  const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...zs) - Math.min(...zs);
+  view = { cx:(Math.max(...xs) + Math.min(...xs)) / 2, cz:(Math.max(...zs) + Math.min(...zs)) / 2,
+           scale:Math.min(cv.width / (w * 1.15), cv.height / (h * 1.15)) };
+}
+
+function mmss(s) { s = Math.max(0, Math.round(s)); return `${String(Math.floor(s / 60)).padStart(2,'0')}:${String(s % 60).padStart(2,'0')}`; }
+
+function visibleMines() {
+  const wanted = new Set(S.mine_tids);
+  const elapsed = (performance.now() - fetchedAt) / 1000;
+  return (S.mines || []).filter(m => opt.all || !wanted.size || wanted.has(m[2]))
+                        .map(([x, z, tid, rem]) => ({ x, z, tid, rem: rem > 0 ? Math.max(0, rem - elapsed) : 0 }));
+}
+
+function path(pts) { cx.beginPath(); pts.forEach((p, i) => (i ? cx.lineTo : cx.moveTo).call(cx, sx(p[0]), sy(p[1]))); cx.closePath(); }
+
+function draw() {
+  const w = cv.clientWidth * R(), h = cv.clientHeight * R();
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  if (!S) return;
+  if (!view) fitArea();
+  if (!view) return;
+  const st = S.status || {}, r = R();
+  if (opt.follow && st.position) { view.cx = st.position[0]; view.cz = st.position[2]; }
+  cx.fillStyle = '#2b2a26'; cx.fillRect(0, 0, cv.width, cv.height);
+  // Map art
+  cx.imageSmoothingQuality = 'high';
+  const c0 = Math.max(0, Math.floor((wx(0) - X0) / TILE)), c1 = Math.min(COLS - 1, Math.floor((wx(cv.width) - X0) / TILE));
+  const r0 = Math.max(0, Math.floor((Z0 - wz(0)) / TILE)), r1 = Math.min(ROWS - 1, Math.floor((Z0 - wz(cv.height)) / TILE));
+  for (let rr = r0; rr <= r1; rr++) for (let cc = c0; cc <= c1; cc++) {
+    const img = tileImg(rr, cc);
+    if (img.complete && img.naturalWidth) cx.drawImage(img, sx(X0 + cc * TILE), sy(Z0 - rr * TILE), TILE * view.scale + 1, TILE * view.scale + 1);
+  }
+  // Area: dim what is outside it
+  if (S.area.length) {
+    cx.save(); cx.beginPath(); cx.rect(0, 0, cv.width, cv.height);
+    S.area.forEach((p, i) => (i ? cx.lineTo : cx.moveTo).call(cx, sx(p[0]), sy(p[1]))); cx.closePath();
+    cx.fillStyle = 'rgba(10,12,16,.45)'; cx.fill('evenodd'); cx.restore();
+    path(S.area); cx.strokeStyle = '#f2c14e'; cx.lineWidth = 2 * r; cx.setLineDash([10 * r, 6 * r]); cx.stroke(); cx.setLineDash([]);
+  }
+  drawLayers();
+  // Waypoints
+  const WP = L ? L.waypoints : S.waypoints;
+  if (opt.way && WP.length) {
+    path(WP); cx.strokeStyle = 'rgba(40,40,40,.55)'; cx.lineWidth = 1.5 * r; cx.setLineDash([5 * r, 5 * r]); cx.stroke(); cx.setLineDash([]);
+    cx.font = `600 ${11 * r}px system-ui`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    WP.forEach((p, i) => {
+      const isSel = sel && sel.t === WP && sel.i === i;
+      cx.beginPath(); cx.arc(sx(p[0]), sy(p[1]), 8 * r, 0, 7); cx.fillStyle = isSel ? '#4fc3f7' : 'rgba(30,30,30,.8)'; cx.fill();
+      cx.fillStyle = '#fff'; cx.fillText(i, sx(p[0]), sy(p[1]) + .5 * r);
+    });
+  }
+  // Learned obstacles
+  (S.hazards || []).forEach(hz => {
+    cx.beginPath(); cx.arc(sx(hz[0]), sy(hz[1]), Math.max(5 * r, hz[2] * view.scale), 0, 7);
+    cx.fillStyle = 'rgba(255,120,0,.45)'; cx.fill(); cx.strokeStyle = '#ff7a00'; cx.lineWidth = r; cx.stroke();
+  });
+  // Mines: game-style squares, with a timer while they respawn
+  const sz = Math.max(7, Math.min(14, 9 * Math.sqrt(view.scale * 2))) * r;
+  cx.font = `600 ${10 * r}px system-ui`; cx.textAlign = 'center'; cx.textBaseline = 'top';
+  for (const m of visibleMines()) {
+    const px = sx(m.x), py = sy(m.z), col = COLORS[m.tid] || '#bbb';
+    if (px < -20 || py < -20 || px > cv.width + 20 || py > cv.height + 20) continue;
+    cx.globalAlpha = m.rem > 0 ? .45 : 1;
+    cx.fillStyle = '#111'; cx.fillRect(px - sz / 2 - r, py - sz / 2 - r, sz + 2 * r, sz + 2 * r);
+    cx.fillStyle = col; cx.fillRect(px - sz / 2, py - sz / 2, sz, sz);
+    cx.globalAlpha = 1;
+    if (m.rem > 0 && opt.timers) {
+      const t = mmss(m.rem); cx.lineWidth = 3 * r; cx.strokeStyle = '#000c'; cx.strokeText(t, px, py + sz / 2 + 2 * r);
+      cx.fillStyle = '#fff'; cx.fillText(t, px, py + sz / 2 + 2 * r);
+    }
+  }
+  // Chosen Mine
+  const plan = st.gathering && st.gathering.plan;
+  if (plan) {
+    const px = sx(plan.x), py = sy(plan.z), t = performance.now() / 400;
+    cx.beginPath(); cx.arc(px, py, (14 + 3 * Math.sin(t)) * r, 0, 7); cx.strokeStyle = '#fff'; cx.lineWidth = 2.5 * r; cx.stroke();
+  }
+  // Other players
+  for (const p of st.players || []) {
+    const px = sx(p[0]), py = sy(p[1]);
+    cx.beginPath(); cx.moveTo(px, py - 7 * r); cx.lineTo(px + 6 * r, py + 5 * r); cx.lineTo(px - 6 * r, py + 5 * r); cx.closePath();
+    cx.fillStyle = '#ff4d4d'; cx.fill(); cx.strokeStyle = '#000'; cx.lineWidth = r; cx.stroke();
+  }
+  // Character and its course
+  if (st.position) {
+    const [x, , z] = st.position, px = sx(x), py = sy(z), air = st.motion && st.motion.env === 2;
+    if (st.nav && st.nav.status === 1) {
+      cx.beginPath(); cx.moveTo(px, py); cx.lineTo(sx(st.nav.dest[0]), sy(st.nav.dest[1]));
+      cx.strokeStyle = st.nav.flying ? '#4fc3f7' : '#fff'; cx.lineWidth = 2.5 * r; cx.setLineDash([8 * r, 6 * r]); cx.stroke(); cx.setLineDash([]);
+    }
+    const g = cx.createRadialGradient(px, py, 0, px, py, 22 * r);
+    g.addColorStop(0, air ? 'rgba(79,195,247,.6)' : 'rgba(95,211,141,.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    cx.fillStyle = g; cx.beginPath(); cx.arc(px, py, 22 * r, 0, 7); cx.fill();
+    cx.beginPath(); cx.arc(px, py, 7 * r, 0, 7); cx.fillStyle = air ? '#4fc3f7' : '#5fd38d'; cx.fill();
+    cx.strokeStyle = '#fff'; cx.lineWidth = 2 * r; cx.stroke();
+  }
+  // Scale bar
+  const meters = [50, 100, 200, 500, 1000].find(m => m * view.scale > 80 * r) || 1000;
+  const bx = 16 * r, by = cv.height - 18 * r;
+  cx.fillStyle = 'rgba(15,17,20,.8)'; cx.fillRect(bx - 6 * r, by - 18 * r, meters * view.scale + 12 * r, 26 * r);
+  cx.fillStyle = '#fff'; cx.fillRect(bx, by, meters * view.scale, 3 * r);
+  cx.font = `${11 * r}px system-ui`; cx.textAlign = 'left'; cx.textBaseline = 'bottom'; cx.fillText(`${meters} m`, bx, by - 2 * r);
+}
+
+function drawLayers() {
+  if (!L) return;
+  const r = R();
+  for (const zone of L.avoid) {
+    path(zone); cx.fillStyle = 'rgba(220,40,40,.28)'; cx.fill(); cx.strokeStyle = '#e03030'; cx.lineWidth = 2 * r; cx.stroke();
+  }
+  const line = (pts, closed) => { cx.beginPath(); pts.forEach((p, i) => (i ? cx.lineTo : cx.moveTo).call(cx, sx(p[0]), sy(p[1]))); if (closed) cx.closePath(); };
+  for (const t of L.trails) {
+    line(t); cx.strokeStyle = '#000a'; cx.lineWidth = 6 * r; cx.stroke(); cx.strokeStyle = '#ffd166'; cx.lineWidth = 3 * r; cx.stroke();
+    cx.font = `600 ${10 * r}px system-ui`; cx.textAlign = 'left'; cx.textBaseline = 'bottom';
+    t.forEach((p, i) => {
+      const isSel = sel && sel.t === t && sel.i === i;
+      cx.beginPath(); cx.arc(sx(p[0]), sy(p[1]), (isSel ? 7 : 5) * r, 0, 7); cx.fillStyle = isSel ? '#fff' : '#ffd166'; cx.fill();
+      cx.strokeStyle = '#000'; cx.lineWidth = r; cx.stroke();
+      if (p[2]) { const lbl = `${p[2]} m`; cx.lineWidth = 3 * r; cx.strokeStyle = '#000c'; cx.strokeText(lbl, sx(p[0]) + 7 * r, sy(p[1]) - 4 * r);
+        cx.fillStyle = '#fff'; cx.fillText(lbl, sx(p[0]) + 7 * r, sy(p[1]) - 4 * r); }
+    });
+  }
+  // The flight under way, round an avoid zone
+  const ap = S.status && S.status.gathering && S.status.gathering.air_path;
+  if (ap && S.status.position) {
+    cx.beginPath(); cx.moveTo(sx(S.status.position[0]), sy(S.status.position[2])); ap.forEach(p => cx.lineTo(sx(p[0]), sy(p[1])));
+    cx.strokeStyle = '#4fc3f7'; cx.lineWidth = 3 * r; cx.setLineDash([4 * r, 4 * r]); cx.stroke(); cx.setLineDash([]);
+  }
+  if (draft && draft.pts.length) {
+    const pts = mouseW ? [...draft.pts, mouseW] : draft.pts;
+    line(pts, draft.kind === 'avoid' && pts.length > 2);
+    cx.strokeStyle = draft.kind === 'avoid' ? '#ff6b6b' : '#ffd166'; cx.lineWidth = 2 * r; cx.setLineDash([6 * r, 4 * r]); cx.stroke(); cx.setLineDash([]);
+    draft.pts.forEach((p, i) => {
+      const closeHint = i === 0 && draft.kind === 'avoid' && draft.pts.length >= 3;
+      cx.beginPath(); cx.arc(sx(p[0]), sy(p[1]), (closeHint ? 8 : 4) * r, 0, 7); cx.fillStyle = closeHint ? '#ff6b6b' : '#fff'; cx.fill();
+      if (closeHint) { cx.strokeStyle = '#fff'; cx.lineWidth = 2 * r; cx.stroke(); }
+    });
+  }
+}
+
+function fmtTime(ts) { return new Date(ts).toLocaleTimeString('pt-BR', { hour12:false }); }
+const PHASES = { planning:'escolhendo mina', traveling:'indo até a mina', approaching:'chegando na mina', gathering:'coletando',
+                 waiting:'esperando mina renascer', patrolling:'pontos fixos', evading:'fugindo de monstro', paused:'pausada', idle:'parada' };
+
+function panel() {
+  const st = S.status || {}, g = st.gathering || {}, v = st.vitals || {}, m = st.motion, inv = st.inventory || {};
+  document.getElementById('title').textContent = `Rota — conta ${S.account}`;
+  document.getElementById('sub').textContent = st.position ? `posição ${Math.round(st.position[0])}, ${Math.round(st.position[2])}` : '';
+  const banner = document.getElementById('banner');
+  banner.className = S.daemon ? '' : 'bad'; banner.textContent = S.daemon ? '' : 'Daemon sem conexão';
+  const hpPct = v.max_hp ? Math.round(100 * v.hp / v.max_hp) : 0;
+  const alt = st.position && m && m.ground > 0 ? Math.round(st.position[1] - m.ground) : null;
+  const ready = visibleMines().filter(x => x.rem === 0).length;
+  const cards = [
+    ['Fase', PHASES[g.phase] || g.phase || '—', 'wide'],
+    ['Alvo', g.plan ? g.plan.name : '—', 'wide'],
+    ['HP', v.max_hp ? `${v.hp} / ${v.max_hp}<div class="bar"><i style="width:${hpPct}%;background:${hpPct < 40 ? 'var(--bad)' : 'var(--ok)'}"></i></div>` : '—', 'wide'],
+    ['Coletas', `<span class="ok">${g.session_gathered ?? 0}</span> · <span class="bad">${g.session_failed ?? 0}</span>`],
+    ['Voando', m ? (m.env === 2 ? (alt !== null ? `${alt} m` : 'sim') : 'não') : '—'],
+    ['Minas prontas', st.map_mines >= 0 ? `${ready}` : '<span class="warn">sem lista</span>'],
+    ['Jogadores perto', (st.players || []).length],
+    ['Inventário', inv.capacity ? `${inv.capacity - inv.free} / ${inv.capacity}` : '—'],
+    ['Excluídas', g.excluded ?? 0],
+  ];
+  document.getElementById('cards').innerHTML = cards.map(([k, val, cls]) => `<div class="card ${cls || ''}"><b>${k}</b><span>${val}</span></div>`).join('');
+  const legend = [...new Set(S.mine_tids)].map(t => `<span><i class="sw" style="background:${COLORS[t] || '#bbb'}"></i>${S.names[t] || t}</span>`);
+  legend.push('<span><i class="sw" style="background:#5fd38d;border-radius:50%"></i>personagem no chão</span>',
+              '<span><i class="sw" style="background:#4fc3f7;border-radius:50%"></i>personagem voando</span>',
+              '<span><i class="sw" style="background:#ff4d4d"></i>outro jogador</span>',
+              '<span><i class="sw" style="background:rgba(255,120,0,.6);border-radius:50%"></i>obstáculo</span>',
+              '<span><i class="sw" style="background:#888;opacity:.5"></i>renascendo (mm:ss)</span>',
+              '<span><i class="sw" style="border:2px solid #fff;background:none;border-radius:50%"></i>mina escolhida</span>',
+              '<span><i class="sw" style="background:#ffd166;height:4px;border:none;border-radius:2px"></i>trilha</span>',
+              '<span><i class="sw" style="background:#ffd166;border-radius:50%"></i>ponto da trilha (120 m = altura)</span>',
+              '<span><i class="sw" style="background:rgba(220,40,40,.35);border:2px solid #e03030"></i>área a evitar</span>',
+              '<span><i class="sw" style="background:none;border:none;border-top:3px dashed #4fc3f7;height:0"></i>caminho do voo</span>',
+              '<span><i class="sw" style="background:none;border:none;border-top:2px dashed #fff;height:0"></i>indo até o destino</span>');
+  document.getElementById('legend').innerHTML = legend.join('');
+  document.getElementById('events').innerHTML = (S.events || []).map(e => {
+    const [cls, f] = EV[e.event] || ['', () => e.event];
+    let text; try { text = f(e); } catch { text = e.event; }
+    return `<li class="${cls}"><time>${fmtTime(e.ts)}</time><span>${text}</span></li>`;
+  }).join('');
+}
+
+async function tick() {
+  try {
+    S = await (await fetch('/state')).json(); fetchedAt = performance.now(); panel();
+    if (!dirty && !draft && !moving) L = JSON.parse(JSON.stringify({ trails: S.trails || [], avoid: S.avoid || [], waypoints: S.waypoints || [] }));
+  } catch (e) { /* restarting */ }
+  setTimeout(tick, 1000);
+}
+(function loop() { draw(); requestAnimationFrame(loop); })();
+
+function setFollow(on) { opt.follow = on; document.getElementById('bFollow').classList.toggle('on', on); }
+function toggle(id, key) {
+  const b = document.getElementById(id);
+  b.onclick = () => { opt[key] = !opt[key]; b.classList.toggle('on', opt[key]); };
+}
+toggle('bFollow', 'follow'); toggle('bAll', 'all'); toggle('bWay', 'way'); toggle('bTimers', 'timers');
+document.getElementById('bArea').onclick = () => { setFollow(false); view = null; };
+cv.addEventListener('wheel', e => { e.preventDefault(); if (!view) return;
+  const px = e.offsetX * R(), py = e.offsetY * R(), x = wx(px), z = wz(py);
+  view.scale = Math.min(8, Math.max(0.05, view.scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2)));
+  if (!opt.follow) { view.cx = x - (px - cv.width / 2) / view.scale; view.cz = z + (py - cv.height / 2) / view.scale; } }, { passive:false });
+let down = null;
+const tMsg = document.getElementById('tMsg'), pt = document.getElementById('pt');
+const TIPS = { trail:'Clique para pôr pontos. Duplo clique ou Enter termina. Backspace desfaz. Esc cancela.',
+               avoid:'Clique em volta da montanha. Para fechar: clique no 1º ponto, ou "Concluir", ou Enter.',
+               edit:'Arraste um ponto para mover. Clique num ponto para altura ou remover. Duplo clique numa linha cria um ponto.', erase:'Clique numa trilha ou área para apagar.' };
+function markDirty() { dirty = true; document.getElementById('tSave').classList.add('dirty'); tMsg.textContent = 'alterações não salvas'; }
+function setTool(t) {
+  if (draft) finishDraft();  // switching tools keeps what was drawn
+  tool = tool === t ? null : t; draft = null; sel = null; pt.style.display = 'none'; draftButtons();
+  for (const [id, k] of [['tTrail','trail'],['tAvoid','avoid'],['tEdit','edit'],['tErase','erase']]) document.getElementById(id).classList.toggle('on', tool === k);
+  cv.style.cursor = tool ? 'crosshair' : 'grab'; tMsg.textContent = tool ? TIPS[tool] : (dirty ? 'alterações não salvas' : '');
+  if (tool) setFollow(false);
+  if (tool === 'edit' && !opt.way) { opt.way = true; document.getElementById('bWay').classList.add('on'); }
+}
+document.getElementById('tTrail').onclick = () => setTool('trail');
+document.getElementById('tAvoid').onclick = () => setTool('avoid');
+document.getElementById('tEdit').onclick = () => setTool('edit');
+document.getElementById('tErase').onclick = () => setTool('erase');
+document.getElementById('tSave').onclick = async () => {
+  if (!L) return;
+  if (draft) finishDraft();  // a trail still being drawn is saved too
+  tMsg.textContent = 'salvando...';
+  try {
+    const res = await (await fetch('/layers', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(L) })).json();
+    dirty = false; document.getElementById('tSave').classList.remove('dirty');
+    tMsg.textContent = res.live ? 'salvo e aplicado na Rota' : 'salvo (aplica quando o daemon iniciar)';
+  } catch (e) { tMsg.textContent = 'erro ao salvar'; }
+};
+function draftButtons() {
+  const need = draft ? (draft.kind === 'avoid' ? 3 : 2) : 0;
+  document.getElementById('tDone').style.display = draft && draft.pts.length >= need ? 'inline' : 'none';
+  document.getElementById('tCancel').style.display = draft ? 'inline' : 'none';
+  if (draft) tMsg.textContent = `${draft.pts.length} ponto(s)` + (draft.pts.length < need ? ` — mínimo ${need}` : ' — "Concluir" para fechar, depois "Salvar"');
+}
+function finishDraft() {
+  if (!draft) return;
+  const need = draft.kind === 'avoid' ? 3 : 2;
+  if (draft.pts.length >= need) {
+    (draft.kind === 'avoid' ? L.avoid : L.trails).push(draft.pts); draft = null; markDirty();
+    tMsg.textContent = 'pronto — clique em "Salvar" para gravar';
+  } else draft = null;
+  draftButtons();
+}
+function cancelDraft() { draft = null; draftButtons(); tMsg.textContent = tool ? TIPS[tool] : ''; }
+document.getElementById('tDone').onclick = finishDraft;
+document.getElementById('tCancel').onclick = cancelDraft;
+function nearestPoint(px, py) {
+  let best = null;
+  const lists = [...L.trails, ...L.avoid, ...(opt.way ? [L.waypoints] : [])];
+  for (const t of lists) t.forEach((p, i) => {
+    const d = Math.hypot(sx(p[0]) - px, sy(p[1]) - py);
+    if (d < 10 * R() && (!best || d < best.d)) best = { t, i, d };
+  });
+  return best;
+}
+function distSeg(px, py, a, b) {
+  const ax = sx(a[0]), ay = sy(a[1]), bx = sx(b[0]), by = sy(b[1]), dx = bx - ax, dy = by - ay;
+  const u = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)));
+  return Math.hypot(px - ax - u * dx, py - ay - u * dy);
+}
+function insidePoly(poly, x, z) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++)
+    if ((poly[i][1] > z) !== (poly[j][1] > z) && x < (poly[j][0] - poly[i][0]) * (z - poly[i][1]) / (poly[j][1] - poly[i][1]) + poly[i][0]) c = !c;
+  return c;
+}
+function clickAt(px, py) {
+  if (!L) return;
+  const w = [Math.round(wx(px)), Math.round(wz(py))];
+  if (tool === 'trail' || tool === 'avoid') {
+    if (!draft) draft = { kind: tool, pts: [] };
+    // An area closes with a click on its first point.
+    if (draft.kind === 'avoid' && draft.pts.length >= 3 && Math.hypot(sx(draft.pts[0][0]) - px, sy(draft.pts[0][1]) - py) < 12 * R()) { finishDraft(); return; }
+    draft.pts.push(w);
+    draftButtons();
+  } else if (tool === 'erase') {
+    const t = L.trails.findIndex(tr => tr.some((p, i) => i && distSeg(px, py, tr[i - 1], p) < 8 * R()));
+    if (t >= 0) { L.trails.splice(t, 1); markDirty(); return; }
+    const a = L.avoid.findIndex(z => insidePoly(z, w[0], w[1]));
+    if (a >= 0) { L.avoid.splice(a, 1); markDirty(); }
+  } else if (tool === 'edit') {
+    const n = nearestPoint(px, py);
+    sel = n; pt.style.display = 'none';
+    if (n) {
+      const trail = L.trails.includes(n.t);
+      pt.style.display = 'block'; pt.style.left = (px / R() + 14) + 'px'; pt.style.top = (py / R() + 10) + 'px';
+      document.getElementById('ptAltRow').style.display = trail ? 'inline' : 'none';
+      document.getElementById('ptOk').style.display = trail ? 'inline' : 'none';
+      const inp = document.getElementById('ptAlt'); inp.value = n.t[n.i][2] || ''; if (trail) { inp.focus(); inp.select(); }
+    }
+  }
+}
+document.getElementById('ptOk').onclick = () => {
+  if (!sel) return;
+  const v = Number(document.getElementById('ptAlt').value);
+  const p = sel.t[sel.i];
+  if (v > 0) p[2] = Math.min(300, Math.round(v)); else p.length = 2;
+  markDirty(); pt.style.display = 'none'; sel = null;
+};
+document.getElementById('ptAlt').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('ptOk').click(); });
+document.getElementById('ptDel').onclick = () => {
+  if (!sel) return;
+  const isAvoid = L.avoid.includes(sel.t), isWp = sel.t === L.waypoints, min = isAvoid ? 3 : 2;
+  if (isWp && sel.t.length <= 2) { tMsg.textContent = 'os pontos fixos precisam de pelo menos 2 pontos'; return; }
+  sel.t.splice(sel.i, 1);
+  if (!isWp && sel.t.length < min) { const arr = isAvoid ? L.avoid : L.trails; arr.splice(arr.indexOf(sel.t), 1); }
+  markDirty(); pt.style.display = 'none'; sel = null;
+};
+cv.addEventListener('mousedown', e => {
+  if (!view) return;
+  const px = e.offsetX * R(), py = e.offsetY * R();
+  down = { x: e.offsetX, y: e.offsetY, moved: false };
+  if (tool === 'edit') { const n = nearestPoint(px, py); if (n) { moving = n; return; } }
+  drag = { x: e.offsetX, y: e.offsetY, cx: view.cx, cz: view.cz };
+});
+addEventListener('mouseup', e => {
+  if (down && !down.moved && e.target === cv) clickAt(e.offsetX * R(), e.offsetY * R());
+  if (moving && down && down.moved) markDirty();
+  down = null; drag = null; moving = null; cv.style.cursor = tool ? 'crosshair' : 'grab';
+});
+cv.addEventListener('mousemove', e => {
+  if (!S || !view) return;
+  const px = e.offsetX * R(), py = e.offsetY * R();
+  mouseW = [wx(px), wz(py)];
+  if (down && Math.abs(e.offsetX - down.x) + Math.abs(e.offsetY - down.y) > 3) down.moved = true;
+  if (moving && down && down.moved) { const p = moving.t[moving.i]; p[0] = Math.round(wx(px)); p[1] = Math.round(wz(py)); return; }
+  if (drag && down && down.moved) { setFollow(false); cv.style.cursor = 'grabbing';
+    view.cx = drag.cx - (e.offsetX - drag.x) * R() / view.scale; view.cz = drag.cz + (e.offsetY - drag.y) * R() / view.scale;
+    tip.style.display = 'none'; return; }
+  const hit = visibleMines().find(m => Math.hypot(sx(m.x) - px, sy(m.z) - py) < 9 * R());
+  if (hit && !tool) {
+    tip.style.display = 'block'; tip.style.left = (e.offsetX + 14) + 'px'; tip.style.top = (e.offsetY + 10) + 'px';
+    tip.innerHTML = `<b>${S.names[hit.tid] || hit.tid}</b><br>${hit.rem > 0 ? 'renasce em ' + mmss(hit.rem) : 'disponível'}<br>${hit.x}, ${hit.z}`;
+  } else tip.style.display = 'none';
+});
+cv.addEventListener('mouseleave', () => { mouseW = null; });
+cv.addEventListener('dblclick', e => {
+  if (tool === 'trail' || tool === 'avoid') { if (draft) draft.pts.pop(); if (draft) finishDraft(); return; }  // the dblclick's 2nd click added a point
+  if (tool === 'edit' && L) {  // a new point on the line under the cursor
+    const px = e.offsetX * R(), py = e.offsetY * R(), w = [Math.round(wx(px)), Math.round(wz(py))];
+    const cands = [...L.trails.map(t => [t, false]), ...L.avoid.map(t => [t, true]), ...(opt.way ? [[L.waypoints, true]] : [])];
+    for (const [t, closed] of cands) {
+      const n = closed ? t.length : t.length - 1;
+      for (let i = 0; i < n; i++) if (distSeg(px, py, t[i], t[(i + 1) % t.length]) < 8 * R()) {
+        t.splice(i + 1, 0, w); markDirty(); sel = null; pt.style.display = 'none'; return;
+      }
+    }
+    return;
+  }
+  if (!tool) { setFollow(false); view = null; }
+});
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'Enter') finishDraft();
+  else if (e.key === 'Escape') { cancelDraft(); sel = null; pt.style.display = 'none'; }
+  else if (e.key === 'Backspace' && draft) { draft.pts.pop(); draftButtons(); e.preventDefault(); }
+});
+addEventListener('beforeunload', e => { if (dirty) e.preventDefault(); });
+tick();
+</script>
+</body>
+</html>

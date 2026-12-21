@@ -159,7 +159,20 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   if (c.farm.maxLevelAbove < 0 || c.farm.maxLevelAbove > 10) bad("farm", "max_level_above must be 0..10");
 
   auto& r = section(doc, "route", true);
-  onlyKeys(r, "route", {"radius_m", "categories", "weights", "mines", "area", "waypoints", "map_refresh_s"});
+  onlyKeys(r, "route",
+           {"radius_m", "categories", "weights", "mines", "area", "waypoints", "map_refresh_s", "fly_min_m", "fly_altitude_m",
+            "evade_hover_s", "evade_retries", "stay_airborne", "trails", "avoid"});
+  c.route.flyMinM = opt<double>(r, "route", "fly_min_m", c.route.flyMinM);
+  if (c.route.flyMinM != 0 && (c.route.flyMinM < 10 || c.route.flyMinM > 5000)) bad("route", "fly_min_m must be 0 or 10..5000");
+  c.route.flyAltitudeM = opt<double>(r, "route", "fly_altitude_m", c.route.flyAltitudeM);
+  if (c.route.flyAltitudeM < 10 || c.route.flyAltitudeM > 300) bad("route", "fly_altitude_m must be 10..300");
+  c.route.evadeHoverMs = opt<std::int64_t>(r, "route", "evade_hover_s", c.route.evadeHoverMs / 1000) * 1000;
+  if (c.route.evadeHoverMs < 0 || c.route.evadeHoverMs > 120'000) bad("route", "evade_hover_s must be 0..120");
+  if (c.route.evadeHoverMs > 0 && c.route.flyMinM <= 0) bad("route", "evade_hover_s needs fly_min_m (flight)");
+  c.route.stayAirborne = opt<bool>(r, "route", "stay_airborne", c.route.stayAirborne);
+  c.route.evadeMax = static_cast<int>(opt<std::int64_t>(r, "route", "evade_retries", c.route.evadeMax));
+  if (c.route.evadeMax < 0 || c.route.evadeMax > 5) bad("route", "evade_retries must be 0..5");
+  if (c.route.stayAirborne && c.route.flyMinM <= 0) bad("route", "stay_airborne needs fly_min_m (flight)");
   c.route.radiusM = opt<double>(r, "route", "radius_m", c.route.radiusM);
   if (c.route.radiusM < 3 || c.route.radiusM > 100) bad("route", "radius_m must be 3..100");
   c.route.mapRefreshMs = opt<std::int64_t>(r, "route", "map_refresh_s", c.route.mapRefreshMs / 1000) * 1000;
@@ -205,6 +218,35 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   for (auto [x, z] : points("waypoints", 2, "waypoint"))
     c.route.waypoints.push_back({static_cast<float>(x), 0.0f, static_cast<float>(z)});
   if (c.route.area.empty() && c.route.waypoints.empty()) bad("route", "needs an area (Route Area) or waypoints");
+  // Drawn on the Route UI (scripts/route-ui): lines of [x, z] points.
+  auto lines = [&](const char* key, std::size_t minimum, bool withAlt) {
+    std::vector<std::vector<features::AirPoint>> out;
+    auto* arr = r[key].as_array();
+    if (!arr) return out;
+    for (auto& line : *arr) {
+      auto* pts = line.as_array();
+      if (!pts || pts->size() < minimum)
+        bad("route", std::string(key) + ": each one is a list of at least " + std::to_string(minimum) + " [x, z] points");
+      auto& o = out.emplace_back();
+      for (auto& n : *pts) {
+        auto* p = n.as_array();
+        bool ok = p && (p->size() == 2 || (withAlt && p->size() == 3));
+        auto x = ok ? (*p)[0].value<double>() : std::nullopt;
+        auto z = ok ? (*p)[1].value<double>() : std::nullopt;
+        auto alt = ok && p->size() == 3 ? (*p)[2].value<double>() : std::optional<double>(0);
+        if (!x || !z || !alt || *alt < 0 || *alt > 300)
+          bad("route",
+              std::string(key) + (withAlt ? ": each point is [x, z] or [x, z, height 0..300]" : ": each point is [x, z]"));
+        o.push_back({*x, *z, *alt});
+      }
+    }
+    return out;
+  };
+  c.route.air.trails = lines("trails", 2, true);
+  for (auto& zone : lines("avoid", 3, false)) {
+    auto& o = c.route.air.avoid.emplace_back();
+    for (auto& p : zone) o.push_back({p.x, p.z});
+  }
 
   auto& s = section(doc, "session", false);
   onlyKeys(s, "session", {"backoff_s", "login_timeout_s", "bridge_stale_s"});

@@ -68,6 +68,8 @@ struct NavConfig {
   double flyMinWalkM = 1200;
   double flyAltitudeM = 64;
   double flyClimbTolM = 1.0;
+  int flyCruiseClimbs = 3;      // blocked in the cruise: climb this many times before failing
+  double flyCruiseClimbM = 30;  // each such climb
   double flyArriveM = 8;
   std::int64_t flyTakeoffWaitMs = 1800;  // takeoff animation / CECHPWorkFly before up input
   std::int64_t flyTakeoffTimeoutMs = 5000;
@@ -128,9 +130,13 @@ class Navigator {
   // landing (an air hop onto an NPC's deck lands on it, not beside it); default flyArriveM.
   // cruiseY (> 0): fly at this absolute height instead of flyAltitudeM above the takeoff (an NPC
   // under a roof is reached level with its floor, not dropped onto the roof).
+  // hoverMs (> 0): on arrival in the air, hold position this long before landing (a Route
+  // evade: wait up there until the monster gives up). landAtEnd false: arrive in the air and stay
+  // flying (a Route that never lands: it gathers from the air). A takeoff while already flying
+  // just climbs.
   void go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly = false, double arriveM = 0,
-          double cruiseY = 0);
-  void cancel();
+          double cruiseY = 0, std::int64_t hoverMs = 0, bool landAtEnd = true);
+  void cancel(bool land = true);  // land false: stop where it is, still flying
   Status tick(const NavView& v);
   Status status() const { return status_; }
   const std::string& purpose() const { return purpose_; }
@@ -169,7 +175,7 @@ class Navigator {
   void startHop(const platform::Vec3& from);
   void endTeleport(const platform::Vec3& from);
   void teleportFailed(const std::string& reason, const platform::Vec3& from);
-  enum class FlyState { None, Takeoff, Climb, Clear, Cruise, Land };
+  enum class FlyState { None, Takeoff, Climb, Descend, Clear, Cruise, Land };
   bool flyTick(const NavView& v);
   void startFlight(const platform::Vec3& from);
   void flightFailed(const std::string& reason, const platform::Vec3& at);
@@ -213,9 +219,12 @@ class Navigator {
   FlyState flyState_ = FlyState::None;
   bool travelDecided_ = false, flyDisabled_ = false, forceFly_ = false;
   double arriveM_ = 0, cruiseY_ = 0;
+  std::int64_t hoverMs_ = 0, hoverStartMs_ = 0;
+  bool landAtEnd_ = true;
   std::int64_t takeoffTryMs_ = 0;
   bool surfacing_ = false;
   int climbClears_ = 0;
+  int cruiseClimbs_ = 0;
   std::int64_t flyStateMs_ = 0, flyProgressMs_ = 0, flyIssueMs_ = 0;
   float flyBaseY_ = 0, flyTargetY_ = 0, flyBest_ = 0, flyClimbBest_ = 0;
   int tries_ = 0;  // transmits sent on this hop

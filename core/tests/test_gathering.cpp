@@ -19,6 +19,8 @@ struct Rig {
   game::ActionState action;
   std::vector<game::Mine> mines;
   std::optional<std::vector<features::MapCandidate>> map;  // nullopt = patrol fallback
+  std::optional<game::Motion> motion;
+  std::optional<int> hp;
 
   Rig() {
     cfg.waypoints = {{0, 0, 0}, {100, 0, 0}, {100, 0, 100}};
@@ -42,7 +44,7 @@ struct Rig {
   }
   void tick(std::int64_t ms = 250) {
     clock.advance(ms);
-    engine->tick({host, action, mines, map});
+    engine->tick({host, action, mines, map, motion, hp});
   }
 };
 
@@ -115,16 +117,15 @@ TEST_CASE("a Mine taken by someone else is not a failure against it") {
   CHECK(r.engine->failed() == 0);
 }
 
-TEST_CASE("no gather action twice -> failure; two failures skip the Mine") {
+TEST_CASE("never gathering, never closer -> re-ordered, then failure; two failures skip the Mine") {
   Rig r;
   r.at(0, 0);
   r.mine(4, 3074, 1, 0);
   r.engine->start();
   for (int round = 0; round < 2; ++round) {
-    r.tick();      // pick
-    r.tick();      // in range -> gather
-    r.tick(6000);  // resend
-    r.tick(6000);  // fail
+    r.tick();                                  // pick
+    r.tick();                                  // in range -> gather
+    for (int i = 0; i < 6; ++i) r.tick(6000);  // stalled: re-ordered up to gatherMaxSends, then fail
   }
   auto f = r.bus.named("gathering.failed");
   REQUIRE(f.size() == 2);
@@ -274,4 +275,209 @@ TEST_CASE("area mode: no progress -> unreachable, the whole cluster is dropped")
   auto chosen = r.bus.named("route.target_chosen");
   REQUIRE(chosen.size() == 2);
   CHECK(chosen[1].fields["tid"] == 3076);
+}
+
+TEST_CASE("area mode by air: a far Mine is flown to; taken mid-flight -> lands and re-plans") {
+  Rig r;
+  r.exec.fly = true;
+  r.cfg.flyMinM = 30;
+  r.areaMode();
+  features::NavConfig nc;
+  nc.allowFly = true;
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  r.engine->setNavigator(&nav);
+  r.entry(150, 0, 3079);
+  r.entry(-150, 0, 3079);
+  r.engine->start();
+  r.tick();  // plans the nearest (150 m) and takes off
+  r.tick();
+  CHECK(std::find(r.exec.log.begin(), r.exec.log.end(), "takeoff") != r.exec.log.end());
+  r.motion = game::Motion{3, 2, 0};   // in the air
+  r.map->at(0).remainingMs = 60'000;  // someone else gathered it
+  r.clock.advance(2000);
+  r.tick();
+  CHECK(r.bus.named("route.mine_gone").size() == 1);
+  CHECK(r.exec.last() == "land");
+}
+
+TEST_CASE("in the air outside a flight: lands before anything else") {
+  Rig r;
+  r.exec.fly = true;
+  r.areaMode();
+  r.entry(10, 0, 3079);
+  r.motion = game::Motion{3, 2, 0};
+  r.engine->start();
+  r.tick();
+  r.tick(3500);  // in the air for more than a jump
+  CHECK(r.exec.last() == "land");
+}
+
+TEST_CASE("a jump while walking is not a flight: no land (land is the flight toggle)") {
+  Rig r;
+  r.exec.fly = true;
+  r.areaMode();
+  r.entry(100, 0, 3079);
+  r.engine->start();
+  r.tick();
+  r.motion = game::Motion{3, 2, 0};
+  r.tick(500);
+  r.tick(500);
+  r.motion = game::Motion{0, 0, 0};
+  r.tick(500);
+  CHECK(std::find(r.exec.log.begin(), r.exec.log.end(), "land") == r.exec.log.end());
+}
+
+TEST_CASE("in the air with landing refused: gives up after a few tries and carries on") {
+  Rig r;
+  r.exec.fly = false;  // land() refused
+  r.areaMode();
+  r.entry(10, 0, 3079);
+  r.mine(7, 3079, 10, 0);
+  r.motion = game::Motion{3, 2, 0};
+  r.engine->start();
+  for (int i = 0; i < 6; ++i) r.tick(5000);
+  CHECK(r.bus.named("gathering.started").size() == 1);
+}
+
+TEST_CASE("attacked while gathering: flies up, hovers, lands and goes back to the same Mine") {
+  Rig r;
+  r.exec.fly = true;
+  r.cfg.flyMinM = 30;
+  r.cfg.evadeHoverMs = 15'000;
+  r.areaMode();
+  features::NavConfig nc;
+  nc.allowFly = true;
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  r.engine->setNavigator(&nav);
+  r.entry(2, 0, 3079);
+  r.mine(7, 3079, 2, 0);
+  r.hp = 5000;
+  r.engine->start();
+  r.tick();
+  r.tick();
+  REQUIRE(r.bus.named("gathering.started").size() == 1);
+  r.hp = 3500;  // hit
+  r.tick();
+  CHECK(r.bus.named("route.evade").size() == 1);
+  CHECK(r.engine->phase() == Phase::Evading);
+  r.tick();
+  CHECK(std::find(r.exec.log.begin(), r.exec.log.end(), "takeoff") != r.exec.log.end());
+  r.motion = game::Motion{3, 2, 0};
+  r.host.position.y = 60;  // up at cruise height
+  for (int i = 0; i < 20; ++i) r.tick(1000);
+  CHECK(r.engine->phase() == Phase::Evading);  // still hovering
+  for (int i = 0; i < 10; ++i) r.tick(1000);
+  CHECK(r.exec.last() == "land");
+  r.motion = game::Motion{0, 0, 0};
+  r.host.position.y = 0;
+  r.tick();
+  r.tick();
+  CHECK((r.engine->phase() == Phase::Approaching || r.engine->phase() == Phase::Gathering));
+  CHECK(r.bus.named("gathering.failed").empty());
+}
+
+TEST_CASE("stay airborne: at a Mine the gather order is sent from the air, no landing") {
+  Rig r;
+  r.exec.fly = true;
+  r.cfg.flyMinM = 30;
+  r.cfg.stayAirborne = true;
+  r.areaMode();
+  features::NavConfig nc;
+  nc.allowFly = true;
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  r.engine->setNavigator(&nav);
+  r.entry(10, 0, 3079);
+  r.mine(7, 3079, 10, 0);
+  r.motion = game::Motion{3, 2, 0};  // flying, 10 m from the Mine
+  r.host.position.y = 60;
+  r.engine->start();
+  for (int i = 0; i < 6; ++i) r.tick(1000);
+  CHECK(r.engine->phase() == Phase::Gathering);
+  CHECK(r.exec.last() == "gather 7");
+  CHECK(std::find(r.exec.log.begin(), r.exec.log.end(), "land") == r.exec.log.end());
+}
+
+TEST_CASE("stay airborne: a pause (Challenge) mid-flight stops but does not land") {
+  Rig r;
+  r.exec.fly = true;
+  r.cfg.flyMinM = 30;
+  r.cfg.stayAirborne = true;
+  r.areaMode();
+  features::NavConfig nc;
+  nc.allowFly = true;
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  r.engine->setNavigator(&nav);
+  r.entry(150, 0, 3079);
+  r.engine->start();
+  r.tick();
+  r.tick();
+  r.motion = game::Motion{3, 2, 0};
+  r.tick(2000);
+  r.engine->setPaused(true);
+  CHECK(std::find(r.exec.log.begin(), r.exec.log.end(), "land") == r.exec.log.end());
+}
+
+TEST_CASE("a gather interrupted with the Mine still there is ordered again, not failed") {
+  Rig r;
+  r.at(0, 0);
+  r.mine(4, 3074, 1, 0);
+  r.engine->start();
+  r.tick();
+  r.tick();  // gather sent
+  r.action.kind = game::ActionKind::Gathering;
+  r.tick();
+  r.action.kind = game::ActionKind::Idle;  // hit: the bar stopped
+  r.tick(1000);
+  r.tick(3000);
+  CHECK(r.exec.last() == "gather 4");
+  CHECK(r.bus.named("gathering.failed").empty());
+  r.action.kind = game::ActionKind::Gathering;
+  r.tick();
+  r.remove(4);
+  r.tick();
+  CHECK(r.bus.named("gathering.gathered").size() == 1);
+}
+
+TEST_CASE("coming down from the air toward the Mine is progress: no re-order, no failure") {
+  Rig r;
+  r.at(0, 0);
+  r.host.position.y = 60;
+  r.mine(4, 3074, 1, 0);
+  r.engine->start();
+  r.tick();
+  r.tick();  // gather sent
+  auto sent = r.exec.log.size();
+  for (int i = 0; i < 10; ++i) {
+    r.host.position.y -= 5;  // descending 5 m/s
+    r.tick(1000);
+  }
+  CHECK(r.exec.log.size() == sent);
+  CHECK(r.bus.named("gathering.failed").empty());
+}
+
+TEST_CASE("evade_retries 0: the first hit at a Mine gives it up and the Route plans another") {
+  Rig r;
+  r.exec.fly = true;
+  r.cfg.flyMinM = 30;
+  r.cfg.evadeHoverMs = 15'000;
+  r.cfg.evadeMax = 0;
+  r.areaMode();
+  features::NavConfig nc;
+  nc.allowFly = true;
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  r.engine->setNavigator(&nav);
+  r.entry(2, 0, 3079);
+  r.mine(7, 3079, 2, 0);
+  r.hp = 5000;
+  r.engine->start();
+  r.tick();
+  r.tick();
+  REQUIRE(r.bus.named("gathering.started").size() == 1);
+  r.hp = 3500;  // hit
+  r.tick();
+  CHECK(r.bus.named("route.evade").size() == 1);
+  CHECK(r.bus.named("gathering.failed").size() == 1);
+  CHECK(r.bus.named("gathering.failed")[0].fields["reason"] == "attacked");
+  CHECK(r.engine->phase() != Phase::Evading);
+  CHECK(r.engine->status()["excluded"] == 1);
 }

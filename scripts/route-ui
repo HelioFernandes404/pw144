@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""Route UI: a live map of one Account's Route in the browser (read-only).
+
+    scripts/route-ui --account 2 [--port 8765]      then open http://127.0.0.1:8765
+
+It asks the Daemon (docs/protocol/socket.md) for status and the server's Mine list once a
+second, and reads the Account profile (Route Area, waypoints), the shared hazards and the last
+events. Its one write: the trails and avoid zones drawn on the page, saved to the profile's
+[route] (`trails`, `avoid`) and handed to the Daemon (`route.layers`) for the next flight.
+"""
+import argparse
+import datetime
+import http.server
+import json
+import pathlib
+import socket
+import subprocess
+import tempfile
+import tomllib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+PAGE = pathlib.Path(__file__).resolve().parent / "route-ui.html"
+TILES = ROOT / "runs/shared/worldmap"  # generated from the Client's surfaces.pck, never committed
+EVENTS = (
+    "route.", "gathering.started", "gathering.gathered", "gathering.failed", "nav.fly_started",
+    "nav.fly_failed", "nav.fly_landed", "nav.stuck", "challenge.opened", "challenge.closed",
+    "host.died", "session.", "incident.recorded",
+)
+
+
+def ensure_tiles():
+    """The world map art: surfaces\\maps\\RRC.dds, 8 x 11 tiles of 1024 px, 1 px = 1 m (map_detail.ini);
+    tile (r, c) covers x in [-4096 + 1024c, +1024], z from 5632 - 1024r down 1024."""
+    TILES.mkdir(parents=True, exist_ok=True)
+    pck = ROOT / "The Classic PW 1.4.4/surfaces.pck"
+    tcg = ROOT / "build/core/tcg"
+    missing = [f"{r:02d}{c}" for r in range(11) for c in range(8) if not (TILES / f"{r:02d}{c}.jpg").exists()]
+    if missing:
+        print(f"extracting {len(missing)} world map tiles to {TILES} ...")
+    with tempfile.TemporaryDirectory() as tmp:
+        for name in missing:
+            dds = pathlib.Path(tmp) / f"{name}.dds"
+            subprocess.run([tcg, "pck", "extract", pck, f"surfaces\\maps\\{name}.dds", dds], check=True, capture_output=True)
+            subprocess.run(["magick", dds, "-quality", "85", TILES / f"{name}.jpg"], check=True)
+
+
+def mine_names():
+    names = {}
+    for line in (ROOT / "core/game/data/mines.tsv").read_text(encoding="utf-8").splitlines()[1:]:
+        parts = line.split("\t")
+        if len(parts) >= 3 and parts[0].isdigit():
+            names[int(parts[0])] = parts[2]
+    return names
+
+
+class Daemon:
+    def __init__(self, path):
+        self.path = path
+
+    def ask(self, requests):
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(3)
+            s.connect(str(self.path))
+            f = s.makefile("rw", encoding="utf-8")
+            f.write(json.dumps({"type": "hello", "protocol": 1, "role": "cli", "name": "route-ui"}) + "\n")
+            f.flush()
+            json.loads(f.readline())
+            out = []
+            for r in requests:
+                f.write(json.dumps(r) + "\n")
+                f.flush()
+                out.append(json.loads(f.readline()))
+            return out
+
+
+def fmt_num(v):
+    return str(int(v)) if float(v).is_integer() else f"{v:.1f}"
+
+
+def toml_lines(lines):
+    return "[" + ", ".join("[" + ", ".join("[" + ", ".join(fmt_num(c) for c in p) + "]" for p in line) + "]" for line in lines) + "]"
+
+
+def save_layers(profile, trails, avoid, waypoints):
+    """Rewrite `trails`, `avoid` and `waypoints` in the profile's [route], keeping every other line."""
+    text = profile.read_text(encoding="utf-8").splitlines()
+    start = next(i for i, l in enumerate(text) if l.strip() == "[route]")
+    end = next((i for i in range(start + 1, len(text)) if text[i].lstrip().startswith("[") and text[i].strip().endswith("]")
+                and not text[i].lstrip().startswith("[[")), len(text))
+    body, depth = [], 0
+    for l in text[start + 1:end]:  # drop the keys rewritten below, also when they span lines
+        if depth == 0 and l.split("=")[0].strip() in ("trails", "avoid", "waypoints") and "=" in l:
+            depth = l.count("[") - l.count("]")
+            continue
+        if depth > 0:
+            depth += l.count("[") - l.count("]")
+            continue
+        body.append(l)
+    while body and not body[-1].strip():
+        body.pop()
+    new = []
+    if waypoints:
+        new.append(f"waypoints = {toml_lines([waypoints])[1:-1]}   # fallback patrol when the server's map list is unavailable")
+    if trails:
+        new.append(f"trails = {toml_lines(trails)}   # drawn on the Route UI: [x, z] or [x, z, height over ground]")
+    if avoid:
+        new.append(f"avoid = {toml_lines(avoid)}   # drawn on the Route UI: zones a flight goes round")
+    out = text[:start + 1] + body + new + ([""] if end < len(text) else []) + text[end:]
+    profile.write_text("\n".join(out) + "\n", encoding="utf-8")
+
+
+def clean_lines(v, minimum, with_alt):
+    out = []
+    for line in v or []:
+        pts = []
+        for p in line:
+            if len(p) not in ((2, 3) if with_alt else (2,)):
+                raise ValueError("point")
+            q = [round(float(p[0]), 1), round(float(p[1]), 1)]
+            if len(p) == 3 and float(p[2]) > 0:
+                q.append(min(300.0, round(float(p[2]))))
+            pts.append(q)
+        if len(pts) < minimum:
+            raise ValueError("too few points")
+        out.append(pts)
+    return out
+
+
+def last_events(run_dir, n=40):
+    day = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+    path = run_dir / f"events-{day}.jsonl"
+    if not path.exists():
+        return []
+    with path.open("rb") as f:
+        f.seek(0, 2)
+        f.seek(max(0, f.tell() - 400_000))
+        lines = f.read().decode("utf-8", "replace").splitlines()[1:]
+    out = []
+    for line in reversed(lines):
+        try:
+            e = json.loads(line)
+        except ValueError:
+            continue
+        if e.get("event", "").startswith(EVENTS):
+            out.append(e)
+            if len(out) >= n:
+                break
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--account", type=int, required=True)
+    ap.add_argument("--port", type=int, default=8765)
+    a = ap.parse_args()
+    ensure_tiles()
+    prof = tomllib.loads((ROOT / f"config/accounts/{a.account}.toml").read_text(encoding="utf-8"))
+    profile = ROOT / f"config/accounts/{a.account}.toml"
+    route = prof.get("route", {})
+    layers = {"trails": route.get("trails", []), "avoid": route.get("avoid", [])}
+    run_dir = ROOT / "runs" / f"account-{a.account}"
+    daemon = Daemon(run_dir / f"account-{a.account}.sock")
+    names = mine_names()
+    static = {
+        "account": a.account,
+        "area": route.get("area", []),
+        "waypoints": route.get("waypoints", []),
+        "mine_tids": route.get("mines", []),
+        "fly_altitude_m": route.get("fly_altitude_m"),
+        "names": {str(k): v for k, v in names.items()},
+    }
+
+    def state():
+        out = dict(static)
+        out.update(layers)
+        try:
+            st, mm = daemon.ask([{"type": "status"}, {"type": "map.mines"}])
+            out["status"] = st.get("status", {})
+            now = mm.get("host_mono_ms", 0) & 0xFFFFFFFF
+            mines = []
+            for x, z, tid, deadline in mm.get("mines", []):
+                rem = 0 if deadline == 0 else ((deadline - now + 2**31) % 2**32 - 2**31) // 1000
+                mines.append([x, z, tid, max(0, rem)])
+            out["mines"] = mines
+            out["daemon"] = True
+        except OSError as e:
+            out["daemon"] = False
+            out["error"] = str(e)
+        try:
+            out["hazards"] = json.loads((ROOT / "runs/shared/hazards-world.json").read_text())
+        except (OSError, ValueError):
+            out["hazards"] = []
+        out["events"] = last_events(run_dir)
+        return out
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            if self.path != "/layers":
+                self.send_error(404)
+                return
+            try:
+                req = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+                trails = clean_lines(req.get("trails"), 2, True)
+                avoid = clean_lines(req.get("avoid"), 3, False)
+                (waypoints,) = clean_lines([req.get("waypoints") or []], 0, False)
+                if 0 < len(waypoints) < 2 or (not waypoints and not route.get("area")):
+                    raise ValueError("waypoints: at least 2 points")
+            except (ValueError, TypeError, KeyError) as e:
+                self.send_error(400, str(e))
+                return
+            save_layers(profile, trails, avoid, waypoints)
+            layers.update(trails=trails, avoid=avoid)
+            static["waypoints"] = waypoints
+            try:
+                (reply,) = daemon.ask([{"type": "route.layers", "trails": trails, "avoid": avoid, "waypoints": waypoints}])
+                live = reply.get("type") == "ok"
+            except OSError:
+                live = False
+            body = json.dumps({"saved": True, "live": live}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            if self.path.startswith("/state"):
+                body = json.dumps(state()).encode()
+                ctype = "application/json"
+            elif self.path.startswith("/tiles/") and self.path[7:].removesuffix(".jpg").isdigit():
+                f = TILES / self.path[7:]
+                if not f.exists():
+                    self.send_error(404)
+                    return
+                body = f.read_bytes()
+                ctype = "image/jpeg"
+            elif self.path in ("/", "/index.html"):
+                body = PAGE.read_bytes()
+                ctype = "text/html; charset=utf-8"
+            else:
+                self.send_error(404)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Cache-Control", "max-age=86400" if ctype == "image/jpeg" else "no-store")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", a.port), H)
+    print(f"Route UI for account {a.account}: http://127.0.0.1:{a.port}")
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

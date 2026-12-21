@@ -377,6 +377,9 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   if (tkMode) {               // TK flies first: up, straight, down (docs/design/phase-0.8-tk.md)
     navConfig.flyMinWalkM = acc.tk.flyMinM;
     navConfig.flyAltitudeM = acc.tk.flyAltitudeM;
+  } else if (!farmMode && acc.route.flyMinM > 0) {  // Route by air: up, straight, down to each Mine
+    navConfig.flyMinWalkM = acc.route.flyMinM;
+    navConfig.flyAltitudeM = acc.route.flyAltitudeM;
   }
   game::TeleportNetwork teleports;  // far trips go through teleporters (re/notes/quests.md)
   if (farmMode) {
@@ -486,6 +489,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   tkConfig.npcSpawns = questConfig.npcSpawns;
   tkConfig.mobSpawns = questConfig.mobSpawns;
   if (tkMode) tkConfig.nav = &nav;
+  if (!farmMode && !tkMode && acc.route.flyMinM > 0) gathering.setNavigator(&nav);
   features::TkEngine tk(std::move(tkConfig), exec, bus, clock);
   std::optional<features::HuntRequest> tkHunt;
   std::vector<AiLink> ai;
@@ -639,6 +643,19 @@ int run(const Options& o, const std::atomic<bool>& stop) {
           {"hp", vitals->hp}, {"max_hp", vitals->maxHp}, {"mp", vitals->mp}, {"max_mp", vitals->maxMp}, {"dead", vitals->dead}};
     if (inventory) j["inventory"] = {{"capacity", inventory->capacity}, {"free", inventory->free}};
     j["map_mines"] = view.mapList ? static_cast<long>(view.mapList->size()) : -1;
+    // For the Route UI (scripts/route-ui): flight state, the Navigator, other players in view.
+    if (view.motion)
+      j["motion"] = {{"mode", view.motion->mode}, {"env", view.motion->env}, {"ground", view.motion->groundHeight}};
+    j["nav"] = {{"status", static_cast<int>(nav.status())},
+                {"purpose", nav.purpose()},
+                {"flying", nav.flying()},
+                {"dest", {nav.destination().x, nav.destination().z}}};
+    if (memory && memory->ok() && view.host)
+      if (auto ps = game::GameReader(*memory).players(*view.host)) {
+        json pl = json::array();
+        for (auto& p : *ps) pl.push_back({p.position.x, p.position.z});
+        j["players"] = std::move(pl);
+      }
     return j;
   };
 
@@ -835,6 +852,39 @@ int run(const Options& o, const std::atomic<bool>& stop) {
         routeWanted = type == "route.start" && !o.observe;
         if (!routeWanted) gathering.stop();
         server.send(msg.client, json{{"type", "ok"}}.dump());
+      } else if (type == "route.layers") {
+        // Trails and avoid zones drawn on the Route UI (already saved to the profile by it).
+        features::AirLayers air;
+        auto lines = [&](const char* key, std::size_t minimum, auto& out) {
+          if (!req.contains(key) || !req[key].is_array()) return true;
+          for (auto& line : req[key]) {
+            if (!line.is_array() || line.size() < minimum) return false;
+            auto& line_out = out.emplace_back();
+            for (auto& p : line) {
+              if (!p.is_array() || p.size() < 2 || p.size() > 3) return false;
+              for (auto& v : p)
+                if (!v.is_number()) return false;
+              if constexpr (std::is_same_v<std::decay_t<decltype(line_out[0])>, features::AirPoint>)
+                line_out.push_back({p[0].get<double>(), p[1].get<double>(), p.size() == 3 ? p[2].get<double>() : 0.0});
+              else
+                line_out.push_back({p[0].get<double>(), p[1].get<double>()});
+            }
+          }
+          return true;
+        };
+        if (!lines("trails", 2, air.trails) || !lines("avoid", 3, air.avoid)) {
+          server.send(msg.client, json{{"type", "error"}, {"error", "trails/avoid: lists of [x, z] points"}}.dump());
+          continue;
+        }
+        gathering.setAirLayers(std::move(air));
+        if (req.contains("waypoints") && req["waypoints"].is_array() && req["waypoints"].size() >= 2) {
+          std::vector<platform::Vec3> wps;
+          for (auto& p : req["waypoints"])
+            if (p.is_array() && p.size() == 2 && p[0].is_number() && p[1].is_number())
+              wps.push_back({p[0].get<float>(), 0.0f, p[1].get<float>()});
+          if (wps.size() >= 2) gathering.setWaypoints(std::move(wps));
+        }
+        server.send(msg.client, json{{"type", "ok"}}.dump());
       } else if (type == "challenge.answer" && msg.client == solver.client()) {
         challenge.onAnswer(req.value("challenge_id", ""), req.value("attempt", 0), req.value("code", ""), req.value("model", ""),
                            req.value("latency_ms", std::int64_t{0}));
@@ -922,7 +972,9 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       if (view.host) {
         view.action = reader.action(*view.host);
         view.mines = reader.mines(*view.host);
+        view.motion = reader.motion(*view.host);
         vitals = reader.vitals(*view.host);
+        if (vitals) view.hp = vitals->hp;
         character = reader.character(*view.host);
         inventory = reader.inventory(*view.host);
         memoryOk = true;

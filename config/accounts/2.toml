@@ -4,7 +4,7 @@ id = 2
 role = ""                       # character name (fill in)
 area = "The Classic PW"         # server group, not the server name
 keyring_app = "theclassicpw-2"   # secret-tool lookup app <keyring_app> campo usuario|senha
-mode = "tk"                     # "gather" (Route) | "farm" (Auto Farm) | "tk" (TK); one activity per Account
+mode = "gather"                 # "gather" (Route) | "farm" (Auto Farm) | "tk" (TK); one activity per Account
 
 [client]
 original = "The Classic PW 1.4.4"   # never modified
@@ -16,18 +16,25 @@ no_tree_collision = false           # true swaps trees.pck <-> grasses.pck: NPCs
 # payload_port = 47101              # default 47100 + account id
 
 [route]
-# Aco Temperado run (~8.2k/un at buy shops): Ferro-manganes Mines (tid 3081, Requer nivel 40).
-# Quiet sand area west of the map, around (-2622, 406); 12 Mines in the box (coord_data, 2026-12-18).
-area = [[-3150, -550], [-2050, -550], [-2050, 1600], [-3150, 1600]]
+# Level-60 run (2026-12-21 market scan: ~7.07k/un at buy shops, 5-6k units wanted each).
+# Pilha de Pereira 3077 (Tabua de Qualidade), Minerio de Ferro Negro 3082 (Liga de Aco),
+# Pedreira de Corindo 3087 (Po de Coridon), Mina de Carvao Vulcanico 3092 (Coque); all "Requer nivel 60".
+# Area north-west of the map, ~20 Mines of each type (map list 2026-12-21).
+# Previous run: Aco Temperado, mines = [3081], area [[-3150,-550],[-2050,-550],[-2050,1600],[-3150,1600]].
+area = [[-3150, 3550], [-950, 3550], [-950, 4700], [-3150, 4700]]
 map_refresh_s = 30
 radius_m = 30                       # fallback patrol only
-categories = ["metal"]
-mines = [3081]                      # Minerio de Ferro-manganes only
+categories = ["wood", "metal", "stone", "energy"]
+mines = [3077, 3082, 3087, 3092]
+fly_min_m = 30                      # farther Mines: take off, fly straight, land next to it
+fly_altitude_m = 60                 # climb above the takeoff ground (tall monsters here)
+evade_hover_s = 15                  # attacked on the ground: fly up, hover until the monster gives up, come back
+evade_retries = 0                   # attacked at a Mine: give it up at once (10 min) and fly to another
+stay_airborne = true                # never land: gather from the air (the order flies it down), climb, fly on
 # Fallback patrol when the server's map list is unavailable (x, z in metres).
-waypoints = [
-  [-2650, 634], [-2862, 487], [-3052, 409], [-2739, 183], [-2479, 210], [-2396, 67],
-  [-2158, 692], [-2362, 1164], [-2863, 1269],
-]
+waypoints = [[-3036, 4096], [-2954, 4514], [-2705, 4363], [-2554, 4236], [-2701, 4052], [-2182, 3902], [-2246, 4240], [-2132, 4566], [-2730, 4596]]   # fallback patrol when the server's map list is unavailable
+trails = [[[-2859, 4048], [-2738, 4080], [-2535, 4229], [-2701, 4327], [-2968, 4561], [-2601, 4593], [-2106, 4566], [-2074, 4442], [-2287, 4199], [-2168, 4104], [-2141, 3933], [-2321, 3830], [-2328, 3713], [-2483, 3605], [-2810, 3597], [-3040, 3629], [-3064, 3759], [-3050, 3993], [-3048, 4079]]]   # drawn on the Route UI: [x, z] or [x, z, height over ground]
+avoid = [[[-2971, 4325], [-3003, 4161], [-2756, 4086], [-2634, 4222], [-2880, 4353]], [[-2730, 4529], [-2656, 4340], [-2451, 4325], [-2215, 4380], [-2104, 4451], [-2232, 4561], [-2599, 4584]], [[-2464, 4175], [-2518, 4091], [-2395, 3963], [-2252, 4059], [-2420, 4187]], [[-3047, 3880], [-2973, 3986], [-2552, 3934], [-2685, 3802], [-2382, 3705], [-2557, 3636], [-2889, 3653], [-3035, 3674], [-2951, 3759], [-2990, 3829]]]   # drawn on the Route UI: zones a flight goes round
 
 [session]
 backoff_s = [60, 120, 300, 600]

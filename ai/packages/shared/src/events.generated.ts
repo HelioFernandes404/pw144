@@ -536,6 +536,16 @@ export interface QuestTargetChosen {
   distance_m: number;
 }
 
+/** Attacked on the ground during a Route: the character flies up, hovers until the monster gives up (hover_s), then lands and goes back to the Mine. */
+export interface RouteEvade {
+  session_id: string;
+  tid: number;
+  name: string;
+  hp: number;
+  lost: number;
+  evades: number;
+}
+
 /** The server's map list became unavailable or came back; patrol mode on or off. */
 export interface RouteFallback {
   session_id: string;
@@ -751,6 +761,7 @@ export interface EventMap {
   "quest.started": QuestStarted;
   "quest.stopped": QuestStopped;
   "quest.target_chosen": QuestTargetChosen;
+  "route.evade": RouteEvade;
   "route.fallback": RouteFallback;
   "route.mine_gone": RouteMineGone;
   "route.session_ended": RouteSessionEnded;
@@ -849,6 +860,7 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "quest.started": "quest",
   "quest.stopped": "quest",
   "quest.target_chosen": "quest",
+  "route.evade": "gathering",
   "route.fallback": "gathering",
   "route.mine_gone": "gathering",
   "route.session_ended": "gathering",

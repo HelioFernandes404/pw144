@@ -759,6 +759,19 @@ Auto Quest walks to an NPC to accept or deliver a task. Component: `quest`.
 | `z` | float |
 | `distance_m` | float |
 
+## `route.evade`
+
+Attacked on the ground during a Route: the character flies up, hovers until the monster gives up (hover_s), then lands and goes back to the Mine. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `tid` | uint |
+| `name` | string |
+| `hp` | int |
+| `lost` | int |
+| `evades` | int |
+
 ## `route.fallback`
 
 The server's map list became unavailable or came back; patrol mode on or off. Component: `gathering`.

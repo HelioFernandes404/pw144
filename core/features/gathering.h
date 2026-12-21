@@ -8,7 +8,9 @@
 // Fallback (map list unavailable): patrol the Route Waypoints and gather Mines within the radius.
 // Success = gather action seen in the action manager AND the Mine vanished while the character
 // stood within 6 m of it (re/notes/action-manager.md).
+#include "features/air_path.h"
 #include "features/executor.h"
+#include "features/navigator.h"
 #include "features/route_planner.h"
 #include "game/reader.h"
 #include "observability/event_bus.h"
@@ -25,6 +27,7 @@ namespace tcg::features {
 struct RouteConfig {
   std::vector<Point2> area;               // Route Area polygon; empty = no bound
   std::vector<platform::Vec3> waypoints;  // fallback patrol; y ignored
+  AirLayers air;                          // trails and avoid zones drawn on the Route UI
   double radiusM = 30;                    // fallback: gather Mines this close to the path
   std::set<game::MineCategory> categories;
   std::map<game::MineCategory, double> weights;
@@ -49,6 +52,30 @@ struct RouteConfig {
   std::int64_t waypointStuckMs = 30000;
   int failuresToSkipMine = 2;
   std::int64_t skipMineMs = 10 * 60'000;
+  // Flight (re/notes/flight.md): a Mine farther than flyMinM is reached by air (takeoff, cruise,
+  // land within flyArriveM), then walked to. 0 = always walk. nav set by the Daemon.
+  double flyMinM = 0;
+  double flyAltitudeM = 60;
+  double flyArriveM = 8;
+  std::int64_t landRetryMs = 5000;
+  int landTries = 3;
+  // Never land (the user's way, 2026-12-22): fly the whole Route; at a Mine the gather order itself
+  // brings the character down to it in flight, then it climbs and flies on. Needs flyMinM > 0.
+  bool stayAirborne = false;
+  std::int64_t airGatherStartMs = 30000;  // (unused; kept for config compatibility)
+  std::int64_t gatherStallMs = 5000;      // not 0.3 m closer and not gathering this long: order again
+  int gatherMaxSends = 4;                 // orders without ever gathering -> no_gather_action
+  std::int64_t gatherSettleMs = 3000;     // action ended, Mine still there this long: order again
+  int gatherMaxResumes = 3;
+  std::int64_t gatherCapMs = 120'000;  // safety net only
+  std::int64_t flyRetryMs = 15000;     // a failed takeoff: walk this long before flying again
+  std::int64_t airConfirmMs = 3000;    // in the air this long (not a jump/fall) before landing
+  // Attacked on the ground (HP dropped): fly up, hover evadeHoverMs, land, go back to the Mine.
+  // 0 = off. After evadeMax evades on one Mine it is given up (not counted against it).
+  std::int64_t evadeHoverMs = 0;
+  int evadeMax = 3;                       // 0: the first hit gives the Mine up at once, off to another
+  std::int64_t attackedHoldMs = 600'000;  // a Mine given up to its monsters stays out of the plan this long
+  Navigator* nav = nullptr;
 };
 
 // One observation of the Client, assembled by the Daemon each tick.
@@ -57,11 +84,13 @@ struct WorldView {
   std::optional<game::ActionState> action;
   std::optional<std::vector<game::Mine>> mines;      // nearby objects
   std::optional<std::vector<MapCandidate>> mapList;  // fresh server list; nullopt = unavailable
+  std::optional<game::Motion> motion;
+  std::optional<int> hp;
 };
 
 class GatheringEngine {
  public:
-  enum class Phase { Stopped, Paused, Planning, Traveling, Waiting, Approaching, Gathering, Patrolling };
+  enum class Phase { Stopped, Paused, Planning, Traveling, Waiting, Approaching, Gathering, Patrolling, Evading };
 
   GatheringEngine(RouteConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock);
 
@@ -77,6 +106,13 @@ class GatheringEngine {
   int gathered() const { return totalGathered_; }
   int failed() const { return totalFailed_; }
   const RouteConfig& config() const { return c_; }
+  void setNavigator(Navigator* nav) { c_.nav = nav; }
+  // Trails and avoid zones changed on the Route UI: the next flight uses them.
+  void setAirLayers(AirLayers air) { c_.air = std::move(air); }
+  void setWaypoints(std::vector<platform::Vec3> waypoints) {
+    c_.waypoints = std::move(waypoints);
+    if (waypoint_ >= c_.waypoints.size()) waypoint_ = 0;
+  }
 
  private:
   struct Target {
@@ -87,6 +123,12 @@ class GatheringEngine {
     std::int64_t gatherSentMs = 0;
     int gatherSends = 0;
     bool seenGather = false;
+    // Progress, not a clock (2026-12-22): coming closer resets the stall; a gather that stopped
+    // with the Mine still there is re-ordered.
+    double bestDist = 1e9;
+    std::int64_t progressMs = 0;
+    std::int64_t actionEndMs = 0;  // the gather action ended (0 = running or never seen)
+    int resumes = 0;
   };
 
   void plan(const game::HostState& host, const std::vector<MapCandidate>& list);
@@ -105,6 +147,14 @@ class GatheringEngine {
   std::set<MapKey> excluded() const;
   void observeRespawns(const std::vector<MapCandidate>& list);
   void sendMove(const platform::Vec3& to, bool force);
+  // A flight leg toward (x, z) when it is farther than flyMinM. true: the tick is handled (in the
+  // air, or the flight just failed: failed set). false: on the ground, walk as usual.
+  bool flyLeg(const game::HostState& host, double x, double z, bool& failed);
+  void cancelFlight(bool land = true);
+  void startLeg(const game::HostState& host);
+  double cruiseBaseY(const game::HostState& host) const;
+  void evade(const game::HostState& host, int hp, int lost);
+  void evading(const game::HostState& host);
   const std::vector<game::Mine>* minesFor(const WorldView& view);
   Phase idlePhase() const { return patrolMode_ ? Phase::Patrolling : Phase::Planning; }
 
@@ -122,6 +172,19 @@ class GatheringEngine {
   int sessionGathered_ = 0, sessionFailed_ = 0;
   int totalGathered_ = 0, totalFailed_ = 0;
 
+  std::optional<game::Motion> motion_;
+  bool navUsed_ = false;
+  double flyX_ = 0, flyZ_ = 0;
+  std::int64_t lastLandMs_ = 0;
+  int landTries_ = 0;
+  double lastMineY_ = 0;
+  std::vector<AirPoint> airPath_;  // the points of the flight under way, the last one the target
+  std::size_t airLeg_ = 0;
+  std::int64_t airSinceMs_ = 0;
+  std::int64_t noFlyUntilMs_ = 0;
+  std::optional<int> lastHp_;
+  int evades_ = 0;  // on the current Mine
+  Phase evadeFrom_ = Phase::Planning;
   std::optional<Plan> plan_;
   std::int64_t planMs_ = 0;
   std::int64_t arrivedMs_ = 0;

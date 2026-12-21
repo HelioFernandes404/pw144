@@ -19,6 +19,7 @@ Only one `challenge-solver` is active; a new one replaces the previous.
 | `status` | `{"type":"status","status":{session, gathering, challenge, position, ...}}` |
 | `relog` | `{"type":"ok"}` — close and log in again now |
 | `route.start` / `route.stop` | `{"type":"ok"}` |
+| `route.layers` `{trails, avoid}` | `{"type":"ok"}` — trails (`[[x, z(, height)], …]`) and avoid zones drawn on the Route UI (`scripts/route-ui`); the next flight goes round the zones along the trails |
 | `tk.start` / `tk.stop` | `{"type":"ok"}`, or `error` unless `[account] mode = "tk"` (docs/design/phase-0.8-tk.md); `tk.stop` stops at once |
 | `event` `{event, fields}` | appended to the Account's event log; rejected unless declared in `core/observability/events.toml` |
 
