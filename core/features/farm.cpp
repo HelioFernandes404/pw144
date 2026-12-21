@@ -602,6 +602,18 @@ void FarmEngine::spendPoints(const game::Character& me) {
 
 std::vector<int> FarmEngine::rotation(const FarmView& v) const {
   if (!v.skills) return {};
+  if (!c_.combo.empty()) {
+    std::vector<int> out;
+    int mana = v.vitals ? v.vitals->mp : 0;
+    for (int id : c_.combo) {
+      auto s = std::find_if(v.skills->begin(), v.skills->end(), [&](const game::Skill& k) { return k.id == id; });
+      if (s == v.skills->end() || s->level <= 0 || s->cooldownMs > 0) continue;
+      auto it = c_.skillTable.find(id);
+      if (it != c_.skillTable.end() && it->second.mp > mana) continue;
+      out.push_back(id);
+    }
+    return out;
+  }
   struct C {
     int id, priority, cooldown;
   };

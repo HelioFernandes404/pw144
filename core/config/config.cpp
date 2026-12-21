@@ -114,7 +114,8 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   auto& lv = section(doc, "farm", c.mode != AccountConfig::Mode::Gather);
   onlyKeys(lv, "farm",
            {"ground", "radius_m", "skills", "hp_potions", "potion_hp_pct", "rest_hp_pct", "rest_mp_pct", "max_level_above",
-            "auto_rotation", "auto_points", "loot", "exclude_skills", "buffs", "buff_every_s", "mp_potion_pct", "flee_hp_pct"});
+            "auto_rotation", "auto_points", "loot", "exclude_skills", "combo", "buffs", "buff_every_s", "mp_potion_pct",
+            "flee_hp_pct"});
   c.skillTable = root / "re" / "data" / "skills.jsonl";
   c.farm.autoRotation = opt<bool>(lv, "farm", "auto_rotation", c.farm.autoRotation);
   c.farm.autoPoints = opt<bool>(lv, "farm", "auto_points", c.farm.autoPoints);
@@ -144,6 +145,7 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   ints("hp_potions", c.farm.hpPotions);
   ints("exclude_skills", c.farm.excludeSkills);
   ints("buffs", c.farm.buffs);
+  ints("combo", c.farm.combo);
   auto pct = [&](const char* key, double& v) {
     v = opt<double>(lv, "farm", key, v);
     if (v < 0 || v > 100) bad("farm", std::string(key) + " must be 0..100");

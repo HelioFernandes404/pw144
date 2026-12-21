@@ -38,6 +38,9 @@ struct FarmConfig {
   // whenever off cooldown and at least buffEveryMs after the last cast (buff state is not read).
   std::vector<int> skills{1111};
   bool autoRotation = true;
+  // combo: when set, the Rotation is exactly these skills, in this order; each cast takes the first
+  // one off cooldown (MP allowing), and normal attacks fill the gaps. Overrides skills/autoRotation.
+  std::vector<int> combo;
   std::vector<int> excludeSkills{167};
   std::vector<int> buffs;
   std::int64_t buffEveryMs = 0;
