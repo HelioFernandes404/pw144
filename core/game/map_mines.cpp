@@ -1,6 +1,7 @@
 #include "game/map_mines.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace tcg::game {
 
@@ -29,6 +30,19 @@ std::optional<MapMines> readMapMines(const platform::Memory& m, std::uint32_t wo
     MapMine mm{*x, *z, 0, *dl};
     if (*t >= 0 && *t < types) mm.tid = m.u32(mapmat::types + mapmat::type_size * static_cast<std::uint32_t>(*t)).value_or(0);
     r.mines.push_back(mm);
+  }
+  return r;
+}
+
+std::array<int, 4> mapRequestRect(const std::array<int, 4>& want, double x, double z, int maxSide) {
+  std::array<int, 4> r = want;
+  for (int axis = 0; axis < 2; ++axis) {
+    int lo = want[axis], hi = want[axis + 2];
+    if (hi - lo <= maxSide) continue;
+    int c = static_cast<int>(std::lround(axis == 0 ? x : z));
+    int start = std::clamp(c - maxSide / 2, lo, hi - maxSide);
+    r[axis] = start;
+    r[axis + 2] = start + maxSide;
   }
   return r;
 }

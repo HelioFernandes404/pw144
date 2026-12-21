@@ -248,3 +248,12 @@ TEST_CASE("GameReader lists other players") {
   CHECK((*ps)[0].id == 0x70fb0);
   CHECK((*ps)[0].position.x == 2600.f);
 }
+
+TEST_CASE("mapRequestRect keeps a small rect and windows a wide one around the character") {
+  using tcg::game::mapRequestRect;
+  CHECK(mapRequestRect({-3200, 3500, -1500, 4750}, -2500, 4000) == std::array<int, 4>{-3200, 3500, -1500, 4750});
+  // 2300 m wide: a 2000 m window centered on the character, inside the rect.
+  CHECK(mapRequestRect({-3200, 3500, -900, 4750}, -2000, 4000) == std::array<int, 4>{-3000, 3500, -1000, 4750});
+  CHECK(mapRequestRect({-3200, 3500, -900, 4750}, -3150, 4000) == std::array<int, 4>{-3200, 3500, -1200, 4750});
+  CHECK(mapRequestRect({-3200, 3500, -900, 4750}, -950, 4000) == std::array<int, 4>{-2900, 3500, -900, 4750});
+}

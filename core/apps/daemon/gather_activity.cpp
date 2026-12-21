@@ -62,7 +62,8 @@ std::optional<std::vector<features::MapCandidate>> GatherActivity::mapList(const
   auto now = s_.clock.monoMs();
   if (w.exec && now - lastMapRequestMs_ >= s_.acc.route.mapRefreshMs) {
     lastMapRequestMs_ = now;
-    if (s_.exec.requestMapMines(mapRect_[0], mapRect_[1], mapRect_[2], mapRect_[3])) lastMapSentOkMs_ = now;
+    auto r = game::mapRequestRect(mapRect_, host->position.x, host->position.z);
+    if (s_.exec.requestMapMines(r[0], r[1], r[2], r[3])) lastMapSentOkMs_ = now;
   }
   auto mm = game::readMapMines(*w.memory, host->world);
   if (!mm || !mm->valid || mm->worldId != mm->currentWorld) return std::nullopt;

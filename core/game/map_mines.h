@@ -5,6 +5,7 @@
 // Addresses are hypotheses until the live check promotes them to re/symbols.toml.
 #include "platform/memory.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -43,5 +44,10 @@ inline constexpr int max_entries = static_cast<int>(offsets::constants::map_mine
 
 // nullopt when the globals are unreadable. `world` is the current world object (0 = unknown).
 std::optional<MapMines> readMapMines(const platform::Memory& m, std::uint32_t world);
+
+// The rect to ask the server for (C2S 1120): `want` {x_min, z_min, x_max, z_max}, or a window of
+// at most maxSide per side centered on (x, z) and kept inside `want` when `want` is wider. The
+// server leaves a rect about 2300 m wide unanswered (re/notes/map-materials.md, runtime).
+std::array<int, 4> mapRequestRect(const std::array<int, 4>& want, double x, double z, int maxSide = 2000);
 
 }  // namespace tcg::game
