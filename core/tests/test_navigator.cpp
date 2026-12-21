@@ -150,7 +150,7 @@ TEST_CASE("navigator: a far goal without teleports flies: takeoff, climb to 64 m
   CHECK(r.bus.named("nav.arrived").size() == 1);
 }
 
-TEST_CASE("navigator: a refused takeoff falls back to walking") {
+TEST_CASE("navigator: a refused takeoff falls back to walking (once it never left the ground)") {
   Rig r;
   features::NavConfig c = Rig::cfg(&r);
   c.allowFly = true;
@@ -158,6 +158,9 @@ TEST_CASE("navigator: a refused takeoff falls back to walking") {
   r.exec.fly = false;
   nav.go(2000, 0, "fly", r.v.position);
   r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.bus.named("nav.fly_failed").empty());  // refused may mean "already flying": wait and see
+  r.clock.advance(c.flyTakeoffTimeoutMs + 1);
   nav.tick(r.v);
   CHECK(r.bus.named("nav.fly_failed").size() == 1);
   CHECK(r.bus.named("nav.fly_landed").empty());
@@ -422,4 +425,67 @@ TEST_CASE("navigator: a takeoff from under water swims up and retries until airb
   nav.tick(r.v);
   CHECK(r.bus.named("nav.fly_failed").empty());
   CHECK(r.exec.last() == "hold 8");  // climbing
+}
+
+TEST_CASE("navigator: landAtEnd false arrives in the air and stays flying") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  r.exec.fly = true;
+  nav.go(100, 0, "route", r.v.position, true, 20, 0, 0, false);
+  nav.tick(r.v);
+  r.v.motion = game::Motion{3, 2, 0};
+  for (int i = 0; i < 5; ++i) {
+    r.clock.advance(1000);
+    nav.tick(r.v);
+  }
+  r.v.position.y = 200;  // at cruise height
+  nav.tick(r.v);
+  r.v.position.x = 90;  // within 20 m
+  r.clock.advance(500);
+  CHECK(nav.tick(r.v) == features::Navigator::Status::Arrived);
+  CHECK(std::find(r.exec.log.begin(), r.exec.log.end(), "land") == r.exec.log.end());
+}
+
+TEST_CASE("navigator: already above the cruise height, a flight comes down to it first") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  r.exec.fly = true;
+  r.v.position.y = 600;
+  r.v.motion = game::Motion{3, 2, 230};
+  nav.go(300, 0, "route", r.v.position, true, 20, 290, 0, false);
+  for (int i = 0; i < 3; ++i) {
+    r.clock.advance(1000);
+    nav.tick(r.v);
+  }
+  CHECK(r.exec.last() == "hold 9");
+  r.v.position.y = 290.5f;
+  r.clock.advance(500);
+  nav.tick(r.v);
+  r.clock.advance(500);
+  nav.tick(r.v);
+  CHECK(r.exec.last().rfind("moveto 300", 0) == 0);
+}
+
+TEST_CASE("navigator: blocked in the cruise (a hill ahead) climbs higher before failing") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  r.exec.fly = true;
+  nav.go(500, 0, "route", r.v.position, true, 20, 60, 0, false);
+  nav.tick(r.v);
+  r.v.motion = game::Motion{3, 2, 0};
+  r.clock.advance(2000);
+  nav.tick(r.v);
+  r.v.position.y = 60;
+  r.clock.advance(500);
+  nav.tick(r.v);  // cruise
+  r.clock.advance(c.flyProgressMs + 1000);
+  nav.tick(r.v);  // no progress
+  CHECK(r.bus.named("nav.fly_failed").empty());
+  CHECK(r.exec.last() == "hold 8");
 }

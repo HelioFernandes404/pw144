@@ -9,6 +9,7 @@ English (ADR 0002); game data stays PT-BR. Vocabulary: [GLOSSARY.md](GLOSSARY.md
 | Path | What |
 |---|---|
 | `core/` | C++ (CMake): `platform/`, `game/`, `features/`, `observability/`, `config/`, `apps/{daemon,cli,codegen}`, `inject/`, `tests/` |
+| `core/apps/daemon/` | One file per responsibility: `daemon.cpp` wires and loops; `world` (memory read per tick), `control_server` (socket), `ai_hub` (solver + advisor AIs), `client_control`, `daemon_bus` (Incidents), `hazard_store`; one `Activity` per mode: `gather_activity`, `level_activity` (Auto Farm/Quest), `tk_activity`, sharing `level_kit` (data, Navigator, Auto Farm) |
 | `ai/` | TypeScript (pnpm): `packages/shared` (generated event types, socket client), `packages/captcha` (Challenge solver, Agent SDK) |
 | `payload/` | Payload: `version.dll` proxy (MinGW i686), native calls on the UI thread — `scripts/build-payload` |
 | `bridge/` | Interim Lua Bridge (thin executor; `executor = "bridge"`) until the Payload passes its live smoke |

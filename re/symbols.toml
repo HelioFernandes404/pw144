@@ -136,6 +136,11 @@ max_mp         = { offset = 0x51c,  type = "i32",   status = "confirmed" }
 state          = { offset = 0x764,  type = "u32",   status = "confirmed", note = "bit 7 = dead (live: set at death, cleared by the C2S 0x04 revive); bit 5 = sitting (live); bit 4 = flying (live, ECMSG 0x170 sub 0x60/0x61)" }
 pack           = { offset = 0xf98,  type = "ptr",   status = "confirmed", note = "CECInventory* main pack; live capacity 32; slot 3 potion count 10 -> 9 after UseItem(0, 3)" }
 task_pack      = { offset = 0xfa0,  type = "ptr",   status = "confirmed", note = "quest item pack (same CECInventory); live 5 x 20675 Calca de Barbaro after 5 kills; read by 0x91e510" }
+booth_crc             = { offset = 0xf78, type = "u32", status = "confirmed", note = "crc of the booth open now: 0x4f59c0 stores it from the S2C booth items msg {owner, crc, n, ...}; 0x507ef0 sends it in the booth sell; re/notes/booth.md" }
+booth_sell_pack       = { offset = 0xfec, type = "ptr", status = "hypothesis", note = "own booth: items on sale (CECDealInventory); filled by 0x50d660/0x50a810 from the main pack" }
+booth_buy_pack        = { offset = 0xff0, type = "ptr", status = "hypothesis", note = "own booth: items wanted" }
+other_booth_sell_pack = { offset = 0xff4, type = "ptr", status = "confirmed", note = "the booth open with npchello <owner>: items it sells; live Jeferson 808 x41 @7900; re/notes/booth.md" }
+other_booth_buy_pack  = { offset = 0xff8, type = "ptr", status = "confirmed", note = "the booth open with npchello <owner>: items it buys; live 808/803/818/798 x100 @7075 = market search" }
 equip_pack     = { offset = 0xf9c,  type = "ptr",   status = "confirmed", note = "equipment pack; slot 0 = weapon (tid 25767, re/notes/weapon-requirements.md)" }
 id             = { offset = 0x4b8,  type = "u32",   status = "confirmed", note = "live 0x8d4c0; npc.target becomes it when a mob attacks us" }
 level          = { offset = 0x4c4,  type = "i32",   status = "confirmed", note = "live 8" }
@@ -412,14 +417,30 @@ note   = "re/notes/host-vitals-inventory.md; live: capacity 32, slots listed wit
 items = { offset = 0x0c, type = "ptr", status = "confirmed", note = "CECIvtrItem*[size], NULL = empty" }
 size  = { offset = 0x10, type = "i32", status = "confirmed" }
 
+[structs.deal_inventory]
+vtable = 0xdf03ac                     # CECDealInventory (booth packs)
+status = "confirmed"
+note   = "re/notes/booth.md; AddBoothItem 0x55a0c0"
+[structs.deal_inventory.fields]
+items = { offset = 0x0c, type = "ptr", status = "confirmed", note = "CECIvtrItem*[size] clones, NULL = empty; live size 20" }
+size  = { offset = 0x10, type = "i32", status = "confirmed" }
+info  = { offset = 0x24, type = "ptr", status = "confirmed", note = "16 bytes per slot: i32 booth slot (origin), i32 amount, u8 used" }
+
 [structs.item]
 status = "confirmed"
 note   = "CECIvtrItem; re/notes/combat-natives.md"
 [structs.item.fields]
 tid   = { offset = 0x0c, type = "u32", status = "confirmed", note = "live 8617 Pocao Pequena de Cura" }
 count = { offset = 0x14, type = "i32", status = "confirmed", note = "live 10 -> 9 after UseItem" }
+price = { offset = 0x1c, type = "i32", status = "confirmed", note = "unit price of a booth item (set by AddBoothItem 0x55a0c0); live 7075 = market search" }
 
 # ---------------------------------------------------------------- functions
+[functions.deal_add_booth_item]
+address   = 0x0055a0c0
+signature = "int __thiscall CECDealInventory::AddBoothItem(CECIvtrItem* item, int origin, int amount, int price)"
+status    = "confirmed"
+note      = "decomp: clones item, item+0x14 = amount, +0x1c = price, info[slot] = {origin, amount, 1, 0}; re/notes/booth.md"
+
 [functions.send_packet]
 address   = 0x0093c220
 signature = "fastcall(ecx = opcode, edx = buf) + push len, caller pops"

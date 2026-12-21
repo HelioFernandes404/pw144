@@ -228,6 +228,43 @@ std::optional<std::vector<InventoryItem>> GameReader::packItems(std::uint32_t pa
   return out;
 }
 
+namespace {
+
+std::optional<std::vector<BoothItem>> dealItems(const platform::Memory& m, std::uint32_t packPtr) {
+  namespace di = off::deal_inventory;
+  auto pack = m.u32(packPtr);
+  if (!pack || !*pack || m.u32(*pack) != di::vtable) return std::nullopt;
+  auto items = m.u32(*pack + di::items);
+  auto info = m.u32(*pack + di::info);
+  auto size = m.get<std::int32_t>(*pack + di::size);
+  if (!items || !info || !size || *size < 0 || *size > 64) return std::nullopt;
+  std::vector<BoothItem> out;
+  for (int i = 0; i < *size; ++i) {
+    auto item = m.u32(*items + 4 * static_cast<std::uint32_t>(i));
+    if (!item || !*item) continue;
+    auto tid = m.u32(*item + off::item::tid);
+    auto count = m.get<std::int32_t>(*item + off::item::count);
+    auto price = m.get<std::int32_t>(*item + off::item::price);
+    auto origin = m.get<std::int32_t>(*info + 16 * static_cast<std::uint32_t>(i));
+    if (!tid || !count || !price || !origin || *count < 1) continue;
+    out.push_back({*origin, *tid, *count, *price});
+  }
+  return out;
+}
+
+}  // namespace
+
+std::optional<Booth> GameReader::otherBooth(const HostState& host) const {
+  auto selling = dealItems(m_, host.host + off::host::other_booth_sell_pack);
+  auto buying = dealItems(m_, host.host + off::host::other_booth_buy_pack);
+  if (!selling || !buying) return std::nullopt;
+  return Booth{std::move(*selling), std::move(*buying)};
+}
+
+std::optional<std::uint32_t> GameReader::boothCrc(const HostState& host) const {
+  return m_.u32(host.host + off::host::booth_crc);
+}
+
 std::optional<Character> GameReader::character(const HostState& host) const {
   namespace h = off::host;
   Character c;

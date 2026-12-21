@@ -266,6 +266,14 @@ bool npcBuy(std::uint32_t tid, int index, int count, std::string& error) {
   return sendRaw(pkt.data(), static_cast<int>(pkt.size()), error);
 }
 
+bool boothSell(std::uint32_t crc, const std::vector<BoothSellEntry>& items, std::string& error) {
+  if (items.empty() || items.size() > 32) return (error = "bad boothsell args"), false;
+  for (const auto& i : items)
+    if (!i.tid || !i.count) return (error = "bad boothsell entry"), false;
+  auto p = buildBoothSell(crc, items);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
 bool npcHello(std::uint32_t npcId, std::string& error) {
   auto p = buildNpcHello(npcId);
   return sendRaw(p.data(), static_cast<int>(p.size()), error);

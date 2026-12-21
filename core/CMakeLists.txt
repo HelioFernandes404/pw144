@@ -64,11 +64,15 @@ target_include_directories(tcg_observability PUBLIC ${GEN} ${CMAKE_CURRENT_SOURC
 target_link_libraries(tcg_observability PUBLIC tcg_platform nlohmann_json)
 
 add_library(tcg_features STATIC
-  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/route_planner.cpp features/host_monitor.cpp features/hunting_grounds.cpp features/farm.cpp features/questing.cpp features/tk.cpp features/navigator.cpp features/session.cpp features/challenge.cpp config/config.cpp)
+  features/booth.cpp
+  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/route_planner.cpp features/air_path.cpp features/host_monitor.cpp features/hunting_grounds.cpp features/farm.cpp features/questing.cpp features/tk.cpp features/navigator.cpp features/session.cpp features/challenge.cpp config/config.cpp)
 target_link_libraries(tcg_features PUBLIC tcg_game tcg_observability tomlplusplus)
 
 # ------------------------------------------------------------------ apps
-add_executable(tcgd apps/daemon/main.cpp apps/daemon/daemon.cpp)
+add_executable(tcgd
+  apps/daemon/main.cpp apps/daemon/daemon.cpp apps/daemon/client_control.cpp apps/daemon/daemon_bus.cpp
+  apps/daemon/hazard_store.cpp apps/daemon/ai_hub.cpp apps/daemon/world.cpp apps/daemon/control_server.cpp
+  apps/daemon/gather_activity.cpp apps/daemon/level_kit.cpp apps/daemon/level_activity.cpp apps/daemon/tk_activity.cpp)
 target_link_libraries(tcgd PRIVATE tcg_features)
 
 add_executable(tcg apps/cli/main.cpp)

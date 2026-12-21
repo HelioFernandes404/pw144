@@ -123,6 +123,11 @@ The request goes out only when all of the following hold:
   - the map was reopened after a gap of more than 1 s and at least 5 s passed since the last request;
   - the refresh cap `0x1080874` (seconds, default 30, 0..3600 from config) has elapsed.
 
+Rect size [runtime, account 2, 2026-12-21]: the server leaves a request unanswered when the rect
+is too wide. 2300 x 1250 m got no answer (list stayed invalid); 2200 x 1250 and 2000 x 1250 were
+answered. The exact limit is a hyp; the Daemon asks for at most 2000 m per side
+(`game::mapRequestRect`), centered on the character when the Route rect is wider.
+
 So the list covers only what the server returns for the requested rect. With the map fully
 zoomed out, that should be the whole map. Whether the server filters by rect is a hyp; the client
 code does not care. While the map stays open, the list is refreshed about every `cap` seconds.

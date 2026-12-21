@@ -2,6 +2,7 @@
 
 #include "packets.h"  // payload/src
 
+using tcg::payload::buildBoothSell;
 using tcg::payload::buildNpcHello;
 using tcg::payload::buildStatusPoints;
 using tcg::payload::buildTaskAccept;
@@ -38,4 +39,18 @@ TEST_CASE("C2S NPC hello / task accept / task return layouts") {
   CHECK(buildTaskReturn(20489, 2) == ret);
   const std::array<unsigned char, 14> tp{0x25, 0, 5, 0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0};
   CHECK(buildTransmit(1) == tp);
+}
+
+TEST_CASE("C2S booth sell (service 0x15) layout, as 0x507ef0 builds it") {
+  auto b = buildBoothSell(0x6b29967b, {{808, 3, 12, 34}, {803, 4, 13, 1}});
+  REQUIRE(b.size() == 10 + 16 + 24);
+  const std::vector<unsigned char> head{0x25, 0, 0x15, 0, 0, 0, 40, 0, 0, 0, 0x7b, 0x96, 0x29,
+                                        0x6b, 0, 0,    0, 0, 0, 0,  0, 0, 2, 0,    0,    0};
+  CHECK(std::vector<unsigned char>(b.begin(), b.begin() + 26) == head);
+  const std::vector<unsigned char> first{0x28, 3, 0, 0, 3, 0, 12, 0, 34, 0, 0, 0};
+  CHECK(std::vector<unsigned char>(b.begin() + 26, b.begin() + 38) == first);
+  CHECK(b[38] == 0x23);  // 803
+  CHECK(b[42] == 4);
+  CHECK(b[44] == 13);
+  CHECK(b[46] == 1);
 }

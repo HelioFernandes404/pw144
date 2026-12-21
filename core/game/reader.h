@@ -72,6 +72,18 @@ struct InventoryItem {
   int count = 0;
 };
 
+// A player booth opened with the NPC hello on its owner (re/notes/booth.md).
+struct BoothItem {
+  int slot = 0;  // the booth's slot (origin), numbered across both lists
+  std::uint32_t tid = 0;
+  int count = 0;
+  int price = 0;  // per unit
+};
+struct Booth {
+  std::vector<BoothItem> selling;  // what it sells
+  std::vector<BoothItem> buying;   // what it buys ("Itens Desejados")
+};
+
 // re/notes/combat-natives.md
 struct Character {
   std::uint32_t id = 0;
@@ -116,6 +128,10 @@ class GameReader {
   std::optional<std::vector<InventoryItem>> items(const HostState& host) const;
   // Quest items (the separate task pack); slots are that pack's.
   std::optional<std::vector<InventoryItem>> taskItems(const HostState& host) const;
+  // The last player booth opened (npchello on its owner); empty lists when none.
+  std::optional<Booth> otherBooth(const HostState& host) const;
+  // crc of that booth, sent back when selling to it.
+  std::optional<std::uint32_t> boothCrc(const HostState& host) const;
   std::optional<Character> character(const HostState& host) const;
   // Money in the bag (host +0x5a0) and the activated teleport waypoints (re/notes/quests.md).
   std::optional<int> money(const HostState& host) const;

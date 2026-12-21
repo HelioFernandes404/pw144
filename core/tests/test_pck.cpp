@@ -17,7 +17,7 @@ std::vector<std::byte> bytes(const std::string& s) {
 // Uses the real archives when present (read only); copies go to /tmp.
 TEST_CASE("replace keeps old entries and adds/overrides new ones") {
   std::filesystem::path original = std::filesystem::path(TCG_SOURCE_DIR) / "The Classic PW 1.4.4" / "configs.pck";
-  if (!std::filesystem::exists(original)) original = "/home/helio/The Classic Games/The Classic PW 1.4.4/configs.pck";
+  if (!std::filesystem::exists(original)) original = "/home/helio/pw144/The Classic PW 1.4.4/configs.pck";
   if (!std::filesystem::exists(original)) SKIP("original configs.pck not available");
   game::Pck pck(original);
   REQUIRE(pck.entries().size() > 10);

@@ -75,6 +75,12 @@ description = "A planned Mine was dropped: not there on arrival (not_there), tak
 fields = [["session_id", "string"], ["tid", "uint"], ["name", "string"], ["x", "float"], ["z", "float"],
           ["reason", "string"]]
 
+[events."route.evade"]
+component = "gathering"
+description = "Attacked on the ground during a Route: the character flies up, hovers until the monster gives up (hover_s), then lands and goes back to the Mine."
+fields = [["session_id", "string"], ["tid", "uint"], ["name", "string"], ["hp", "int"], ["lost", "int"],
+          ["evades", "int"]]
+
 [events."route.fallback"]
 component = "gathering"
 description = "The server's map list became unavailable or came back; patrol mode on or off."

@@ -23,6 +23,8 @@ constexpr UINT kRunMessage = WM_APP + 0x54;
 constexpr UINT kProbeMessage = WM_APP + 0x55;
 constexpr UINT kHoldMessage = WM_APP + 0x56;
 constexpr DWORD kHoldIntervalMs = 2;
+constexpr DWORD kStateEveryMs = 25;  // state frame to the Daemon (also sent when a command finishes)
+constexpr DWORD kPollMs = 1;         // socket poll: a command waits at most this long
 constexpr std::uint8_t kHello = 1, kCommand = 2, kState = 3;
 constexpr int kProtocol = 1;
 
@@ -140,7 +142,15 @@ void runOne() {
   } else if (verb == "npcbuy" && f.size() >= 5)
     ok = tcg::payload::npcBuy(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), std::atoi(arg(3)), std::atoi(arg(4)),
                               error);
-  else if (verb == "npchello" && f.size() >= 3)
+  else if (verb == "boothsell" && f.size() >= 7 && (f.size() - 3) % 4 == 0) {
+    // boothsell <crc> then groups of <tid> <booth slot> <pack slot> <count>
+    std::vector<tcg::payload::BoothSellEntry> items;
+    for (std::size_t i = 3; i + 3 < f.size(); i += 4)
+      items.push_back({static_cast<std::uint32_t>(std::strtoul(arg(i), nullptr, 0)),
+                       static_cast<std::uint16_t>(std::atoi(arg(i + 1))), static_cast<std::uint16_t>(std::atoi(arg(i + 2))),
+                       static_cast<std::uint32_t>(std::strtoul(arg(i + 3), nullptr, 0))});
+    ok = tcg::payload::boothSell(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), items, error);
+  } else if (verb == "npchello" && f.size() >= 3)
     ok = tcg::payload::npcHello(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
   else if (verb == "taskaccept" && f.size() >= 3)
     ok = tcg::payload::taskAccept(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
@@ -253,6 +263,7 @@ void session(SOCKET s) {
   ioctlsocket(s, FIONBIO, &nonblocking);
   std::string buffer;
   DWORD nextState = 0;
+  unsigned long long sentSeq = 0;
   for (;;) {
     char chunk[4096];
     int n = recv(s, chunk, sizeof chunk, 0);
@@ -275,19 +286,24 @@ void session(SOCKET s) {
         PostMessageA(gWindow, kRunMessage, 0, 0);
       }
     }
+    // State every 100 ms, and at once when a command finished (the Daemon waits for its result).
     DWORD now = GetTickCount();
-    if (static_cast<LONG>(now - nextState) >= 0) {
-      nextState = now + 500;
+    lock();
+    bool done = gLastSeq != sentSeq;
+    unlock();
+    if (done || static_cast<LONG>(now - nextState) >= 0) {
+      nextState = now + kStateEveryMs;
       if (gWindow) PostMessageA(gWindow, kProbeMessage, 0, 0);
       lock();
       char state[768];
       std::snprintf(state, sizeof state, "%ld\t%ld\t%llu\t%s\t%s", gReady, gChallengeVisible,
                     static_cast<unsigned long long>(gLastSeq), gLastError.substr(0, 400).c_str(),
                     gLastResult.substr(0, 200).c_str());
+      sentSeq = gLastSeq;
       unlock();
       if (!sendFrame(s, kState, state)) return;
     }
-    Sleep(20);
+    Sleep(kPollMs);
   }
 }
 

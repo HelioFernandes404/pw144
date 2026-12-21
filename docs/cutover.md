@@ -8,7 +8,7 @@ pkill -f "vigia.py --conta 1"; pkill -f "captchamina.py --conta 1"; pkill -f "no
 pkill -x ELEMENTCLIENT.E
 
 # 2. bring the main checkout to the phase branch (fast-forward)
-cd "/home/helio/The Classic Games"
+cd /home/helio/pw144
 git merge --ff-only phase-0.2          # or phase-0.1 for the Bridge-only release
 
 # 3. build

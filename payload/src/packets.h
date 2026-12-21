@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <vector>
 
 namespace tcg::payload {
 
@@ -51,5 +52,33 @@ inline std::array<unsigned char, 18> buildTaskReturn(std::uint32_t task, std::ui
 
 // Teleport to entry `index` of the NPC's NPC_TRANSMIT_SERVICE target list (GP_NPCSEV_TRANSMIT = 5).
 inline std::array<unsigned char, 14> buildTransmit(std::uint32_t index) { return buildNpcService<1>(5, {index}); }
+
+// Sell to the open player booth (its wanted list): service 0x15 (0x507ef0; re/notes/booth.md)
+// {u32 booth crc (host+0xf78), u32 0, u32 0, u32 n, n x {u32 tid, u16 booth slot, u16 pack slot, u32 count}}.
+struct BoothSellEntry {
+  std::uint32_t tid = 0;
+  std::uint16_t boothSlot = 0;
+  std::uint16_t packSlot = 0;
+  std::uint32_t count = 0;
+};
+inline std::vector<unsigned char> buildBoothSell(std::uint32_t crc, const std::vector<BoothSellEntry>& items) {
+  std::vector<unsigned char> b(10 + 16 + 12 * items.size());
+  const std::uint16_t op = 0x25;
+  const std::uint32_t type = 0x15, len = static_cast<std::uint32_t>(16 + 12 * items.size()),
+                      n = static_cast<std::uint32_t>(items.size());
+  std::memcpy(b.data(), &op, 2);
+  std::memcpy(b.data() + 2, &type, 4);
+  std::memcpy(b.data() + 6, &len, 4);
+  std::memcpy(b.data() + 10, &crc, 4);
+  std::memcpy(b.data() + 22, &n, 4);
+  for (std::size_t i = 0; i < items.size(); ++i) {
+    unsigned char* e = b.data() + 26 + 12 * i;
+    std::memcpy(e, &items[i].tid, 4);
+    std::memcpy(e + 4, &items[i].boothSlot, 2);
+    std::memcpy(e + 6, &items[i].packSlot, 2);
+    std::memcpy(e + 8, &items[i].count, 4);
+  }
+  return b;
+}
 
 }  // namespace tcg::payload

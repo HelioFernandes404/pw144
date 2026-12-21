@@ -94,9 +94,12 @@ TEST_CASE("mode tk and [tk]") {
   CHECK_THROWS(config::loadAccount(write(bad), "/repo"));
 }
 
-TEST_CASE("repository profile for Account 2 runs TK") {
+TEST_CASE("repository profile for Account 2: level-60 Route by air, TK kept") {
   auto c = config::loadAccount(std::filesystem::path(TCG_SOURCE_DIR) / "config/accounts/2.toml", TCG_SOURCE_DIR);
-  CHECK(c.mode == config::AccountConfig::Mode::Tk);
+  CHECK(c.mode == config::AccountConfig::Mode::Gather);
+  CHECK(c.route.mineTids == std::set<std::uint32_t>{3077, 3082, 3087, 3092});
+  CHECK(c.route.flyMinM == 30);
+  CHECK(c.route.flyAltitudeM == 60);
   CHECK(c.tk.tiers.contains("70-74"));
 }
 
@@ -107,4 +110,13 @@ TEST_CASE("[tk] variant must be a Por Justiça monster") {
   CHECK(config::loadAccount(write(t), "/repo").tk.variant == 7059);
   t.replace(t.find("7059"), 4, "1234");
   CHECK_THROWS(config::loadAccount(write(t), "/repo"));
+}
+
+TEST_CASE("config: Route trails (with optional heights) and avoid zones") {
+  auto c = config::loadAccount(
+      write(std::string(kBase) + "trails = [[[0, 0], [10, 10, 120]]]\navoid = [[[1, 1], [2, 1], [2, 2]]]\n"), "/r");
+  REQUIRE(c.route.air.trails.size() == 1);
+  CHECK(c.route.air.trails[0][1].alt == 120);
+  CHECK(c.route.air.avoid.size() == 1);
+  CHECK_THROWS(config::loadAccount(write(std::string(kBase) + "avoid = [[[1, 1], [2, 1]]]\n"), "/r"));
 }

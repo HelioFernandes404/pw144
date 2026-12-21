@@ -126,6 +126,13 @@ bool PayloadExecutor::npcBuy(std::uint32_t tid, int index, int count) {
   return index >= 0 && count > 0 &&
          raw("npcbuy\t" + std::to_string(tid) + "\t" + std::to_string(index) + "\t" + std::to_string(count));
 }
+bool PayloadExecutor::boothSell(std::uint32_t crc, const std::vector<std::array<std::uint32_t, 4>>& entries) {
+  if (entries.empty()) return false;
+  std::string line = "boothsell\t" + std::to_string(crc);
+  for (const auto& e : entries)
+    for (auto v : e) line += "\t" + std::to_string(v);
+  return raw(line);
+}
 bool PayloadExecutor::addStatusPoints(int vit, int intel, int str, int agi) {
   return raw("points\t" + std::to_string(vit) + "\t" + std::to_string(intel) + "\t" + std::to_string(str) + "\t" +
              std::to_string(agi));

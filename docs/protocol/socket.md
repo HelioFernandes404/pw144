@@ -19,18 +19,38 @@ Only one `challenge-solver` is active; a new one replaces the previous.
 | `status` | `{"type":"status","status":{session, gathering, challenge, position, ...}}` |
 | `relog` | `{"type":"ok"}` — close and log in again now |
 | `route.start` / `route.stop` | `{"type":"ok"}` |
+| `route.layers` `{trails, avoid}` | `{"type":"ok"}` — trails (`[[x, z(, height)], …]`) and avoid zones drawn on the Route UI (`scripts/route-ui`); the next flight goes round the zones along the trails |
 | `tk.start` / `tk.stop` | `{"type":"ok"}`, or `error` unless `[account] mode = "tk"` (docs/design/phase-0.8-tk.md); `tk.stop` stops at once |
 | `event` `{event, fields}` | appended to the Account's event log; rejected unless declared in `core/observability/events.toml` |
+
+## Player booths
+
+```json
+→ {"type":"booth.open","owner":555024}   ← {"type":"booth.open","sent":true}
+→ {"type":"booth.read"}
+← {"type":"booth.read","selling":[{"slot":1,"tid":808,"count":41,"price":7900}],
+   "buying":[{"slot":3,"tid":808,"count":100,"price":7075}]}
+→ {"type":"booth.sell","tids":[808,803]}   (empty or no tids: everything the booth wants)
+← {"type":"booth.sell","sent":true,"items":[{"tid":808,"pack_slot":12,"count":34,"price":7075}],
+   "expected":240550,"money_before":16782}
+```
+
+`booth.open` sends the NPC hello on the owner (the market search's `owner`); the character must
+stand next to the booth and the activity be stopped. `booth.read` reads the last booth opened
+(re/notes/booth.md). `booth.sell` sells our pack stacks to the open booth's wanted list
+(`tcg booth-sell --owner ID [--item T,...]` opens, sells, checks the money, retries once).
 
 ## Challenge solving
 
 ```json
-← {"type":"challenge.solve","challenge_id":"C20261217-121212","attempt":1,"number":3,
+← {"type":"challenge.solve","challenge_id":"C20261217-121212","attempt":1,"number":3,"pid":782160,
    "image_rect":[672,421,256,64],"dialog_rect":[640,363,320,340]}
 → {"type":"challenge.answer","challenge_id":"…","attempt":1,"code":"MA32N","model":"opus","latency_ms":2900}
 → {"type":"challenge.error","challenge_id":"…","attempt":1,"model":"opus","error":"…"}
 ```
 
-Rects are Client pixels (the X11 window). Stale answers (other id/attempt) are ignored. The
+Rects are Client pixels (the X11 window). `pid` is the Account's Client process: the solver
+captures only the window of that pid (other Accounts' Clients may be open), and fails the
+attempt when it is not on screen. Stale answers (other id/attempt) are ignored. The
 Daemon types the code with `SetItemText` and confirms with `OnCommand("confirmar")` after the
 dialog has been open ≥ 1.5 s; if the dialog stays open 3 s later it asks again (max 4).

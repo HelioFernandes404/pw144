@@ -17,8 +17,11 @@ Navigator::Navigator(NavConfig config, ActionExecutor& executor, observability::
     : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock) {}
 
 void Navigator::go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly, double arriveM,
-                   double cruiseY) {
+                   double cruiseY, std::int64_t hoverMs, bool landAtEnd) {
   cruiseY_ = cruiseY;
+  hoverMs_ = hoverMs;
+  landAtEnd_ = landAtEnd;
+  hoverStartMs_ = 0;
   purpose_ = purpose;
   forceFly_ = forceFly;
   arriveM_ = arriveM > 0 ? arriveM : c_.flyArriveM;
@@ -46,12 +49,13 @@ void Navigator::go(float x, float z, const std::string& purpose, const platform:
   bus_.emit(ev::NavStarted{purpose_, x, z, static_cast<int>(legs_.size()), legs_.size() > 1 ? "plan" : "straight"});
 }
 
-void Navigator::cancel() {
+void Navigator::cancel(bool land) {
   if (flyState_ != FlyState::None) {
-    // Never leave the character hanging in the air: stop the cruise and land.
+    // Never leave the character hanging in the air unless asked (a Route that stays up): stop the
+    // cruise and land.
     exec_.holdInput(-1);
     exec_.stop();
-    if (flyState_ != FlyState::Land) exec_.land();
+    if (land && flyState_ != FlyState::Land) exec_.land();
   }
   status_ = Status::Idle;
   tstate_ = TState::None;
@@ -241,20 +245,21 @@ void Navigator::startFlight(const platform::Vec3& from) {
   flyProgressMs_ = now;
   flyIssueMs_ = 0;
   climbClears_ = 0;
+  cruiseClimbs_ = 0;
   surfacing_ = false;
   takeoffTryMs_ = now;
   exec_.stop();
-  if (!exec_.takeoff()) {
-    flightFailed("takeoff_refused", from);
-    return;
-  }
+  // Refused when already flying (the Takeoff state then sees the air and climbs); a real refusal
+  // ends in takeoff_timeout.
+  exec_.takeoff();
   bus_.emit(ev::NavFlyStarted{purpose_, goal_.x, goal_.z, flyTargetY_});
 }
 
 void Navigator::flightFailed(const std::string& reason, const platform::Vec3& at) {
   auto now = clock_.monoMs();
   exec_.holdInput(-1);
-  if (flyState_ == FlyState::Climb || flyState_ == FlyState::Clear || flyState_ == FlyState::Cruise) {
+  if (flyState_ == FlyState::Climb || flyState_ == FlyState::Descend || flyState_ == FlyState::Clear ||
+      flyState_ == FlyState::Cruise) {
     exec_.stop();
     exec_.land();
   }
@@ -304,6 +309,13 @@ bool Navigator::flyTick(const NavView& v) {
       return true;
     }
     surfacing_ = false;
+    if (p.y > flyTargetY_ + static_cast<float>(c_.flyClimbTolM)) {
+      // Already above the cruise height (a Route that never lands, after a high leg): come down.
+      exec_.holdInput(9);
+      flyState_ = FlyState::Descend;
+      flyStateMs_ = now;
+      return true;
+    }
     exec_.holdInput(8);  // climb
     flyState_ = FlyState::Climb;
     flyStateMs_ = now;
@@ -345,6 +357,22 @@ bool Navigator::flyTick(const NavView& v) {
     if (now - flyStateMs_ > c_.flyClimbTimeoutMs) flightFailed("climb_timeout", p);
     return true;
   }
+  if (flyState_ == FlyState::Descend) {
+    bool down = p.y <= flyTargetY_ + static_cast<float>(c_.flyClimbTolM);
+    if (down || !airborne || now - flyStateMs_ > c_.flyClimbTimeoutMs) {
+      exec_.holdInput(-1);
+      if (!airborne) {
+        flightFailed("landed_early", p);
+        return true;
+      }
+      flyState_ = FlyState::Cruise;
+      flyStateMs_ = now;
+      flyBest_ = static_cast<float>(d2(p, goal_.x, goal_.z));
+      flyProgressMs_ = now;
+      flyIssueMs_ = 0;
+    }
+    return true;
+  }
   if (flyState_ == FlyState::Clear) {
     if (!airborne) {
       flightFailed("fell_during_climb", p);
@@ -365,7 +393,20 @@ bool Navigator::flyTick(const NavView& v) {
       return true;
     }
     if (d2(p, goal_.x, goal_.z) <= arriveM_) {
-      exec_.stop();  // CECHPWorkFall would otherwise fight the cruise work
+      if (hoverMs_ > 0) {
+        if (!hoverStartMs_) {
+          hoverStartMs_ = now;
+          exec_.stop();
+        }
+        if (now - hoverStartMs_ < hoverMs_) return true;
+      }
+      exec_.stop();       // CECHPWorkFall would otherwise fight the cruise work
+      if (!landAtEnd_) {  // stay up: the caller goes on from the air
+        status_ = Status::Arrived;
+        bus_.emit(ev::NavArrived{purpose_, static_cast<int>(now - startMs_), recoveries_ + 1});
+        flyState_ = FlyState::None;
+        return true;
+      }
       exec_.land();
       flyState_ = FlyState::Land;
       flyStateMs_ = now;
@@ -380,6 +421,20 @@ bool Navigator::flyTick(const NavView& v) {
       flyBest_ = static_cast<float>(d);
       flyProgressMs_ = now;
     } else if (now - flyProgressMs_ > c_.flyProgressMs) {
+      // Blocked in the cruise: the ground ahead rises above the cruise height (a hill, 2026-12-21).
+      // Climb higher and go on before giving up.
+      if (cruiseClimbs_ < c_.flyCruiseClimbs) {
+        ++cruiseClimbs_;
+        flyTargetY_ = p.y + static_cast<float>(c_.flyCruiseClimbM);
+        exec_.stop();
+        exec_.holdInput(8);
+        flyState_ = FlyState::Climb;
+        flyStateMs_ = now;
+        flyProgressMs_ = now;
+        flyClimbBest_ = p.y;
+        bus_.emit(ev::NavStuck{purpose_, "fly_higher", "no_progress", p.x, p.z});
+        return true;
+      }
       flightFailed("no_progress", p);
       return true;
     }

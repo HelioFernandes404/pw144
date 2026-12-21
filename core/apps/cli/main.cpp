@@ -1,5 +1,7 @@
 // tcg: command line for humans and AI agents. Every command prints JSON on stdout.
 //   tcg status [--account N]                 live state from the Daemon socket
+//   tcg booth [--owner ID]                   open a player booth (owner = market search owner), read it
+//   tcg booth-sell --owner ID [--item T,..]  sell our pack to that booth's wanted list
 //   tcg stats [--account N] [--hours H]      aggregates from the event log (no Daemon needed)
 //   tcg relog | route-start | route-stop | farm-start | farm-stop | tk-start | tk-stop [--account N]
 //   tcg prepare-client [--account N]         build/refresh the Account's Client copy
@@ -257,12 +259,13 @@ int pckCommand(const Args& a) {
 int main(int argc, char** argv) {
   auto a = parse(argc, argv);
   if (a.positional.empty()) {
-    std::cerr
-        << "usage: tcg "
-           "status|stats|relog|route-start|route-stop|farm-start|farm-stop|market|quests|quest-start|quest-stop|tk-start|tk-stop|"
-           "prepare-"
-           "client|read-state|dump|dump-"
-           "info|pck ...\n";
+    std::cerr << "usage: tcg "
+                 "status|stats|relog|booth|booth-sell|route-start|route-stop|farm-start|farm-stop|market|quests|quest-start|"
+                 "quest-stop|tk-"
+                 "start|tk-stop|"
+                 "prepare-"
+                 "client|read-state|dump|dump-"
+                 "info|pck ...\n";
     return 2;
   }
   // Alias: Auto Farm is also "auto-farm-start" / "auto-farm-stop".
@@ -354,6 +357,44 @@ int main(int argc, char** argv) {
     if (cmd == "tk-stop") return print(ask(account(a), {{"type", "tk.stop"}}));
     if (cmd == "quest-stop") return print(ask(account(a), {{"type", "quest.stop"}}));
     if (cmd == "quests") return print(ask(account(a), {{"type", "quest.list"}}));
+    if (cmd == "booth") {  // tcg booth --owner ID: open that player's booth, then read it
+      auto acc = account(a);
+      auto owner = std::stoul(a.flag("owner", "0"), nullptr, 0);
+      if (owner) {
+        auto sent = ask(acc, {{"type", "booth.open"}, {"owner", owner}});
+        if (!sent.value("sent", false)) return print({{"error", "not sent (activity running, or not in world)"}});
+        std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+      }
+      return print(ask(acc, {{"type", "booth.read"}}));
+    }
+    if (cmd == "booth-sell") {  // tcg booth-sell --owner ID [--item TID,...]: sell to that booth's wanted list
+      auto acc = account(a);
+      auto owner = std::stoul(a.flag("owner", "0"), nullptr, 0);
+      if (!owner) return print({{"error", "--owner required"}});
+      json tids = json::array();
+      std::string items = a.flag("item", "");
+      for (std::size_t p = 0; p < items.size();) {
+        auto q = items.find(',', p);
+        tids.push_back(std::stoul(items.substr(p, q - p)));
+        p = q == std::string::npos ? items.size() : q + 1;
+      }
+      // Once live the server refused a well-formed sale ("Servico nao disponivel"), right after a
+      // login; the same packet went through later. So: check the money, reopen and retry once.
+      json sale;
+      for (int attempt = 1; attempt <= 2; ++attempt) {
+        auto sent = ask(acc, {{"type", "booth.open"}, {"owner", owner}});
+        if (!sent.value("sent", false)) return print({{"error", "not sent (activity running, or not in world)"}});
+        std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+        sale = ask(acc, {{"type", "booth.sell"}, {"tids", tids}});
+        if (!sale.value("sent", false)) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(2000));
+        auto after = ask(acc, {{"type", "booth.read"}});
+        sale["money_after"] = after.value("money", -1);
+        sale["attempt"] = attempt;
+        if (sale.value("money_after", -1) > sale.value("money_before", -1)) break;
+      }
+      return print(sale);
+    }
     if (cmd == "peek")
       return print(ask(account(a), {{"type", "mem.read"},
                                     {"addr", std::stoul(a.flag("addr", "0"), nullptr, 0)},
