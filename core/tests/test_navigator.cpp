@@ -357,3 +357,22 @@ TEST_CASE("navigator: the climb fails after the clears run out") {
   REQUIRE(r.bus.named("nav.fly_failed").size() == 1);
   CHECK(r.bus.named("nav.fly_failed")[0].fields["reason"] == "climb_stalled");
 }
+
+TEST_CASE("navigator: cancelling a flight lands instead of leaving the character in the air") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(2000, 0, "fly", r.v.position);
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  r.v.motion = game::Motion{0, 2, 0};
+  r.clock.advance(2000);
+  nav.tick(r.v);
+  CHECK(nav.flying());
+  nav.cancel();
+  CHECK(r.exec.last() == "land");
+  CHECK_FALSE(nav.flying());
+  nav.cancel();  // not flying any more: no second toggle
+  CHECK(r.exec.last() == "land");
+}

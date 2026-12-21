@@ -290,6 +290,17 @@ void FarmEngine::tick(const FarmView& v) {
   if (phase_ == Phase::Fighting) useMpPotion(v);
   watchCrowd(v);
 
+  // Skills and attacks are refused in the air ("status atual"): outside a flight of the Navigator's
+  // own, land first and fight on the ground.
+  if (v.motion && v.motion->env == 2 && !(c_.nav && c_.nav->flying())) {
+    if (now - lastLandMs_ >= c_.landRetryMs) {
+      lastLandMs_ = now;
+      exec_.stop();
+      exec_.land();
+    }
+    return;
+  }
+
   const game::Monster* attacker = nullptr;
   double attackerD = 1e9;
   int attackers = 0;
@@ -347,7 +358,9 @@ void FarmEngine::tick(const FarmView& v) {
         route_.clear();
         return engage(*attacker, me, *v.host, true);
       }
-      if (dist2d(v.host->position, c_.x, c_.z) <= c_.radiusM * 0.5) {
+      if (c_.nav && navUsed_ && c_.nav->flying()) {
+        // A flight of ours: let the Navigator finish it (straight to the ground, then land).
+      } else if (dist2d(v.host->position, c_.x, c_.z) <= c_.radiusM * 0.5) {
         phase_ = Phase::Seeking;
         returnProgressMs_ = 0;
         returnStalls_ = 0;

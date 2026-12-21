@@ -126,6 +126,8 @@ class Navigator {
   Status status() const { return status_; }
   const std::string& purpose() const { return purpose_; }
   bool active() const { return status_ == Status::Moving; }
+  // In the air on a flight of ours (takeoff to landing): callers let it land instead of cancelling.
+  bool flying() const { return flyState_ != FlyState::None; }
   const platform::Vec3& destination() const { return dest_; }
 
   // Learned hazards (shared per map; the Daemon persists them).

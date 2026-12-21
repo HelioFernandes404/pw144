@@ -44,7 +44,12 @@ void Navigator::go(float x, float z, const std::string& purpose, const platform:
 }
 
 void Navigator::cancel() {
-  if (flyState_ != FlyState::None) exec_.holdInput(-1);
+  if (flyState_ != FlyState::None) {
+    // Never leave the character hanging in the air: stop the cruise and land.
+    exec_.holdInput(-1);
+    exec_.stop();
+    if (flyState_ != FlyState::Land) exec_.land();
+  }
   status_ = Status::Idle;
   tstate_ = TState::None;
   flyState_ = FlyState::None;

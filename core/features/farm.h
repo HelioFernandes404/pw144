@@ -100,6 +100,7 @@ struct FarmConfig {
   double groundMaxDistM = 800, groundMinRadiusM = 40;
   // The way back to the ground goes through the Navigator (legs, hazards, recall, advisor) when
   // set; it replaces the route / escape / ground-near ladder below.
+  std::int64_t landRetryMs = 5000;  // landing toggle retry while still in the air before a fight
   Navigator* nav = nullptr;
   std::int64_t navRetryMs = 2 * 60'000;  // after a failed trip: stand, then try again
   // Whether the character can walk from (ax, az) to (bx, bz): same island. Unset: always.
@@ -200,6 +201,7 @@ class FarmEngine {
   FarmConfig c_;
   std::set<std::uint32_t> onlyTids_;
   std::unordered_map<std::uint32_t, game::MonsterTemplate> templates_;
+  std::int64_t lastLandMs_ = -1'000'000;
   ActionExecutor& exec_;
   observability::EventBus& bus_;
   const platform::Clock& clock_;

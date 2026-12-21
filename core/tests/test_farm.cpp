@@ -662,3 +662,18 @@ TEST_CASE("a quest's monster is taken next to another player, but never out of s
   r.tick();
   CHECK(r.exec.count("select") == 1);
 }
+
+TEST_CASE("in the air (not on a Navigator flight) the farm lands before it fights") {
+  Rig r;
+  r.exec.fly = true;
+  r.v.motion = game::Motion{1, 2, 0};
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  CHECK(r.exec.last() == "land");
+  CHECK(r.exec.count("select") == 0);
+  r.tick(1000);
+  CHECK(r.exec.count("land") == 1);    // one toggle per retry window
+  r.v.motion = game::Motion{0, 0, 0};  // on the ground
+  r.tick();
+  CHECK(r.exec.count("select") == 1);
+}
