@@ -30,11 +30,15 @@ Only one `challenge-solver` is active; a new one replaces the previous.
 → {"type":"booth.read"}
 ← {"type":"booth.read","selling":[{"slot":1,"tid":808,"count":41,"price":7900}],
    "buying":[{"slot":3,"tid":808,"count":100,"price":7075}]}
+→ {"type":"booth.sell","tids":[808,803]}   (empty or no tids: everything the booth wants)
+← {"type":"booth.sell","sent":true,"items":[{"tid":808,"pack_slot":12,"count":34,"price":7075}],
+   "expected":240550,"money_before":16782}
 ```
 
 `booth.open` sends the NPC hello on the owner (the market search's `owner`); the character must
 stand next to the booth and the activity be stopped. `booth.read` reads the last booth opened
-(re/notes/booth.md).
+(re/notes/booth.md). `booth.sell` sells our pack stacks to the open booth's wanted list
+(`tcg booth-sell --owner ID [--item T,...]` opens, sells, checks the money, retries once).
 
 ## Challenge solving
 

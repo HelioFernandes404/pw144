@@ -136,6 +136,7 @@ max_mp         = { offset = 0x51c,  type = "i32",   status = "confirmed" }
 state          = { offset = 0x764,  type = "u32",   status = "confirmed", note = "bit 7 = dead (live: set at death, cleared by the C2S 0x04 revive); bit 5 = sitting (live); bit 4 = flying (live, ECMSG 0x170 sub 0x60/0x61)" }
 pack           = { offset = 0xf98,  type = "ptr",   status = "confirmed", note = "CECInventory* main pack; live capacity 32; slot 3 potion count 10 -> 9 after UseItem(0, 3)" }
 task_pack      = { offset = 0xfa0,  type = "ptr",   status = "confirmed", note = "quest item pack (same CECInventory); live 5 x 20675 Calca de Barbaro after 5 kills; read by 0x91e510" }
+booth_crc             = { offset = 0xf78, type = "u32", status = "confirmed", note = "crc of the booth open now: 0x4f59c0 stores it from the S2C booth items msg {owner, crc, n, ...}; 0x507ef0 sends it in the booth sell; re/notes/booth.md" }
 booth_sell_pack       = { offset = 0xfec, type = "ptr", status = "hypothesis", note = "own booth: items on sale (CECDealInventory); filled by 0x50d660/0x50a810 from the main pack" }
 booth_buy_pack        = { offset = 0xff0, type = "ptr", status = "hypothesis", note = "own booth: items wanted" }
 other_booth_sell_pack = { offset = 0xff4, type = "ptr", status = "confirmed", note = "the booth open with npchello <owner>: items it sells; live Jeferson 808 x41 @7900; re/notes/booth.md" }

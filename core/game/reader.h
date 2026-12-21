@@ -130,6 +130,8 @@ class GameReader {
   std::optional<std::vector<InventoryItem>> taskItems(const HostState& host) const;
   // The last player booth opened (npchello on its owner); empty lists when none.
   std::optional<Booth> otherBooth(const HostState& host) const;
+  // crc of that booth, sent back when selling to it.
+  std::optional<std::uint32_t> boothCrc(const HostState& host) const;
   std::optional<Character> character(const HostState& host) const;
   // Money in the bag (host +0x5a0) and the activated teleport waypoints (re/notes/quests.md).
   std::optional<int> money(const HostState& host) const;

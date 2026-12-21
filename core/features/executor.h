@@ -2,6 +2,7 @@
 // What the Daemon asks the Client to do. v0.1: the Lua Bridge (files); v0.2: the Payload (TCP).
 #include "platform/memory.h"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -56,6 +57,8 @@ class ActionExecutor {
   virtual bool taskReturn(std::uint32_t /*task*/, std::uint32_t /*choice*/) { return false; }
   // Buy `count` of item `tid` from the NPC shop entry `index` (0-based) after npcHello.
   virtual bool npcBuy(std::uint32_t /*tid*/, int /*index*/, int /*count*/) { return false; }
+  // Sell to the open player booth: crc = its booth crc, entries {tid, booth slot, pack slot, count}.
+  virtual bool boothSell(std::uint32_t /*crc*/, const std::vector<std::array<std::uint32_t, 4>>& /*entries*/) { return false; }
   // Teleport at the NPC greeted with npcHello: index into its transmit list (re/notes/quests.md).
   virtual bool transmit(int /*index*/) { return false; }
   // Debug: a raw executor command (Payload verb line). False when unsupported.

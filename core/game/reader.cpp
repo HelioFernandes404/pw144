@@ -261,6 +261,10 @@ std::optional<Booth> GameReader::otherBooth(const HostState& host) const {
   return Booth{std::move(*selling), std::move(*buying)};
 }
 
+std::optional<std::uint32_t> GameReader::boothCrc(const HostState& host) const {
+  return m_.u32(host.host + off::host::booth_crc);
+}
+
 std::optional<Character> GameReader::character(const HostState& host) const {
   namespace h = off::host;
   Character c;

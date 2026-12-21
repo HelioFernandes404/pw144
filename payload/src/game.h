@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "packets.h"
+
 namespace tcg::payload {
 
 // Checks code bytes and globals of build 2457 before any call is allowed.
@@ -48,5 +50,7 @@ bool requestMapMines(int xMin, int zMin, int xMax, int zMax, std::string& error)
 // NPC shop buy: C2S 0x25 service type 1 with one entry {item tid, 0-based sell-list index, count}.
 // Matches 0x507560 (re/notes/tk.md). The NPC service session must already be open (npcHello).
 bool npcBuy(std::uint32_t tid, int index, int count, std::string& error);
+// Sell to the open player booth (re/notes/booth.md); crc = host+0xf78.
+bool boothSell(std::uint32_t crc, const std::vector<BoothSellEntry>& items, std::string& error);
 
 }  // namespace tcg::payload

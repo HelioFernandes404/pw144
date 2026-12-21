@@ -39,4 +39,23 @@ Live (2026-12-21) wanted lists read this way: MATS T4+ (268192) 798/818/808/803 
 CV>MAT (20145) 809 @11190, 819 @11501, 804/799 @8501, 798 @7072, 818/808/803 @7071, 802 @7003,
 797 @2253 (x150); C/V MAT3 PG+ (360880) 797 x19 @2550, 802 @6990.
 
-Selling to a booth (its wanted list) is not mapped yet.
+## Selling to a booth [decomp + runtime]
+
+The UI path: dragging a pack item onto the booth's wanted entry (`0x5b88e0`) adds a clone to
+`host+0xfb0` with `AddBoothItem(item, origin = the wanted entry's slot, amount, price)` and sets
+`info[i]+0xc = our pack slot`; "Vender" asks `Game_PSellOut` and on OK `0x507ef0` sends, from
+`0xfb0`:
+
+    C2S 0x25 NPC service 0x15, len 16 + 12n:
+    {u32 booth crc (host+0xf78), u32 0, u32 (left unwritten by the Client), u32 n,
+     n x {u32 tid, u16 booth slot, u16 pack slot, u32 count}}
+
+`host+0xf78` is the second field of the S2C booth items message `{owner, crc, n, items}`
+(`0x4f59c0`, which also clears `0xff4`/`0xff8` for another player's booth).
+`0x507c00` (service 0x13, from `host+0xfac`) is the buy from a booth, same entry shape.
+
+Live (2026-12-21): a manual sale filled `0xfb0` with exactly these fields (808: slot 3, 34 units,
+pack slot 12, crc 0x6b29ab5f) and paid 121 x 7075; the Payload's own `boothsell` then sold 797
+x1 to C/V MAT3 (+2550, twice), 797 x2, and 802 x9 + 797 x11 to CV>MAT (+87810 = expected).
+The first Payload sale, right after a login, got "Servico nao disponivel" and no effect; the
+cause is unknown, so `tcg booth-sell` checks the money and retries once.

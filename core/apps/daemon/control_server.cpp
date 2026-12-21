@@ -1,10 +1,12 @@
 #include "apps/daemon/control_server.h"
 
+#include "features/booth.h"
 #include "game/map_mines.h"
 #include "game/market.h"
 #include "game/quests.h"
 
 #include <cmath>
+#include <set>
 
 namespace tcg::daemon {
 
@@ -150,6 +152,36 @@ std::optional<json> ControlServer::common(const Command& c, const World& w) {
     }
     return json{{"type", "booth.open"}, {"sent", sent}};
   }
+  if (type == "booth.sell") {  // sell our pack to the open booth's wanted list (re/notes/booth.md)
+    json out{{"type", "booth.sell"}, {"sent", false}};
+    const auto* host = w.host();
+    auto booth = host ? w.reader().otherBooth(*host) : std::nullopt;
+    auto crc = host ? w.reader().boothCrc(*host) : std::nullopt;
+    auto pack = host ? w.reader().items(*host) : std::nullopt;
+    auto money = host ? w.reader().money(*host) : std::nullopt;
+    if (!booth || !crc || !pack || activity_.drivesCharacter()) {
+      out["error"] = activity_.drivesCharacter() ? "activity running" : "unreadable";
+      return out;
+    }
+    std::set<std::uint32_t> only;
+    for (const auto& t : req.value("tids", json::array())) only.insert(t.get<std::uint32_t>());
+    auto plan = features::planBoothSale(*booth, *pack, only);
+    std::vector<std::array<std::uint32_t, 4>> entries;
+    json lines = json::array();
+    long long total = 0;
+    for (const auto& p : plan) {
+      entries.push_back({p.tid, static_cast<std::uint32_t>(p.boothSlot), static_cast<std::uint32_t>(p.packSlot),
+                         static_cast<std::uint32_t>(p.count)});
+      lines.push_back({{"tid", p.tid}, {"pack_slot", p.packSlot}, {"count", p.count}, {"price", p.price}});
+      total += static_cast<long long>(p.count) * p.price;
+    }
+    out["items"] = lines;
+    out["expected"] = total;
+    out["money_before"] = money.value_or(-1);
+    if (entries.empty()) return out;
+    out["sent"] = s_.exec.boothSell(*crc, entries);
+    return out;
+  }
   if (type == "booth.read") {
     json out{{"type", "booth.read"}};
     const auto* host = w.host();
@@ -164,6 +196,7 @@ std::optional<json> ControlServer::common(const Command& c, const World& w) {
       return a;
     };
     out["selling"] = list(b->selling);
+    out["money"] = w.reader().money(*host).value_or(-1);
     out["buying"] = list(b->buying);
     return out;
   }
