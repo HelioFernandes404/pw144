@@ -312,3 +312,48 @@ TEST_CASE("navigator: the teleporter's NPC never shows up: the far trip stops") 
   CHECK(r.exec.count("hello") == 0);
   CHECK(nav.status() == features::Navigator::Status::Failed);
 }
+
+TEST_CASE("navigator: forceFly takes off for a short hop; a stalled climb clears toward the goal, then climbs again") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(20, 0, "tk", r.v.position, true);  // 20 m: far below flyMinWalkM
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "takeoff");
+  r.v.motion = game::Motion{0, 2, 0};
+  r.clock.advance(2000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "hold 8");
+  r.clock.advance(7000);  // a roof above: no height
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "moveto 20 0");
+  CHECK(r.named("nav.stuck", "step") == std::vector<std::string>{"fly_clear"});
+  r.clock.advance(3000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "hold 8");  // climbing again
+  CHECK(r.bus.named("nav.fly_failed").empty());
+  r.v.position = {5, 64, 0};
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "hold -1");  // cruise
+}
+
+TEST_CASE("navigator: the climb fails after the clears run out") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(2000, 0, "fly", r.v.position);
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  r.v.motion = game::Motion{0, 2, 0};
+  for (int i = 0; i < 40 && r.bus.named("nav.fly_failed").empty(); ++i) {
+    r.clock.advance(1000);
+    nav.tick(r.v);
+  }
+  CHECK(r.named("nav.stuck", "step") == std::vector<std::string>{"fly_clear", "fly_clear"});
+  REQUIRE(r.bus.named("nav.fly_failed").size() == 1);
+  CHECK(r.bus.named("nav.fly_failed")[0].fields["reason"] == "climb_stalled");
+}

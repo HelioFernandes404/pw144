@@ -269,7 +269,6 @@ std::optional<QuestPoint> TkEngine::nearest(const std::vector<QuestPoint>& pts, 
 
 void TkEngine::begin(const TkStep& s, const TkView& v) {
   if (!v.host) return;
-  if (!v.host) return;
   if (sub_ == Sub::Hello || sub_ == Sub::Serving) closeDialog();
   cancelNav();
   auto now = clock_.monoMs();
@@ -277,6 +276,8 @@ void TkEngine::begin(const TkStep& s, const TkView& v) {
   step_ = s;
   stepMs_ = subMs_ = now;
   serviceTry_ = 0;
+  airHops_ = 0;
+  approachBest_ = -1;
   standMs_ = -1;
   lastMoveMs_ = 0;
   if (!sameReturn) firstReturnMs_ = -1;
@@ -324,12 +325,12 @@ void TkEngine::fail(const std::string& why, const TkView& v) {
 
 void TkEngine::travel(const TkView& v) {
   if (!v.host) return;
-  if (!v.host) return;
   auto now = clock_.monoMs();
   const auto& here = v.host->position;
-  if (dist(here, dest_) <= 15) {
+  if (dist(here, dest_) <= c_.approachM) {
     cancelNav();
     sub_ = Sub::Approach;
+    approachBest_ = -1;
     subMs_ = now;
     return;
   }
@@ -347,6 +348,7 @@ void TkEngine::travel(const TkView& v) {
     if (st == Navigator::Status::Arrived) {
       navUsed_ = false;
       sub_ = Sub::Approach;
+      approachBest_ = -1;
       subMs_ = now;
     }
     return;
@@ -359,7 +361,6 @@ void TkEngine::travel(const TkView& v) {
 
 void TkEngine::approach(const TkView& v) {
   if (!v.host) return;
-  if (!v.host) return;
   auto now = clock_.monoMs();
   const auto& here = v.host->position;
   if (now - subMs_ > 90'000) return fail("approach_timeout", v);
@@ -370,9 +371,24 @@ void TkEngine::approach(const TkView& v) {
           (!npc || game::distance2d(n.position, here) < game::distance2d(npc->position, here)))
         npc = &n;
   // coord_data's spot is approximate: walk to where the NPC really stands.
-  QuestPoint target = npc ? QuestPoint{npc->position.x, here.y, npc->position.z} : dest_;
-  if (dist(here, target) > c_.npcRangeM) {
+  QuestPoint target = npc ? QuestPoint{npc->position.x, npc->position.y, npc->position.z} : dest_;
+  double d = dist(here, target);
+  // On a roof, behind a fence, on a ledge: walking does not get there. Hop over by air.
+  bool other = npc && std::abs(here.y - target.y) > c_.approachMaxDyM;
+  if (d > c_.npcRangeM || other) {
     standMs_ = -1;
+    if (approachBest_ < 0 || d < approachBest_ - 1) approachBest_ = d, approachProgressMs_ = now;
+    if ((other || now - approachProgressMs_ > c_.approachStallMs) && c_.nav) {
+      if (airHops_ >= c_.airHops) return fail("approach_stuck", v);
+      ++airHops_;
+      c_.nav->go(target.x, target.z, "tk", here, true);
+      navUsed_ = true;
+      sub_ = Sub::AirHop;
+      subMs_ = now;
+      bus_.emit(ev::TkStep{TkStep::kindName(step_.kind), step_.task, step_.npc, attempt_ + 1,
+                           std::string("air hop: ") + (other ? "height" : "no_progress")});
+      return;
+    }
     if (now - lastMoveMs_ >= c_.moveReissueMs) {
       exec_.moveTo({target.x, here.y, target.z});
       lastMoveMs_ = now;
@@ -394,6 +410,22 @@ void TkEngine::approach(const TkView& v) {
   ++serviceTry_;
   if (!exec_.npcHello(npc->id)) return fail("hello_failed", v);
   sub_ = Sub::Hello;
+  subMs_ = now;
+}
+
+void TkEngine::airHop(const TkView& v) {
+  if (!v.host) return;
+  auto now = clock_.monoMs();
+  if (now - subMs_ > c_.airHopTimeoutMs) return fail("air_hop_timeout", v);
+  auto st = c_.nav->tick({v.host->position, v.motion});
+  if (st == Navigator::Status::Failed) {
+    navUsed_ = false;
+    return fail("air_hop_failed", v);
+  }
+  if (st != Navigator::Status::Arrived) return;
+  navUsed_ = false;
+  sub_ = Sub::Approach;
+  approachBest_ = -1;
   subMs_ = now;
 }
 
@@ -420,6 +452,7 @@ void TkEngine::service(const TkView& v) {
   if (step_.kind == TkStep::Kind::Buy && v.money && buyMoney_ >= 0 && *v.money < buyMoney_) return stop("buy_mismatch");
   if (serviceTry_ < c_.serviceTries) {  // no answer: talk again, standing still
     sub_ = Sub::Approach;
+    approachBest_ = -1;
     subMs_ = now;
     standMs_ = -1;
     return;
@@ -436,7 +469,6 @@ void TkEngine::service(const TkView& v) {
 }
 
 void TkEngine::huntTick(const TkView& v) {
-  if (!v.host) return;
   if (!v.host) return;
   auto now = clock_.monoMs();
   if (!hunt_) return;
@@ -542,6 +574,7 @@ void TkEngine::tick(const TkView& v) {
   switch (sub_) {
     case Sub::Travel: return travel(v);
     case Sub::Approach: return approach(v);
+    case Sub::AirHop: return airHop(v);
     case Sub::Hello:
     case Sub::Serving: return service(v);
     case Sub::Hunting: return huntTick(v);
@@ -550,6 +583,8 @@ void TkEngine::tick(const TkView& v) {
         serviceTry_ = 0;
         standMs_ = -1;
         sub_ = Sub::Approach;
+        approachBest_ = -1;
+        approachBest_ = -1;
         subMs_ = now;
       }
       return;

@@ -49,7 +49,12 @@ struct TkConfig {
   std::optional<int> shopIndex;          // overrides the Tier's index (live check of the index base)
   double flyMinM = 300;                  // the Navigator flies trips longer than this
   int waitMarginS = 15;                  // after accept + wait before turning the wait step in
-  double npcRangeM = 3;                  // QuestEngine's empirical NPC service constants
+  double approachM = 40;                 // the trip ends this close to the NPC's spawn; the rest is the approach
+  double approachMaxDyM = 4;             // NPC this much higher/lower (roof, ledge): hop over by air
+  std::int64_t approachStallMs = 6000;   // walking to the NPC without progress: hop over by air
+  int airHops = 2;                       // per step, then the step fails
+  std::int64_t airHopTimeoutMs = 2 * 60'000;
+  double npcRangeM = 3;  // QuestEngine's empirical NPC service constants
   std::int64_t settleMs = 1000;
   std::int64_t helloGapMs = 1500;
   std::int64_t replyTimeoutMs = 6000;
@@ -124,12 +129,13 @@ class TkEngine {
   nlohmann::json status() const;
 
  private:
-  enum class Sub { Travel, Approach, Hello, Serving, Stand, Hunting, Closing };
+  enum class Sub { Travel, Approach, AirHop, Hello, Serving, Stand, Hunting, Closing };
   void begin(const TkStep& s, const TkView& v);
   void fail(const std::string& why, const TkView& v);
   void service(const TkView& v);
   void travel(const TkView& v);
   void approach(const TkView& v);
+  void airHop(const TkView& v);
   void huntTick(const TkView& v);
   void cancelNav();
   void closeDialog();
@@ -144,7 +150,9 @@ class TkEngine {
   std::string stopReason_;
   TkStep step_;
   Sub sub_ = Sub::Travel;
-  int attempt_ = 0, serviceTry_ = 0;
+  int attempt_ = 0, serviceTry_ = 0, airHops_ = 0;
+  double approachBest_ = -1;
+  std::int64_t approachProgressMs_ = 0;
   QuestPoint dest_{};
   platform::Vec3 standPos_{};
   std::int64_t stepMs_ = 0, subMs_ = 0, standMs_ = -1, lastMoveMs_ = 0, sentMs_ = 0, firstReturnMs_ = -1;

@@ -16,8 +16,9 @@ double d2(const platform::Vec3& a, float x, float z) { return std::hypot(a.x - x
 Navigator::Navigator(NavConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
     : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock) {}
 
-void Navigator::go(float x, float z, const std::string& purpose, const platform::Vec3& from) {
+void Navigator::go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly) {
   purpose_ = purpose;
+  forceFly_ = forceFly;
   dest_ = {x, from.y, z};
   attempts_.clear();
   signal_.clear();
@@ -231,6 +232,7 @@ void Navigator::startFlight(const platform::Vec3& from) {
   flyBest_ = static_cast<float>(d2(from, goal_.x, goal_.z));
   flyProgressMs_ = now;
   flyIssueMs_ = 0;
+  climbClears_ = 0;
   exec_.stop();
   if (!exec_.takeoff()) {
     flightFailed("takeoff_refused", from);
@@ -242,7 +244,7 @@ void Navigator::startFlight(const platform::Vec3& from) {
 void Navigator::flightFailed(const std::string& reason, const platform::Vec3& at) {
   auto now = clock_.monoMs();
   exec_.holdInput(-1);
-  if (flyState_ == FlyState::Climb || flyState_ == FlyState::Cruise) {
+  if (flyState_ == FlyState::Climb || flyState_ == FlyState::Clear || flyState_ == FlyState::Cruise) {
     exec_.stop();
     exec_.land();
   }
@@ -297,10 +299,34 @@ bool Navigator::flyTick(const NavView& v) {
       flyClimbBest_ = p.y;
       flyProgressMs_ = now;
     } else if (now - flyProgressMs_ > c_.flyClimbStallMs) {
-      flightFailed("climb_stalled", p);
+      if (climbClears_ >= c_.flyClimbClears) {
+        flightFailed("climb_stalled", p);
+        return true;
+      }
+      // Something above (a roof, a ledge): fly toward the goal for a moment, then climb again.
+      ++climbClears_;
+      exec_.holdInput(-1);
+      issue(goal_.x, goal_.z, now);
+      flyState_ = FlyState::Clear;
+      flyStateMs_ = now;
+      bus_.emit(ev::NavStuck{purpose_, "fly_clear", "climb_stalled", p.x, p.z});
       return true;
     }
     if (now - flyStateMs_ > c_.flyClimbTimeoutMs) flightFailed("climb_timeout", p);
+    return true;
+  }
+  if (flyState_ == FlyState::Clear) {
+    if (!airborne) {
+      flightFailed("fell_during_climb", p);
+      return true;
+    }
+    if (now - flyStateMs_ < c_.flyClearMs) return true;
+    exec_.stop();
+    exec_.holdInput(8);
+    flyState_ = FlyState::Climb;
+    flyStateMs_ = now;
+    flyProgressMs_ = now;
+    flyClimbBest_ = p.y;
     return true;
   }
   if (flyState_ == FlyState::Cruise) {
@@ -446,7 +472,7 @@ Navigator::Status Navigator::tick(const NavView& v) {
   }
   if (!travelDecided_ && routeChecked_ && tstate_ == TState::None) {
     travelDecided_ = true;
-    if (c_.allowFly && !flyDisabled_ && d2(p, goal_.x, goal_.z) >= c_.flyMinWalkM) {
+    if (c_.allowFly && !flyDisabled_ && (forceFly_ || d2(p, goal_.x, goal_.z) >= c_.flyMinWalkM)) {
       startFlight(p);
       if (flyState_ != FlyState::None) return status_;
     }

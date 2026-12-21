@@ -403,3 +403,41 @@ TEST_CASE("tk engine: coins gone without the token stops at once (wrong shop ind
   CHECK(r.eng.stopReason() == "buy_mismatch");
   CHECK(r.exec.count("buy ") == 1);
 }
+
+TEST_CASE("tk engine: an NPC below a roof is reached by an air hop, then greeted") {
+  Rig r;
+  features::NavConfig nc;
+  nc.allowFly = true;
+  nc.plan = [](float, float, float bx, float bz, const std::vector<game::Hazard>&) {
+    return std::vector<features::NavLeg>{{bx, bz, false}};
+  };
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  auto c = Rig::cfg();
+  c.nav = &nav;
+  features::TkEngine eng(c, r.exec, r.bus, r.clock);
+  eng.start(70);
+  r.v.host->position = {95, 12, 10};  // on the roof, 11 m from the envoy, 12 m above it
+  r.clock.advance(250);
+  eng.tick(r.v);  // buy: within approachM, straight to the approach
+  for (int i = 0; i < 2; ++i) {
+    r.clock.advance(250);
+    eng.tick(r.v);
+  }
+  auto steps = r.bus.named("tk.step");
+  CHECK(steps.back().fields["detail"] == "air hop: height");
+  for (int i = 0; i < 3 && r.exec.count("takeoff") == 0; ++i) {
+    r.clock.advance(1000);
+    eng.tick(r.v);
+  }
+  CHECK(r.exec.count("takeoff") == 1);
+  // ... flies and lands next to the NPC (the Navigator's own test covers the flight).
+  r.v.host->position = {101, 0, 1};
+  r.v.motion = game::Motion{0, 0, 0};
+  nav.cancel();
+  nav.go(101, 0, "tk", r.v.host->position);  // arrived at once
+  for (int i = 0; i < 6; ++i) {
+    r.clock.advance(1000);
+    eng.tick(r.v);
+  }
+  CHECK(r.exec.count("hello ") == 1);
+}
