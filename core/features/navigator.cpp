@@ -16,9 +16,10 @@ double d2(const platform::Vec3& a, float x, float z) { return std::hypot(a.x - x
 Navigator::Navigator(NavConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
     : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock) {}
 
-void Navigator::go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly) {
+void Navigator::go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly, double arriveM) {
   purpose_ = purpose;
   forceFly_ = forceFly;
+  arriveM_ = arriveM > 0 ? arriveM : c_.flyArriveM;
   dest_ = {x, from.y, z};
   attempts_.clear();
   signal_.clear();
@@ -339,7 +340,7 @@ bool Navigator::flyTick(const NavView& v) {
       flightFailed("landed_early", p);
       return true;
     }
-    if (d2(p, goal_.x, goal_.z) <= c_.flyArriveM) {
+    if (d2(p, goal_.x, goal_.z) <= arriveM_) {
       exec_.stop();  // CECHPWorkFall would otherwise fight the cruise work
       exec_.land();
       flyState_ = FlyState::Land;

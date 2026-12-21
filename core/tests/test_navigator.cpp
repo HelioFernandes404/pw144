@@ -376,3 +376,27 @@ TEST_CASE("navigator: cancelling a flight lands instead of leaving the character
   nav.cancel();  // not flying any more: no second toggle
   CHECK(r.exec.last() == "land");
 }
+
+TEST_CASE("navigator: a flight with arriveM cruises right over the goal before it lands") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(2000, 0, "fly", r.v.position, true, 1.5);
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  r.v.motion = game::Motion{0, 2, 0};
+  r.clock.advance(2000);
+  nav.tick(r.v);
+  r.v.position = {0, 64, 0};
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  r.v.position = {1994, 64, 0};  // within the default 8 m: still cruising
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() != "land");
+  r.v.position = {1999, 64, 0};
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "land");
+}

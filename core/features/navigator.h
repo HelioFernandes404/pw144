@@ -120,7 +120,9 @@ class Navigator {
   Navigator(NavConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock);
 
   // forceFly: take off whatever the distance (a short hop over roofs and ledges, e.g. to an NPC).
-  void go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly = false);
+  // forceFly: fly whatever the distance. arriveM (> 0): end the cruise this close to the goal before
+  // landing (an air hop onto an NPC's deck lands on it, not beside it); default flyArriveM.
+  void go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly = false, double arriveM = 0);
   void cancel();
   Status tick(const NavView& v);
   Status status() const { return status_; }
@@ -203,6 +205,7 @@ class Navigator {
   // Flight
   FlyState flyState_ = FlyState::None;
   bool travelDecided_ = false, flyDisabled_ = false, forceFly_ = false;
+  double arriveM_ = 0;
   int climbClears_ = 0;
   std::int64_t flyStateMs_ = 0, flyProgressMs_ = 0, flyIssueMs_ = 0;
   float flyBaseY_ = 0, flyTargetY_ = 0, flyBest_ = 0, flyClimbBest_ = 0;
