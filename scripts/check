@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Every gate in one place (pre-commit hook and CI-equivalent). Fails on the first error.
-#   scripts/check          full: format, build (-Werror), tidy, unit tests, TS, Lua
+#   scripts/check          full: format, build (-Werror), tidy, unit tests, Python, TS, Lua
 #   scripts/check --fast   skip clang-tidy
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -27,6 +27,9 @@ fi
 
 step "C++ unit tests"
 ctest --test-dir build --output-on-failure
+
+step "Python (re/tests)"
+python3 -I -m unittest discover -s re/tests -q
 
 step "Lua (luacheck)"
 LUACHECK=$(command -v luacheck || echo "$HOME/.luarocks/bin/luacheck")

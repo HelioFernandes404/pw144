@@ -1,0 +1,38 @@
+# Sourced by scripts/re and scripts/re-serve: toolchain paths and the Ghidra project lock.
+# A git worktree has no tools/ (outside git): it uses the main checkout's, or TCG_TOOLS.
+# shellcheck shell=bash
+: "${root:?set by the sourcing script}"
+main=$(cd "$(git -C "$root" rev-parse --git-common-dir)/.." && pwd)
+tools=${TCG_TOOLS:-$root/tools}
+[[ -d $tools ]] || tools=$main/tools
+export JAVA_HOME=$tools/jdk-25.0.5.1+2
+export GHIDRA_INSTALL_DIR=$tools/ghidra_12.2_PUBLIC
+# resolved: /proc/*/fd shows real paths, a symlinked path would hide the lock holder
+TCG_RE_PROJ=$(realpath -m "${TCG_RE_PROJ:-$tools/re-proj}")
+export TCG_RE_PROJ
+client="$root/The Classic PW 1.4.4"
+[[ -e $client ]] || client="$main/The Classic PW 1.4.4"
+export TCG_CLIENT_EXE="$client/ELEMENTCLIENT.EXE"
+[[ -d $GHIDRA_INSTALL_DIR ]] || { echo "run scripts/re-setup first" >&2; exit 1; }
+
+# PIDs holding a file of the Ghidra project open (the lock is held by the JVM that opened it).
+re_lock_holders() {
+  local p
+  for p in /proc/[0-9]*; do
+    # no "ls | grep -q": under pipefail the early grep exit SIGPIPEs ls and hides the holder
+    [[ $(ls -l "$p/fd" 2>/dev/null) == *"$TCG_RE_PROJ/"* ]] && echo "${p#/proc/}"
+  done
+  return 0
+}
+
+# Fails if a live process has the project; removes a lock left by a killed run.
+re_lock_free() {
+  local held
+  held=$(re_lock_holders)
+  if [[ -n $held ]]; then
+    echo "Ghidra project $TCG_RE_PROJ is open by PID(s) $held" >&2
+    echo "(scripts/re-serve? use its MCP tools, or stop it first)" >&2
+    exit 1
+  fi
+  rm -f "$TCG_RE_PROJ"/*.lock "$TCG_RE_PROJ"/*.lock~
+}

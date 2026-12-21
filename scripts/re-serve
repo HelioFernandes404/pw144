@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Ghidra MCP server (pyghidra-mcp, streamable HTTP, localhost only) over the analyzed project:
+# one long-lived JVM, so agents decompile/xref/rename through MCP tools (.mcp.json, "ghidra").
+#   scripts/re-serve            # foreground; Ctrl+C stops it
+# While it runs it owns the project: scripts/re refuses to open it.
+# Edits made through MCP (rename_*, set_*) persist only after the MCP "save" tool: 0.3.0 hangs
+# on shutdown, so Ctrl+C waits TCG_RE_STOP_WAIT seconds (default 20) and then kills it.
+# Port: TCG_RE_PORT (default 8765). Version pinned here; jpype/pyghidra pinned like re/pyproject.toml
+# (an unpinned jpype floods the log with "Java slot is null").
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+source "$root/scripts/re-env"
+re_lock_free
+gprs=("$TCG_RE_PROJ"/*.gpr)
+gpr=${gprs[0]}
+[[ -f $gpr ]] || { echo "no Ghidra project in $TCG_RE_PROJ: run scripts/re-setup" >&2; exit 1; }
+
+setsid uvx --python 3.14 --from pyghidra-mcp==0.3.0 --with jpype1==1.5.2 --with pyghidra==3.2.0 \
+  pyghidra-mcp --transport streamable-http --host 127.0.0.1 --port "${TCG_RE_PORT:-8765}" \
+  --project-path "$gpr" --no-symbols &
+pid=$!
+
+stop() {
+  trap - INT TERM
+  kill -INT -- -"$pid" 2>/dev/null || true
+  for _ in $(seq "${TCG_RE_STOP_WAIT:-20}"); do
+    kill -0 "$pid" 2>/dev/null || return 0
+    sleep 1
+  done
+  echo "re-serve: server did not exit, killing it (unsaved MCP edits are lost)" >&2
+  kill -KILL -- -"$pid" 2>/dev/null || true
+}
+trap stop INT TERM
+wait "$pid" || true
