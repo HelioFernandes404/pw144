@@ -892,3 +892,67 @@ The Challenge solver went away. Component: `challenge`.
 |---|---|
 | `name` | string |
 
+## `tk.accepted`
+
+The TK root Task appeared in the active list; the token was spent. Component: `tk`.
+
+| Field | Type |
+|---|---|
+| `tier` | string |
+| `task` | uint |
+| `containers` | int |
+
+## `tk.bought`
+
+The Tier's token appeared in the pack after the NPC shop purchase. Component: `tk`.
+
+| Field | Type |
+|---|---|
+| `tier` | string |
+| `item` | uint |
+| `npc_tid` | uint |
+| `money` | int |
+
+## `tk.cycle_done`
+
+The TK root Task left the active list and its reward item arrived: one cycle done. Component: `tk`.
+
+| Field | Type |
+|---|---|
+| `tier` | string |
+| `cycle` | int |
+| `duration_s` | int |
+| `level` | int |
+| `exp_gain` | int |
+| `money_spent` | int |
+
+## `tk.started`
+
+TK started (mode tk after login, or tcg tk-start). Component: `tk`.
+
+| Field | Type |
+|---|---|
+| `level` | int |
+| `tiers` | string |
+
+## `tk.step`
+
+TK chose its next step from the state read in memory (buy, accept, box, hunt, wait, return, closing). Component: `tk`.
+
+| Field | Type |
+|---|---|
+| `step` | string |
+| `task` | uint |
+| `npc_tid` | uint |
+| `attempt` | int |
+| `detail` | string |
+
+## `tk.stopped`
+
+TK stopped: stopped, tier_exit, no_money, max_cycles, too_many_deaths, box_missing, buy_mismatch, cycle_failed, unknown_step, step_timeout:<step>. Component: `tk`.
+
+| Field | Type |
+|---|---|
+| `reason` | string |
+| `cycles` | int |
+

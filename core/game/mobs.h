@@ -19,7 +19,9 @@ struct MonsterTemplate {
   int level = 0, hp = 0, exp = 0, spirit = 0;
   int damageMin = 0, damageMax = 0;
   bool aggressive = false;
-  std::string element;  // e.g. "R-Água V-Terra"
+  std::string element;    // e.g. "R-Água V-Terra"
+  int strategy = 0;       // 0 melee, 1 ranged physical, 2 caster, 3 melee (4.6 m), 4 sentinel, 5 runs, 6 stake, 7 tower
+  float attackRange = 0;  // metres
 };
 
 struct SpawnPoint {
@@ -32,7 +34,8 @@ namespace monster_essence {
 inline constexpr std::size_t stride = 0x680;
 inline constexpr std::size_t known_count_offset = 0x8af15e;  // elements.data MD5 8caf00d0…
 inline constexpr std::size_t id = 0x0, name = 0x8, element_text = 0x68, size = 0x210, level = 0x220, life = 0x22c, exp = 0x24c,
-                             spirit = 0x250, damage_min = 0x26c, damage_max = 0x270, aggressive = 0x2b8;
+                             spirit = 0x250, damage_min = 0x26c, damage_max = 0x270, aggressive = 0x2b8, strategy = 0x218,
+                             attack_range = 0x29c;
 }  // namespace monster_essence
 
 // The MONSTER_ESSENCE list of an elements.data image: at the known offset when it validates,

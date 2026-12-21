@@ -34,6 +34,25 @@ build 2457.
   from y 300 at (779,-2029) returned ground 221.62 (no ceiling there, the stall was the
   timer issue above). `VertRayTrace` 0x4674a0 unchanged.
 
+## The takeoff is server-authorized (runtime + decomp, 2026-12-21)
+
+- [decomp] `0x8bd8d0` is the S2C game-data dispatcher: server command **0x3c** (takeoff)
+  posts ECMSG `0x170` sub `0x60`, **0x3d** (landing) posts `0x170` sub `0x61`. So the Client
+  flies only after the server says so; our Payload `fly`/`land` post the ECMSG locally and the
+  server never hears about it.
+- [runtime, 20 Hz position samples, account 2] after `fly` + `hold 8` the character climbs
+  smoothly 220.5 -> 236.0 m, then the server snaps it back to 231.9; again to 235.7 -> 233.3; then
+  every ~0.5 m of climb is snapped back to 233.28 (the server's last accepted height). This is the
+  "flicker" the user saw while climbing and cruising, and the cause of every `climb_stalled`.
+- [decomp] The real request: `host_cmd_fly` `0x4e3340` (thiscall, ecx = host, one unused stack
+  dword, RET 4). Needs `host_can_do(4)` and an item in equip slot 12 (`[host+0xf9c]`, flag
+  `+0x38` bit 13 clear); not when move_env is 2, nor in water unless `0x50c880`. It sends the
+  generic use-item C2S `0x28 {u8 pack 1, u8 count 1, u16 slot 12, u32 tid}` through `0x836b50`
+  (batched); while work 10 runs it sends C2S `0x2f` instead. The same call toggles landing.
+- [runtime, 2026-12-21, account 2] Payload `fly` now calls it: takeoff, climb 235 -> 294.7 m
+  (60 m), straight cruise ~9.4 m/s, **0 rollbacks** in 1744 samples over 60 s. Calling it without
+  the stack dword crashed the Client (stack imbalance).
+
 ## Static
 
 - `0x4e88e5` (ECMSG 0x170): sub 0x60 creates work 8 `CECHPWorkFly`; sub 0x61 clears flying

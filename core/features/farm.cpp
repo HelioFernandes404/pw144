@@ -290,6 +290,17 @@ void FarmEngine::tick(const FarmView& v) {
   if (phase_ == Phase::Fighting) useMpPotion(v);
   watchCrowd(v);
 
+  // Skills and attacks are refused in the air ("status atual"): outside a flight of the Navigator's
+  // own, land first and fight on the ground.
+  if (v.motion && v.motion->env == 2 && !(c_.nav && c_.nav->flying())) {
+    if (now - lastLandMs_ >= c_.landRetryMs) {
+      lastLandMs_ = now;
+      exec_.stop();
+      exec_.land();
+    }
+    return;
+  }
+
   const game::Monster* attacker = nullptr;
   double attackerD = 1e9;
   int attackers = 0;
@@ -347,7 +358,9 @@ void FarmEngine::tick(const FarmView& v) {
         route_.clear();
         return engage(*attacker, me, *v.host, true);
       }
-      if (dist2d(v.host->position, c_.x, c_.z) <= c_.radiusM * 0.5) {
+      if (c_.nav && navUsed_ && c_.nav->flying()) {
+        // A flight of ours: let the Navigator finish it (straight to the ground, then land).
+      } else if (dist2d(v.host->position, c_.x, c_.z) <= c_.radiusM * 0.5) {
         phase_ = Phase::Seeking;
         returnProgressMs_ = 0;
         returnStalls_ = 0;
@@ -589,6 +602,18 @@ void FarmEngine::spendPoints(const game::Character& me) {
 
 std::vector<int> FarmEngine::rotation(const FarmView& v) const {
   if (!v.skills) return {};
+  if (!c_.combo.empty()) {
+    std::vector<int> out;
+    int mana = v.vitals ? v.vitals->mp : 0;
+    for (int id : c_.combo) {
+      auto s = std::find_if(v.skills->begin(), v.skills->end(), [&](const game::Skill& k) { return k.id == id; });
+      if (s == v.skills->end() || s->level <= 0 || s->cooldownMs > 0) continue;
+      auto it = c_.skillTable.find(id);
+      if (it != c_.skillTable.end() && it->second.mp > mana) continue;
+      out.push_back(id);
+    }
+    return out;
+  }
   struct C {
     int id, priority, cooldown;
   };

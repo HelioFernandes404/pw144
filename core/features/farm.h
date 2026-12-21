@@ -38,6 +38,9 @@ struct FarmConfig {
   // whenever off cooldown and at least buffEveryMs after the last cast (buff state is not read).
   std::vector<int> skills{1111};
   bool autoRotation = true;
+  // combo: when set, the Rotation is exactly these skills, in this order; each cast takes the first
+  // one off cooldown (MP allowing), and normal attacks fill the gaps. Overrides skills/autoRotation.
+  std::vector<int> combo;
   std::vector<int> excludeSkills{167};
   std::vector<int> buffs;
   std::int64_t buffEveryMs = 0;
@@ -100,6 +103,7 @@ struct FarmConfig {
   double groundMaxDistM = 800, groundMinRadiusM = 40;
   // The way back to the ground goes through the Navigator (legs, hazards, recall, advisor) when
   // set; it replaces the route / escape / ground-near ladder below.
+  std::int64_t landRetryMs = 5000;  // landing toggle retry while still in the air before a fight
   Navigator* nav = nullptr;
   std::int64_t navRetryMs = 2 * 60'000;  // after a failed trip: stand, then try again
   // Whether the character can walk from (ax, az) to (bx, bz): same island. Unset: always.
@@ -200,6 +204,7 @@ class FarmEngine {
   FarmConfig c_;
   std::set<std::uint32_t> onlyTids_;
   std::unordered_map<std::uint32_t, game::MonsterTemplate> templates_;
+  std::int64_t lastLandMs_ = -1'000'000;
   ActionExecutor& exec_;
   observability::EventBus& bus_;
   const platform::Clock& clock_;

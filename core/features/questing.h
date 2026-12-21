@@ -48,8 +48,10 @@ struct QuestConfig {
   std::unordered_map<std::uint32_t, ShopOffer> shopOffers;               // item tid -> NPC shop offer
   std::unordered_map<std::uint32_t, std::vector<QuestPoint>> npcSpawns;  // NPC tid -> coord_data points
   std::unordered_map<std::uint32_t, std::vector<QuestPoint>> mobSpawns;  // monster tid -> points
-  std::set<int> methods{0, 1, 2, 3};                                     // several steps, kill, hand over given items, talk
-  double giverMaxDistM = 900;  // only givers this close to the character (same island in practice)
+  // Root Tasks run by another activity (TK): never accepted, and neither they nor their steps worked on.
+  std::set<std::uint32_t> excludedRoots;
+  std::set<int> methods{0, 1, 2, 3};  // several steps, kill, hand over given items, talk
+  double giverMaxDistM = 900;         // only givers this close to the character (same island in practice)
   double huntRadiusM = 60;
   double npcRangeM = 3;  // NPC services need the character next to the NPC (5 m was refused at times)
   std::int64_t moveReissueMs = 3000;

@@ -1,7 +1,7 @@
 // tcg: command line for humans and AI agents. Every command prints JSON on stdout.
 //   tcg status [--account N]                 live state from the Daemon socket
 //   tcg stats [--account N] [--hours H]      aggregates from the event log (no Daemon needed)
-//   tcg relog | route-start | route-stop | farm-start | farm-stop [--account N]
+//   tcg relog | route-start | route-stop | farm-start | farm-stop | tk-start | tk-stop [--account N]
 //   tcg prepare-client [--account N]         build/refresh the Account's Client copy
 //   tcg read-state --pid P                   one memory read (host, action, Mines)
 //   tcg dump --pid P --out FILE              full memory dump (zstd)
@@ -93,6 +93,9 @@ json stats(const tcg::config::AccountConfig& c, double hours) {
   json byMaterial = json::object(), failReasons = json::object(), challenges = json::object(), disconnects = json::object();
   json gone = json::object(), respawn = json::object(), aiCalls = json::object(), nav = json::object();
   int gathered = 0, failed = 0, sessions = 0, incidents = 0;
+  int tkCycles = 0, tkSeconds = 0;
+  std::int64_t tkExp = 0;
+  json tkStops = json::object();
   std::string first, last;
   std::vector<fs::path> files;
   std::error_code ec;
@@ -150,6 +153,13 @@ json stats(const tcg::config::AccountConfig& c, double hours) {
         a["input_tokens"] = a["input_tokens"].get<std::int64_t>() + e.value("input_tokens", 0);
         a["output_tokens"] = a["output_tokens"].get<std::int64_t>() + e.value("output_tokens", 0);
         a["cost_usd"] = std::round((a["cost_usd"].get<double>() + e.value("cost_usd", 0.0)) * 1e4) / 1e4;
+      } else if (name == "tk.cycle_done") {
+        ++tkCycles;
+        tkSeconds += std::max(0, e.value("duration_s", 0));
+        tkExp += std::max(0, e.value("exp_gain", 0));
+      } else if (name == "tk.stopped") {
+        auto key = e.value("reason", "?");
+        tkStops[key] = tkStops.value(key, 0) + 1;
       } else if (name.rfind("nav.", 0) == 0) {
         auto key = name == "nav.stuck" ? "stuck_" + e.value("step", std::string{"?"}) : name.substr(4);
         nav[key] = nav.value(key, 0) + 1;
@@ -171,6 +181,13 @@ json stats(const tcg::config::AccountConfig& c, double hours) {
           {"challenges", challenges},
           {"ai_calls", aiCalls},
           {"navigation", nav},
+          {"tk",
+           {{"cycles", tkCycles},
+            {"cycles_per_hour", hours > 0 ? std::round(tkCycles / hours * 10) / 10 : 0.0},
+            {"exp", tkExp},
+            {"exp_per_hour", hours > 0 ? std::round(static_cast<double>(tkExp) / hours) : 0.0},
+            {"avg_cycle_s", tkCycles ? tkSeconds / tkCycles : 0},
+            {"stops", tkStops}}},
           {"disconnects", disconnects},
           {"incidents", incidents}};
 }
@@ -240,10 +257,12 @@ int pckCommand(const Args& a) {
 int main(int argc, char** argv) {
   auto a = parse(argc, argv);
   if (a.positional.empty()) {
-    std::cerr << "usage: tcg "
-                 "status|stats|relog|route-start|route-stop|farm-start|farm-stop|market|quests|quest-start|quest-stop|prepare-"
-                 "client|read-state|dump|dump-"
-                 "info|pck ...\n";
+    std::cerr
+        << "usage: tcg "
+           "status|stats|relog|route-start|route-stop|farm-start|farm-stop|market|quests|quest-start|quest-stop|tk-start|tk-stop|"
+           "prepare-"
+           "client|read-state|dump|dump-"
+           "info|pck ...\n";
     return 2;
   }
   // Alias: Auto Farm is also "auto-farm-start" / "auto-farm-stop".
@@ -331,6 +350,8 @@ int main(int argc, char** argv) {
       return print(ask(account(a), {{"type", "payload.cmd"}, {"line", line}}));
     }
     if (cmd == "quest-start") return print(ask(account(a), {{"type", "quest.start"}}));
+    if (cmd == "tk-start") return print(ask(account(a), {{"type", "tk.start"}}));
+    if (cmd == "tk-stop") return print(ask(account(a), {{"type", "tk.stop"}}));
     if (cmd == "quest-stop") return print(ask(account(a), {{"type", "quest.stop"}}));
     if (cmd == "quests") return print(ask(account(a), {{"type", "quest.list"}}));
     if (cmd == "peek")

@@ -312,3 +312,114 @@ TEST_CASE("navigator: the teleporter's NPC never shows up: the far trip stops") 
   CHECK(r.exec.count("hello") == 0);
   CHECK(nav.status() == features::Navigator::Status::Failed);
 }
+
+TEST_CASE("navigator: forceFly takes off for a short hop; a stalled climb clears toward the goal, then climbs again") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(20, 0, "tk", r.v.position, true);  // 20 m: far below flyMinWalkM
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "takeoff");
+  r.v.motion = game::Motion{0, 2, 0};
+  r.clock.advance(2000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "hold 8");
+  r.clock.advance(7000);  // a roof above: no height
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "moveto 20 0");
+  CHECK(r.named("nav.stuck", "step") == std::vector<std::string>{"fly_clear"});
+  r.clock.advance(3000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "hold 8");  // climbing again
+  CHECK(r.bus.named("nav.fly_failed").empty());
+  r.v.position = {5, 64, 0};
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "hold -1");  // cruise
+}
+
+TEST_CASE("navigator: the climb fails after the clears run out") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(2000, 0, "fly", r.v.position);
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  r.v.motion = game::Motion{0, 2, 0};
+  for (int i = 0; i < 40 && r.bus.named("nav.fly_failed").empty(); ++i) {
+    r.clock.advance(1000);
+    nav.tick(r.v);
+  }
+  CHECK(r.named("nav.stuck", "step") == std::vector<std::string>{"fly_clear", "fly_clear"});
+  REQUIRE(r.bus.named("nav.fly_failed").size() == 1);
+  CHECK(r.bus.named("nav.fly_failed")[0].fields["reason"] == "climb_stalled");
+}
+
+TEST_CASE("navigator: cancelling a flight lands instead of leaving the character in the air") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(2000, 0, "fly", r.v.position);
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  r.v.motion = game::Motion{0, 2, 0};
+  r.clock.advance(2000);
+  nav.tick(r.v);
+  CHECK(nav.flying());
+  nav.cancel();
+  CHECK(r.exec.last() == "land");
+  CHECK_FALSE(nav.flying());
+  nav.cancel();  // not flying any more: no second toggle
+  CHECK(r.exec.last() == "land");
+}
+
+TEST_CASE("navigator: a flight with arriveM cruises right over the goal before it lands") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(2000, 0, "fly", r.v.position, true, 1.5);
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  r.v.motion = game::Motion{0, 2, 0};
+  r.clock.advance(2000);
+  nav.tick(r.v);
+  r.v.position = {0, 64, 0};
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  r.v.position = {1994, 64, 0};  // within the default 8 m: still cruising
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() != "land");
+  r.v.position = {1999, 64, 0};
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "land");
+}
+
+TEST_CASE("navigator: a takeoff from under water swims up and retries until airborne") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  r.v.motion = game::Motion{0, 1, 0};  // swimming
+  nav.go(2000, 0, "fly", r.v.position, true);
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.count("takeoff") == 1);
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "hold 8");  // swim up
+  r.clock.advance(1600);
+  nav.tick(r.v);
+  CHECK(r.exec.count("takeoff") == 2);
+  r.v.motion = game::Motion{0, 2, 0};  // at the surface: airborne
+  r.clock.advance(2000);
+  nav.tick(r.v);
+  CHECK(r.bus.named("nav.fly_failed").empty());
+  CHECK(r.exec.last() == "hold 8");  // climbing
+}

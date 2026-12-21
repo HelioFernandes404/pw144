@@ -16,8 +16,12 @@ double d2(const platform::Vec3& a, float x, float z) { return std::hypot(a.x - x
 Navigator::Navigator(NavConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
     : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock) {}
 
-void Navigator::go(float x, float z, const std::string& purpose, const platform::Vec3& from) {
+void Navigator::go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly, double arriveM,
+                   double cruiseY) {
+  cruiseY_ = cruiseY;
   purpose_ = purpose;
+  forceFly_ = forceFly;
+  arriveM_ = arriveM > 0 ? arriveM : c_.flyArriveM;
   dest_ = {x, from.y, z};
   attempts_.clear();
   signal_.clear();
@@ -43,7 +47,12 @@ void Navigator::go(float x, float z, const std::string& purpose, const platform:
 }
 
 void Navigator::cancel() {
-  if (flyState_ != FlyState::None) exec_.holdInput(-1);
+  if (flyState_ != FlyState::None) {
+    // Never leave the character hanging in the air: stop the cruise and land.
+    exec_.holdInput(-1);
+    exec_.stop();
+    if (flyState_ != FlyState::Land) exec_.land();
+  }
   status_ = Status::Idle;
   tstate_ = TState::None;
   flyState_ = FlyState::None;
@@ -227,10 +236,13 @@ void Navigator::startFlight(const platform::Vec3& from) {
   flyState_ = FlyState::Takeoff;
   flyStateMs_ = now;
   flyBaseY_ = from.y;
-  flyTargetY_ = from.y + static_cast<float>(c_.flyAltitudeM);
+  flyTargetY_ = cruiseY_ > 0 ? static_cast<float>(cruiseY_) : from.y + static_cast<float>(c_.flyAltitudeM);
   flyBest_ = static_cast<float>(d2(from, goal_.x, goal_.z));
   flyProgressMs_ = now;
   flyIssueMs_ = 0;
+  climbClears_ = 0;
+  surfacing_ = false;
+  takeoffTryMs_ = now;
   exec_.stop();
   if (!exec_.takeoff()) {
     flightFailed("takeoff_refused", from);
@@ -242,7 +254,7 @@ void Navigator::startFlight(const platform::Vec3& from) {
 void Navigator::flightFailed(const std::string& reason, const platform::Vec3& at) {
   auto now = clock_.monoMs();
   exec_.holdInput(-1);
-  if (flyState_ == FlyState::Climb || flyState_ == FlyState::Cruise) {
+  if (flyState_ == FlyState::Climb || flyState_ == FlyState::Clear || flyState_ == FlyState::Cruise) {
     exec_.stop();
     exec_.land();
   }
@@ -267,11 +279,31 @@ bool Navigator::flyTick(const NavView& v) {
   auto now = clock_.monoMs();
   bool airborne = v.motion && v.motion->env == 2;
   if (flyState_ == FlyState::Takeoff) {
-    if (now - flyStateMs_ < c_.flyTakeoffWaitMs) return true;
-    if (!airborne) {
-      if (now - flyStateMs_ > c_.flyTakeoffTimeoutMs) flightFailed("takeoff_timeout", p);
+    bool inWater = v.motion && v.motion->env == 1;
+    if (!airborne && inWater) {
+      // Submerged: the takeoff is refused until the surface. Swim up, retry the takeoff.
+      if (!surfacing_) {
+        surfacing_ = true;
+        exec_.holdInput(8);
+      }
+      if (now - takeoffTryMs_ >= c_.flyTakeoffRetryMs) {
+        takeoffTryMs_ = now;
+        exec_.takeoff();
+      }
+      if (now - flyStateMs_ > c_.flySurfaceTimeoutMs) {
+        exec_.holdInput(-1);
+        surfacing_ = false;
+        flightFailed("takeoff_in_water", p);
+      }
       return true;
     }
+    if (now - flyStateMs_ < c_.flyTakeoffWaitMs) return true;
+    if (!airborne) {
+      if (now - flyStateMs_ > c_.flyTakeoffTimeoutMs + (surfacing_ ? c_.flySurfaceTimeoutMs : 0))
+        flightFailed("takeoff_timeout", p);
+      return true;
+    }
+    surfacing_ = false;
     exec_.holdInput(8);  // climb
     flyState_ = FlyState::Climb;
     flyStateMs_ = now;
@@ -297,10 +329,34 @@ bool Navigator::flyTick(const NavView& v) {
       flyClimbBest_ = p.y;
       flyProgressMs_ = now;
     } else if (now - flyProgressMs_ > c_.flyClimbStallMs) {
-      flightFailed("climb_stalled", p);
+      if (climbClears_ >= c_.flyClimbClears) {
+        flightFailed("climb_stalled", p);
+        return true;
+      }
+      // Something above (a roof, a ledge): fly toward the goal for a moment, then climb again.
+      ++climbClears_;
+      exec_.holdInput(-1);
+      issue(goal_.x, goal_.z, now);
+      flyState_ = FlyState::Clear;
+      flyStateMs_ = now;
+      bus_.emit(ev::NavStuck{purpose_, "fly_clear", "climb_stalled", p.x, p.z});
       return true;
     }
     if (now - flyStateMs_ > c_.flyClimbTimeoutMs) flightFailed("climb_timeout", p);
+    return true;
+  }
+  if (flyState_ == FlyState::Clear) {
+    if (!airborne) {
+      flightFailed("fell_during_climb", p);
+      return true;
+    }
+    if (now - flyStateMs_ < c_.flyClearMs) return true;
+    exec_.stop();
+    exec_.holdInput(8);
+    flyState_ = FlyState::Climb;
+    flyStateMs_ = now;
+    flyProgressMs_ = now;
+    flyClimbBest_ = p.y;
     return true;
   }
   if (flyState_ == FlyState::Cruise) {
@@ -308,7 +364,7 @@ bool Navigator::flyTick(const NavView& v) {
       flightFailed("landed_early", p);
       return true;
     }
-    if (d2(p, goal_.x, goal_.z) <= c_.flyArriveM) {
+    if (d2(p, goal_.x, goal_.z) <= arriveM_) {
       exec_.stop();  // CECHPWorkFall would otherwise fight the cruise work
       exec_.land();
       flyState_ = FlyState::Land;
@@ -446,7 +502,7 @@ Navigator::Status Navigator::tick(const NavView& v) {
   }
   if (!travelDecided_ && routeChecked_ && tstate_ == TState::None) {
     travelDecided_ = true;
-    if (c_.allowFly && !flyDisabled_ && d2(p, goal_.x, goal_.z) >= c_.flyMinWalkM) {
+    if (c_.allowFly && !flyDisabled_ && (forceFly_ || d2(p, goal_.x, goal_.z) >= c_.flyMinWalkM)) {
       startFlight(p);
       if (flyState_ != FlyState::None) return status_;
     }

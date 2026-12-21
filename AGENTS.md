@@ -49,6 +49,7 @@ build/core/tcgd --account 1 --observe                  # read-only attach to a r
 build/core/tcg status | stats --hours 24 | relog | read-state --pid P | dump --pid P --out F
 build/core/tcg route-stop | route-start | farm-start | farm-stop | map-mines | map-request | move-to --x X --z Z
 build/core/tcg quest-start | quest-stop | quests                    # Auto Quest (level mode); active/finished tasks
+build/core/tcg tk-start | tk-stop                                  # TK (mode = "tk"; docs/design/phase-0.8-tk.md)
 build/core/tcg market --item TID[,TID...] [--buying] [--top N]   # shop search, best price first
 scripts/re-serve                                       # Ghidra MCP server (.mcp.json "ghidra"); re/ghidra/README.md
 scripts/re re/ghidra/apply_symbols.py --write          # symbols.toml names into the Ghidra project

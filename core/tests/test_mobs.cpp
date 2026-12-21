@@ -27,6 +27,8 @@ std::vector<std::byte> image(std::size_t lead, int count) {
     put<std::int32_t>(b, r + me::life, 29 + i);
     put<std::int32_t>(b, r + me::exp, 6 + i);
     put<std::uint32_t>(b, r + me::aggressive, i % 2);
+    put<std::uint32_t>(b, r + me::strategy, std::uint32_t(i % 8));
+    put<float>(b, r + me::attack_range, i % 8 == 1 ? 13.2f : 2.0f);
   }
   putName(b, lead + 4 + me::name, u"Caranguejo-Eremitão");
   return b;
@@ -41,6 +43,9 @@ TEST_CASE("MONSTER_ESSENCE list is located by scanning when not at the known off
   CHECK(ms[0].name == "Caranguejo-Eremitão");
   CHECK(ms[0].hp == 29);
   CHECK(ms[1].aggressive);
+  CHECK(ms[1].strategy == 1);  // ranged physical
+  CHECK(ms[1].attackRange == 13.2f);
+  CHECK(ms[2].attackRange == 2.0f);
   CHECK(ms[149].level == 1 + 149 % 20);
   CHECK(game::parseMonsterEssence(std::vector<std::byte>(5000)).empty());
 }

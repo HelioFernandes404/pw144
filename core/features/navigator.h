@@ -71,8 +71,14 @@ struct NavConfig {
   double flyArriveM = 8;
   std::int64_t flyTakeoffWaitMs = 1800;  // takeoff animation / CECHPWorkFly before up input
   std::int64_t flyTakeoffTimeoutMs = 5000;
+  // In water the Client refuses takeoff until the character is at the surface (0x50c880): swim
+  // up and retry the takeoff this often, for at most flySurfaceTimeoutMs.
+  std::int64_t flyTakeoffRetryMs = 1500;
+  std::int64_t flySurfaceTimeoutMs = 20000;
   std::int64_t flyClimbTimeoutMs = 30'000;
   std::int64_t flyClimbStallMs = 6000;
+  int flyClimbClears = 2;  // a stalled climb (under a roof, a ledge): fly toward the goal, then climb again
+  std::int64_t flyClearMs = 3000;
   std::int64_t flyCruiseTimeoutMs = 240'000;
   std::int64_t flyProgressMs = 20'000;
   double flyProgressM = 5;
@@ -117,12 +123,20 @@ class Navigator {
 
   Navigator(NavConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock);
 
-  void go(float x, float z, const std::string& purpose, const platform::Vec3& from);
+  // forceFly: take off whatever the distance (a short hop over roofs and ledges, e.g. to an NPC).
+  // forceFly: fly whatever the distance. arriveM (> 0): end the cruise this close to the goal before
+  // landing (an air hop onto an NPC's deck lands on it, not beside it); default flyArriveM.
+  // cruiseY (> 0): fly at this absolute height instead of flyAltitudeM above the takeoff (an NPC
+  // under a roof is reached level with its floor, not dropped onto the roof).
+  void go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly = false, double arriveM = 0,
+          double cruiseY = 0);
   void cancel();
   Status tick(const NavView& v);
   Status status() const { return status_; }
   const std::string& purpose() const { return purpose_; }
   bool active() const { return status_ == Status::Moving; }
+  // In the air on a flight of ours (takeoff to landing): callers let it land instead of cancelling.
+  bool flying() const { return flyState_ != FlyState::None; }
   const platform::Vec3& destination() const { return dest_; }
 
   // Learned hazards (shared per map; the Daemon persists them).
@@ -155,7 +169,7 @@ class Navigator {
   void startHop(const platform::Vec3& from);
   void endTeleport(const platform::Vec3& from);
   void teleportFailed(const std::string& reason, const platform::Vec3& from);
-  enum class FlyState { None, Takeoff, Climb, Cruise, Land };
+  enum class FlyState { None, Takeoff, Climb, Clear, Cruise, Land };
   bool flyTick(const NavView& v);
   void startFlight(const platform::Vec3& from);
   void flightFailed(const std::string& reason, const platform::Vec3& at);
@@ -197,7 +211,11 @@ class Navigator {
   platform::Vec3 tfrom_{};
   // Flight
   FlyState flyState_ = FlyState::None;
-  bool travelDecided_ = false, flyDisabled_ = false;
+  bool travelDecided_ = false, flyDisabled_ = false, forceFly_ = false;
+  double arriveM_ = 0, cruiseY_ = 0;
+  std::int64_t takeoffTryMs_ = 0;
+  bool surfacing_ = false;
+  int climbClears_ = 0;
   std::int64_t flyStateMs_ = 0, flyProgressMs_ = 0, flyIssueMs_ = 0;
   float flyBaseY_ = 0, flyTargetY_ = 0, flyBest_ = 0, flyClimbBest_ = 0;
   int tries_ = 0;  // transmits sent on this hop

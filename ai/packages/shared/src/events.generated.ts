@@ -630,6 +630,52 @@ export interface SolverDisconnected {
   name: string;
 }
 
+/** The TK root Task appeared in the active list; the token was spent. */
+export interface TkAccepted {
+  tier: string;
+  task: number;
+  containers: number;
+}
+
+/** The Tier's token appeared in the pack after the NPC shop purchase. */
+export interface TkBought {
+  tier: string;
+  item: number;
+  npc_tid: number;
+  money: number;
+}
+
+/** The TK root Task left the active list and its reward item arrived: one cycle done. */
+export interface TkCycleDone {
+  tier: string;
+  cycle: number;
+  duration_s: number;
+  level: number;
+  exp_gain: number;
+  money_spent: number;
+}
+
+/** TK started (mode tk after login, or tcg tk-start). */
+export interface TkStarted {
+  level: number;
+  tiers: string;
+}
+
+/** TK chose its next step from the state read in memory (buy, accept, box, hunt, wait, return, closing). */
+export interface TkStep {
+  step: string;
+  task: number;
+  npc_tid: number;
+  attempt: number;
+  detail: string;
+}
+
+/** TK stopped: stopped, tier_exit, no_money, max_cycles, too_many_deaths, box_missing, buy_mismatch, cycle_failed, unknown_step, step_timeout:<step>. */
+export interface TkStopped {
+  reason: string;
+  cycles: number;
+}
+
 export interface EventMap {
   "ai.call": AiCall;
   "ai.connected": AiConnected;
@@ -718,6 +764,12 @@ export interface EventMap {
   "session.restored": SessionRestored;
   "solver.connected": SolverConnected;
   "solver.disconnected": SolverDisconnected;
+  "tk.accepted": TkAccepted;
+  "tk.bought": TkBought;
+  "tk.cycle_done": TkCycleDone;
+  "tk.started": TkStarted;
+  "tk.step": TkStep;
+  "tk.stopped": TkStopped;
 }
 
 export type EventName = keyof EventMap;
@@ -810,4 +862,10 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "session.restored": "session",
   "solver.connected": "challenge",
   "solver.disconnected": "challenge",
+  "tk.accepted": "tk",
+  "tk.bought": "tk",
+  "tk.cycle_done": "tk",
+  "tk.started": "tk",
+  "tk.step": "tk",
+  "tk.stopped": "tk",
 };

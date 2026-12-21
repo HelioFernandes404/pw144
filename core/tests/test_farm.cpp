@@ -662,3 +662,45 @@ TEST_CASE("a quest's monster is taken next to another player, but never out of s
   r.tick();
   CHECK(r.exec.count("select") == 1);
 }
+
+TEST_CASE("in the air (not on a Navigator flight) the farm lands before it fights") {
+  Rig r;
+  r.exec.fly = true;
+  r.v.motion = game::Motion{1, 2, 0};
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  CHECK(r.exec.last() == "land");
+  CHECK(r.exec.count("select") == 0);
+  r.tick(1000);
+  CHECK(r.exec.count("land") == 1);    // one toggle per retry window
+  r.v.motion = game::Motion{0, 0, 0};  // on the ground
+  r.tick();
+  CHECK(r.exec.count("select") == 1);
+}
+
+TEST_CASE("combo: the listed skills in order, first one off cooldown; normal attacks fill the gaps") {
+  auto c = Rig::cfg();
+  c.combo = {104, 102, 195};
+  Rig r(c);
+  r.v.skills = std::vector<game::Skill>{{102, 1, 0, 3000}, {104, 1, 0, 6000}, {195, 1, 0, 8000}, {1111, 1, 0, 3000}};
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  r.v.character->selectedTarget = 2;
+  (*r.v.monsters)[0].hp = 297;
+  (*r.v.monsters)[0].maxHp = 297;
+  (*r.v.monsters)[0].target = kMe;
+  r.tick(2000);
+  CHECK(r.exec.last() == "cast 104");
+  (*r.v.skills)[1].cooldownMs = 6000;
+  r.tick(2000);
+  CHECK(r.exec.last() == "cast 102");
+  (*r.v.skills)[0].cooldownMs = 3000;
+  r.tick(2000);
+  CHECK(r.exec.last() == "cast 195");
+  (*r.v.skills)[2].cooldownMs = 8000;
+  r.v.action->kind = game::ActionKind::Idle;
+  r.tick(2000);
+  r.tick(4000);
+  CHECK(r.exec.count("cast 1111") == 0);  // not in the combo
+  CHECK(r.exec.last() == "attack");
+}

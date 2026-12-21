@@ -4,6 +4,7 @@
 
 #include <toml.hpp>
 
+#include <algorithm>
 #include <cstdlib>
 #include <set>
 #include <stdexcept>
@@ -64,7 +65,7 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   } catch (const toml::parse_error& e) {
     bad(file.string(), std::string(e.description()));
   }
-  onlyKeys(doc, file.string(), {"account", "client", "route", "farm", "session", "challenge", "observability", "market"});
+  onlyKeys(doc, file.string(), {"account", "client", "route", "farm", "session", "challenge", "observability", "market", "tk"});
   AccountConfig c;
 
   auto& a = section(doc, "account", true);
@@ -79,8 +80,10 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
     c.mode = AccountConfig::Mode::Gather;
   else if (mode == "farm")
     c.mode = AccountConfig::Mode::Farm;
+  else if (mode == "tk")
+    c.mode = AccountConfig::Mode::Tk;
   else
-    bad("account", "mode must be \"gather\" or \"farm\"");
+    bad("account", "mode must be \"gather\", \"farm\" or \"tk\"");
 
   auto& cl = section(doc, "client", true);
   onlyKeys(cl, "client",
@@ -108,10 +111,11 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   c.payloadPort = static_cast<std::uint16_t>(port);
   if (fs::weakly_canonical(c.copy) == fs::weakly_canonical(c.original)) bad("client", "copy must differ from original");
 
-  auto& lv = section(doc, "farm", c.mode == AccountConfig::Mode::Farm);
+  auto& lv = section(doc, "farm", c.mode != AccountConfig::Mode::Gather);
   onlyKeys(lv, "farm",
            {"ground", "radius_m", "skills", "hp_potions", "potion_hp_pct", "rest_hp_pct", "rest_mp_pct", "max_level_above",
-            "auto_rotation", "auto_points", "loot", "exclude_skills", "buffs", "buff_every_s", "mp_potion_pct", "flee_hp_pct"});
+            "auto_rotation", "auto_points", "loot", "exclude_skills", "combo", "buffs", "buff_every_s", "mp_potion_pct",
+            "flee_hp_pct"});
   c.skillTable = root / "re" / "data" / "skills.jsonl";
   c.farm.autoRotation = opt<bool>(lv, "farm", "auto_rotation", c.farm.autoRotation);
   c.farm.autoPoints = opt<bool>(lv, "farm", "auto_points", c.farm.autoPoints);
@@ -141,6 +145,7 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   ints("hp_potions", c.farm.hpPotions);
   ints("exclude_skills", c.farm.excludeSkills);
   ints("buffs", c.farm.buffs);
+  ints("combo", c.farm.combo);
   auto pct = [&](const char* key, double& v) {
     v = opt<double>(lv, "farm", key, v);
     if (v < 0 || v > 100) bad("farm", std::string(key) + " must be 0..100");
@@ -224,6 +229,57 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
     c.challenge.imageAt = {static_cast<int>(at->at(0).value_or(std::int64_t{0})),
                            static_cast<int>(at->at(1).value_or(std::int64_t{0}))};
   }
+
+  auto& tk = section(doc, "tk", false);
+  onlyKeys(tk, "tk",
+           {"tiers", "variant", "max_cycles", "max_deaths", "money_margin", "shop_index", "fly_min_m", "fly_altitude_m",
+            "wait_margin_s", "hunt_radius_m", "hunt_rotate_s", "hunt_stall_s", "travel_timeout_s", "wait_return_cap_s"});
+  if (auto* arr = tk["tiers"].as_array()) {
+    c.tk.tiers.clear();
+    for (auto& e : *arr) {
+      auto n = e.value<std::string>();
+      bool known = n && std::any_of(features::tkTiers().begin(), features::tkTiers().end(),
+                                    [&](const features::TkTier& t) { return t.name == *n; });
+      if (!known) bad("tk", "tiers: unknown Tier '" + n.value_or("?") + "'");
+      c.tk.tiers.insert(*n);
+    }
+  }
+  if (auto vr = opt<std::int64_t>(tk, "tk", "variant", 0); vr != 0) {
+    bool known = false;
+    for (const auto& t : features::tkTiers())
+      for (const auto& v : t.variants) known |= v.monster == static_cast<std::uint32_t>(vr);
+    if (!known) bad("tk", "variant must be the monster tid of a Por Justiça choice (or 0 = nearest)");
+    c.tk.variant = static_cast<std::uint32_t>(vr);
+  }
+  c.tk.maxCycles = static_cast<int>(opt<std::int64_t>(tk, "tk", "max_cycles", c.tk.maxCycles));
+  if (c.tk.maxCycles < 0) bad("tk", "max_cycles must be >= 0 (0 = no limit)");
+  c.tk.maxDeaths = static_cast<int>(opt<std::int64_t>(tk, "tk", "max_deaths", c.tk.maxDeaths));
+  if (c.tk.maxDeaths < 1 || c.tk.maxDeaths > 20) bad("tk", "max_deaths must be 1..20");
+  c.tk.moneyMargin = static_cast<int>(opt<std::int64_t>(tk, "tk", "money_margin", c.tk.moneyMargin));
+  if (c.tk.moneyMargin < 0) bad("tk", "money_margin must be >= 0");
+  if (auto si = tk["shop_index"].value<std::int64_t>()) {
+    if (*si < 0 || *si > 47) bad("tk", "shop_index must be 0..47");
+    c.tk.shopIndex = static_cast<int>(*si);
+  } else if (tk.contains("shop_index")) {
+    bad("tk", "shop_index must be an integer");
+  }
+  c.tk.flyMinM = opt<double>(tk, "tk", "fly_min_m", c.tk.flyMinM);
+  if (c.tk.flyMinM < 10 || c.tk.flyMinM > 5000) bad("tk", "fly_min_m must be 10..5000");
+  c.tk.flyAltitudeM = opt<double>(tk, "tk", "fly_altitude_m", c.tk.flyAltitudeM);
+  if (c.tk.flyAltitudeM < 10 || c.tk.flyAltitudeM > 300) bad("tk", "fly_altitude_m must be 10..300");
+  c.tk.waitMarginS = static_cast<int>(opt<std::int64_t>(tk, "tk", "wait_margin_s", c.tk.waitMarginS));
+  if (c.tk.waitMarginS < 0 || c.tk.waitMarginS > 600) bad("tk", "wait_margin_s must be 0..600");
+  c.tk.huntRadiusM = opt<double>(tk, "tk", "hunt_radius_m", c.tk.huntRadiusM);
+  if (c.tk.huntRadiusM < 10 || c.tk.huntRadiusM > 200) bad("tk", "hunt_radius_m must be 10..200");
+  auto seconds = [&](const char* key, std::int64_t& ms, std::int64_t lo, std::int64_t hi) {
+    auto v = opt<std::int64_t>(tk, "tk", key, ms / 1000);
+    if (v < lo || v > hi) bad("tk", std::string(key) + " must be " + std::to_string(lo) + ".." + std::to_string(hi));
+    ms = v * 1000;
+  };
+  seconds("hunt_rotate_s", c.tk.huntRotateMs, 30, 3600);
+  seconds("hunt_stall_s", c.tk.huntStallMs, 60, 7200);
+  seconds("travel_timeout_s", c.tk.travelTimeoutMs, 60, 7200);
+  seconds("wait_return_cap_s", c.tk.waitReturnCapMs, 60, 7200);
 
   auto& mk = section(doc, "market", false);
   onlyKeys(mk, "market", {"sell"});

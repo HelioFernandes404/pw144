@@ -35,7 +35,7 @@ Record layout (offsets inside the 1664-byte record; strings UTF-16LE NUL-padded)
 | 0x110 / 0x190 | char[128] ×2 | gfx short / gfx short hit | verified (GFX paths) |
 | 0x210 | f32 | size | verified (sane) |
 | 0x214 | f32 | damage_delay | hyp |
-| 0x218 | u32 | id_strategy (0..7) | hyp |
+| **0x218** | u32 | **id_strategy**: 0 melee (1900), 1 ranged physical (213, e.g. Besteiro Rato Infernal, Lacaio Minotauro), 2 caster (232, e.g. Goblin Adepto do Fogo), 3 melee with a 4.6 m reach (2097), 4 stationary sentinel (167, Cacto Espinhoso Sentinela), 5 runs away (89, Lebre), 6 training stake (90), 7 guard tower (656) | verified (distribution + names, 2026-12-21); 3 = "melee that also casts" is hyp |
 | 0x21c | u32 | role_in_war | hyp |
 | **0x220** | i32 | **level** | verified |
 | 0x224 | i32 | unknown (0..150; not plain show_level) | ? |
@@ -53,7 +53,7 @@ Record layout (offsets inside the 1664-byte record; strings UTF-16LE NUL-padded)
 | 0x268 | i32 | armor (evasion) | hyp |
 | 0x26c / 0x270 | i32 | damage_min / damage_max | verified (sane) |
 | 0x274 | {i32,i32}[5] | magic_damage_ext | hyp |
-| 0x29c / 0x2a0 | f32 | attack_range / attack_speed | hyp |
+| **0x29c** / 0x2a0 | f32 | **attack_range** (median: strategy 0 = 2.0 m, 1 = 14 m, 2 = 2.0 m (casts), 3 = 4.6 m) / attack interval (2.0..8.35) | 0x29c verified (distribution, 2026-12-21); 0x2a0 hyp |
 | **0x2b8** | u32 | **is_aggressive** (only 0/1 across all 5444; 3759 aggressive) | verified (distribution) |
 | 0x2bc / 0x2c0 | u32 | faction ask_help / can_help masks | hyp |
 | 0x2c4 / 0x2c8 | f32 | aggro_range / aggro_time | hyp |
