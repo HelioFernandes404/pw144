@@ -68,7 +68,10 @@ add_library(tcg_features STATIC
 target_link_libraries(tcg_features PUBLIC tcg_game tcg_observability tomlplusplus)
 
 # ------------------------------------------------------------------ apps
-add_executable(tcgd apps/daemon/main.cpp apps/daemon/daemon.cpp)
+add_executable(tcgd
+  apps/daemon/main.cpp apps/daemon/daemon.cpp apps/daemon/client_control.cpp apps/daemon/daemon_bus.cpp
+  apps/daemon/hazard_store.cpp apps/daemon/ai_hub.cpp apps/daemon/world.cpp apps/daemon/control_server.cpp
+  apps/daemon/gather_activity.cpp apps/daemon/level_kit.cpp apps/daemon/level_activity.cpp apps/daemon/tk_activity.cpp)
 target_link_libraries(tcgd PRIVATE tcg_features)
 
 add_executable(tcg apps/cli/main.cpp)
