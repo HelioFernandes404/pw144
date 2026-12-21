@@ -34,6 +34,20 @@ build 2457.
   from y 300 at (779,-2029) returned ground 221.62 (no ceiling there, the stall was the
   timer issue above). `VertRayTrace` 0x4674a0 unchanged.
 
+## The takeoff is server-authorized (runtime + decomp, 2026-12-21)
+
+- [decomp] `0x8bd8d0` is the S2C game-data dispatcher: server command **0x3c** (takeoff)
+  posts ECMSG `0x170` sub `0x60`, **0x3d** (landing) posts `0x170` sub `0x61`. So the Client
+  flies only after the server says so; our Payload `fly`/`land` post the ECMSG locally and the
+  server never hears about it.
+- [runtime, 20 Hz position samples, account 2] after `fly` + `hold 8` the character climbs
+  smoothly 220.5 -> 236.0 m, then the server snaps it back to 231.9; again to 235.7 -> 233.3; then
+  every ~0.5 m of climb is snapped back to 233.28 (the server's last accepted height). This is the
+  "flicker" the user saw while climbing and cruising, and the cause of every `climb_stalled`.
+- [hyp] The real request is the use of the equipped flying item (fly sword / wings) through a
+  C2S use-item for the equip pack; the server answers 0x3c. To find: the Client's fly command
+  (key action) and its C2S packet.
+
 ## Static
 
 - `0x4e88e5` (ECMSG 0x170): sub 0x60 creates work 8 `CECHPWorkFly`; sub 0x61 clears flying
