@@ -49,6 +49,8 @@ class ChallengeCoordinator {
   void onError(const std::string& challengeId, int attempt, const std::string& model, const std::string& error);
 
   bool active() const { return active_; }
+  // The Account's Client process: the solver captures only that window (several Clients run).
+  void setClientPid(std::optional<int> pid) { clientPid_ = pid; }
   nlohmann::json status() const;
 
   // Parses "TC144 captchamina: challenge N, ... control ok WxH at (X,Y)".
@@ -75,6 +77,7 @@ class ChallengeCoordinator {
   int number_ = 0;
   std::array<int, 4> imageRect_{};
   bool haveRect_ = false;
+  std::optional<int> clientPid_;
   std::int64_t openedMs_ = 0;
   int attempt_ = 0;
   bool waitingSolver_ = false;

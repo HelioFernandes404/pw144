@@ -127,6 +127,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     challenge.onLogLines(ecLines);
     auto pid = session.pid();
     incidents.setClientPid(pid);
+    challenge.setClientPid(pid);
     world.refresh(pid, clock);
 
     // What every mode does, then the activity.

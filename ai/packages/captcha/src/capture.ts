@@ -6,7 +6,9 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 
-interface HyprClient {
+export interface HyprClient {
+  address?: string;
+  pid?: number;
   class?: string;
   mapped?: boolean;
   hidden?: boolean;
@@ -16,19 +18,30 @@ interface HyprClient {
 
 export type Rect = [x: number, y: number, w: number, h: number];
 
-export async function clientWindow(windowClass = "elementclient.exe"): Promise<Rect> {
-  const { stdout } = await run("hyprctl", ["clients", "-j"], { timeout: 3000 });
-  const clients = (JSON.parse(stdout) as HyprClient[]).filter(
+/** The Client window to capture: the one of `pid` when given (several Accounts may be open). */
+export function pickWindow(clients: HyprClient[], pid?: number): HyprClient {
+  const game = clients.filter(
     (c) => (c.class ?? "").toLowerCase().includes("elementclient") && c.mapped !== false && !c.hidden,
   );
-  if (clients.length === 0) throw new Error("Client window not found");
-  const w = clients.reduce((a, b) => (a.size[0] * a.size[1] >= b.size[0] * b.size[1] ? a : b));
+  if (pid !== undefined) {
+    const own = game.find((c) => c.pid === pid);
+    if (!own) throw new Error(`Client window of pid ${pid} not found`);
+    return own;
+  }
+  const [only] = game;
+  if (game.length !== 1 || !only) throw new Error(`${game.length} Client windows and no pid: refusing to guess`);
+  return only;
+}
+
+export async function clientWindow(pid?: number): Promise<Rect> {
+  const { stdout } = await run("hyprctl", ["clients", "-j"], { timeout: 3000 });
+  const w = pickWindow(JSON.parse(stdout) as HyprClient[], pid);
   const active = JSON.parse((await run("hyprctl", ["activewindow", "-j"], { timeout: 3000 })).stdout) as {
-    class?: string;
+    address?: string;
   };
-  if (active.class !== windowClass) {
+  if (w.address && active.address !== w.address) {
     // grim captures the composited screen: the window must be on top.
-    await run("hyprctl", ["dispatch", `hl.dsp.focus({ window = "class:^(${windowClass})$" })`], {
+    await run("hyprctl", ["dispatch", `hl.dsp.focus({ window = "address:${w.address}" })`], {
       timeout: 3000,
     }).catch(() => undefined);
     await new Promise((r) => setTimeout(r, 350));
@@ -37,8 +50,8 @@ export async function clientWindow(windowClass = "elementclient.exe"): Promise<R
 }
 
 /** Captures the window and writes the image region (Client pixels) scaled 3x to `out`. */
-export async function captureImage(imageRect: Rect, screenshot: string, out: string): Promise<void> {
-  const [x, y, w, h] = await clientWindow();
+export async function captureImage(imageRect: Rect, screenshot: string, out: string, pid?: number): Promise<void> {
+  const [x, y, w, h] = await clientWindow(pid);
   await run("grim", ["-g", `${x},${y} ${w}x${h}`, screenshot], { timeout: 5000 });
   const [ix, iy, iw, ih] = imageRect;
   await run("magick", [screenshot, "-crop", `${iw}x${ih}+${ix}+${iy}`, "+repage", "-resize", "300%", out], {

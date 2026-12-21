@@ -93,6 +93,7 @@ void ChallengeCoordinator::request() {
   waitingSolver_ = true;
   requestedMs_ = clock_.monoMs();
   nlohmann::json req = {{"type", "challenge.solve"}, {"challenge_id", id_}, {"attempt", attempt_}, {"number", number_}};
+  if (clientPid_) req["pid"] = *clientPid_;
   if (haveRect_) {
     auto& r = imageRect_;
     req["image_rect"] = {r[0], r[1], r[2], r[3]};

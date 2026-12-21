@@ -39,7 +39,8 @@ async function solve(client: DaemonClient, req: DaemonMessage): Promise<void> {
     if (!isRect(req.image_rect)) throw new Error("no image_rect (EC.log line missing)");
     const stamp = `${id}-${attempt}`;
     const crop = `${work}/${stamp}-code.png`;
-    await captureImage(req.image_rect, `${work}/${stamp}-screen.png`, crop);
+    const pid = typeof req.pid === "number" ? req.pid : undefined;
+    await captureImage(req.image_rect, `${work}/${stamp}-screen.png`, crop, pid);
     const code = extractCode(await readCode(crop, model));
     if (!validCode(code)) throw new Error(`invalid code ${code}`);
     log(`${id} #${attempt} ${model}: ${code} (${Date.now() - started} ms)`);
