@@ -15,9 +15,9 @@ const std::vector<TkTier>& tkTiers() {
   // list 14344 (tokens 14309..14317 at indices 0..8) [data]. 80-94 (envoy 14347): its sell list
   // was not decoded, the index is a hypothesis. 95+ (two roots, 8820/8821) is left out.
   static const std::vector<TkTier> tiers{
-      {"60-64", 60, 64, 8798, 14309, 14335, 0, 12000}, {"65-69", 65, 69, 8814, 14310, 14335, 1, 14000},
-      {"70-74", 70, 74, 8815, 14311, 14335, 2, 16000}, {"75-79", 75, 79, 8816, 14312, 14335, 3, 18000},
-      {"80-84", 80, 84, 8817, 14313, 14347, 4, 20000}, {"85-89", 85, 89, 8818, 14314, 14347, 5, 22000},
+      {"60-64", 60, 64, 8798, 14309, 14335, 0, 12000},        {"65-69", 65, 69, 8814, 14310, 14335, 1, 14000},
+      {"70-74", 70, 74, 8815, 14311, 14335, 2, 16000, 42871}, {"75-79", 75, 79, 8816, 14312, 14335, 3, 18000},
+      {"80-84", 80, 84, 8817, 14313, 14347, 4, 20000},        {"85-89", 85, 89, 8818, 14314, 14347, 5, 22000},
       {"90-94", 90, 94, 8819, 14315, 14347, 6, 24000},
   };
   return tiers;
@@ -222,7 +222,9 @@ void TkEngine::start(int level) {
   step_.reason = "start";  // differs from any decided step: the first tick begins one
   cycles_ = deaths_ = 0;
   rootActive_ = false;
-  cycleStartMs_ = -1;
+  cycleStartMs_ = exitMs_ = -1;
+  cycleTier_ = nullptr;
+  buyMoney_ = -1;
   wasDead_ = false;
   hunt_.reset();
   std::string tiers;
@@ -406,6 +408,7 @@ void TkEngine::service(const TkView& v) {
       default: ok = exec_.taskReturn(step_.task, 0); break;
     }
     if (!ok) return fail("send_failed", v);
+    if (step_.kind == TkStep::Kind::Buy && v.money) buyMoney_ = *v.money;
     sub_ = Sub::Serving;
     sentMs_ = now;
     return;
@@ -413,6 +416,8 @@ void TkEngine::service(const TkView& v) {
   // Serving: success shows as a new decided step (token in the pack, Task active / gone).
   if (now - sentMs_ <= c_.replyTimeoutMs) return;
   closeDialog();
+  // Coins went but no token came: another item was bought (shop index base). Never buy again.
+  if (step_.kind == TkStep::Kind::Buy && v.money && buyMoney_ >= 0 && *v.money < buyMoney_) return stop("buy_mismatch");
   if (serviceTry_ < c_.serviceTries) {  // no answer: talk again, standing still
     sub_ = Sub::Approach;
     subMs_ = now;
@@ -484,26 +489,33 @@ void TkEngine::tick(const TkView& v) {
   std::uint32_t rootNow = 0;
   for (const auto& q : *v.active)
     if (q.parent < 0 && roots.contains(q.id)) rootNow = q.id;
-  if (rootActive_ && !rootNow) {
+  if (rootActive_ && !rootNow && exitMs_ < 0) exitMs_ = now;
+  if (exitMs_ >= 0) {
+    // Left the list: done only if the reward came (a failed or dropped root gives nothing).
+    bool rewarded = !cycleTier_ || !cycleTier_->reward || countOf(cycleTier_->reward, &*v.items) > rewardStart_;
+    if (!rewarded && now - exitMs_ <= 15'000) return;  // the reward may land a little later
+    exitMs_ = -1;
+    rootActive_ = false;
+    if (!rewarded) return stop("cycle_failed");
     ++cycles_;
     int expGain = v.character->level == cycleLevel_ ? v.character->exp - cycleExp_ : -1;
     auto dur = cycleStartMs_ >= 0 ? static_cast<int>((now - cycleStartMs_) / 1000) : -1;
     bus_.emit(ev::TkCycleDone{tierName_, cycles_, dur, v.character->level, expGain, cycleMoney_ - *v.money});
     deaths_ = 0;
+    cycleStartMs_ = now;  // the next cycle starts here
+    cycleLevel_ = v.character->level;
+    cycleExp_ = v.character->exp;
+    cycleMoney_ = *v.money;
   }
   if (!rootActive_ && rootNow) {
-    const TkTier* t = tierOfRoot(rootNow);
-    tierName_ = t ? t->name : std::to_string(rootNow);
+    cycleTier_ = tierOfRoot(rootNow);
+    tierName_ = cycleTier_ ? cycleTier_->name : std::to_string(rootNow);
+    if (cycleTier_ && cycleTier_->reward) rewardStart_ = countOf(cycleTier_->reward, &*v.items);
     int containers = 0;
     for (const auto& q : *v.active) containers += q.method == 0 && q.parent >= 0;
     if (step_.kind == TkStep::Kind::Accept) bus_.emit(ev::TkAccepted{tierName_, rootNow, containers});
   }
-  if (!rootNow && (rootActive_ || cycleStartMs_ < 0)) {  // a new cycle starts here
-    cycleStartMs_ = now;
-    cycleLevel_ = v.character->level;
-    cycleExp_ = v.character->exp;
-    cycleMoney_ = *v.money;
-  } else if (rootNow && cycleStartMs_ < 0) {  // resumed mid-cycle
+  if (cycleStartMs_ < 0) {  // first tick: before a buy, or resumed mid-cycle
     cycleStartMs_ = now;
     cycleLevel_ = v.character->level;
     cycleExp_ = v.character->exp;

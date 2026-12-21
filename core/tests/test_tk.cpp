@@ -339,6 +339,9 @@ TEST_CASE("tk engine: a refused wait turn-in is retried until the cap, as the se
   drop(*r.v.active, 8815);
   r.v.character->exp = 82000;
   r.tick();
+  CHECK(r.bus.named("tk.cycle_done").empty());  // no reward yet: wait for it
+  r.v.items->push_back({5, 42871, 2});
+  r.tick();
   REQUIRE(r.bus.named("tk.cycle_done").size() == 1);
   CHECK(r.bus.named("tk.cycle_done")[0].fields["exp_gain"] == 81000);
   CHECK(r.eng.cycles() == 1);
@@ -368,4 +371,35 @@ TEST_CASE("tk engine: tk-stop stops at once and closes nothing it did not open")
   CHECK(r.bus.named("tk.stopped")[0].fields["reason"] == "stopped");
   r.tick();
   CHECK(r.bus.named("tk.step").size() == 1);
+}
+
+TEST_CASE("tk engine: the root leaving without its reward is a failed cycle, not a loop") {
+  Rig r;
+  r.v.active = {entry(8815, -1, 0), entry(8837, 0, 0), entry(8847, 1, 5, 14335)};
+  (*r.v.active)[2].acceptTime = kAccept;
+  (*r.v.active)[2].waitSeconds = 1200;
+  r.tick();
+  r.v.active->clear();  // dropped or failed
+  r.tick();
+  CHECK(r.eng.running());
+  r.tick(16'000);
+  CHECK_FALSE(r.eng.running());
+  CHECK(r.eng.stopReason() == "cycle_failed");
+  CHECK(r.bus.named("tk.cycle_done").empty());
+}
+
+TEST_CASE("tk engine: coins gone without the token stops at once (wrong shop index), no second buy") {
+  Rig r;
+  r.at(100, 0);
+  r.tick();
+  r.tick();
+  r.tick();
+  r.tick(2000);
+  CHECK(r.exec.last() == "buy 14311 2 1");
+  r.v.money = 100'000 - 14'000;  // something else was bought
+  r.v.items = std::vector<game::InventoryItem>{{0, 14310, 1}};
+  r.tick(7000);
+  CHECK_FALSE(r.eng.running());
+  CHECK(r.eng.stopReason() == "buy_mismatch");
+  CHECK(r.exec.count("buy ") == 1);
 }

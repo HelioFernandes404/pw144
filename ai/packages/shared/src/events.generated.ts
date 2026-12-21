@@ -645,7 +645,7 @@ export interface TkBought {
   money: number;
 }
 
-/** The TK root Task left the active list: one cycle done. */
+/** The TK root Task left the active list and its reward item arrived: one cycle done. */
 export interface TkCycleDone {
   tier: string;
   cycle: number;
@@ -670,7 +670,7 @@ export interface TkStep {
   detail: string;
 }
 
-/** TK stopped: stopped, tier_exit, no_money, max_cycles, too_many_deaths, box_missing, unknown_step, step_timeout:<step>. */
+/** TK stopped: stopped, tier_exit, no_money, max_cycles, too_many_deaths, box_missing, buy_mismatch, cycle_failed, unknown_step, step_timeout:<step>. */
 export interface TkStopped {
   reason: string;
   cycles: number;

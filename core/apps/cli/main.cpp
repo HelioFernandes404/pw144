@@ -93,6 +93,9 @@ json stats(const tcg::config::AccountConfig& c, double hours) {
   json byMaterial = json::object(), failReasons = json::object(), challenges = json::object(), disconnects = json::object();
   json gone = json::object(), respawn = json::object(), aiCalls = json::object(), nav = json::object();
   int gathered = 0, failed = 0, sessions = 0, incidents = 0;
+  int tkCycles = 0, tkSeconds = 0;
+  std::int64_t tkExp = 0;
+  json tkStops = json::object();
   std::string first, last;
   std::vector<fs::path> files;
   std::error_code ec;
@@ -150,6 +153,13 @@ json stats(const tcg::config::AccountConfig& c, double hours) {
         a["input_tokens"] = a["input_tokens"].get<std::int64_t>() + e.value("input_tokens", 0);
         a["output_tokens"] = a["output_tokens"].get<std::int64_t>() + e.value("output_tokens", 0);
         a["cost_usd"] = std::round((a["cost_usd"].get<double>() + e.value("cost_usd", 0.0)) * 1e4) / 1e4;
+      } else if (name == "tk.cycle_done") {
+        ++tkCycles;
+        tkSeconds += std::max(0, e.value("duration_s", 0));
+        tkExp += std::max(0, e.value("exp_gain", 0));
+      } else if (name == "tk.stopped") {
+        auto key = e.value("reason", "?");
+        tkStops[key] = tkStops.value(key, 0) + 1;
       } else if (name.rfind("nav.", 0) == 0) {
         auto key = name == "nav.stuck" ? "stuck_" + e.value("step", std::string{"?"}) : name.substr(4);
         nav[key] = nav.value(key, 0) + 1;
@@ -171,6 +181,13 @@ json stats(const tcg::config::AccountConfig& c, double hours) {
           {"challenges", challenges},
           {"ai_calls", aiCalls},
           {"navigation", nav},
+          {"tk",
+           {{"cycles", tkCycles},
+            {"cycles_per_hour", hours > 0 ? std::round(tkCycles / hours * 10) / 10 : 0.0},
+            {"exp", tkExp},
+            {"exp_per_hour", hours > 0 ? std::round(static_cast<double>(tkExp) / hours) : 0.0},
+            {"avg_cycle_s", tkCycles ? tkSeconds / tkCycles : 0},
+            {"stops", tkStops}}},
           {"disconnects", disconnects},
           {"incidents", incidents}};
 }

@@ -529,7 +529,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
       platform::notify("tcg: character died", "reviving in town, Incident recorded");
     } else if (name == ev::TkStopped::kName) {
       auto reason = f.value("reason", "");
-      if (reason != "stopped" && reason != "tier_exit" && reason != "max_cycles")  // the ones that need a look
+      if (reason != "stopped" && reason != "tier_exit" && reason != "max_cycles" && reason != "no_money")  // need a look
         log.recordIncident("tk_" + reason.substr(0, reason.find(':')), reason, dumpPid);
       platform::notify("tcg: TK stopped", reason);
     } else if (name == ev::FarmStopped::kName && f.value("reason", "").rfind("died_", 0) == 0) {

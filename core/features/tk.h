@@ -28,11 +28,12 @@ namespace tcg::features {
 struct TkTier {
   std::string name;  // "70-74"
   int levelMin = 0, levelMax = 0;
-  std::uint32_t root = 0;   // root Task
-  std::uint32_t token = 0;  // item needed to accept (Sinal de Prêmio e Castigo N)
-  std::uint32_t envoy = 0;  // NPC that sells the token, gives TK and takes the wait step
-  int shopIndex = 0;        // 0-based index of the token in the envoy's sell list
-  int price = 0;            // coins
+  std::uint32_t root = 0;    // root Task
+  std::uint32_t token = 0;   // item needed to accept (Sinal de Prêmio e Castigo N)
+  std::uint32_t envoy = 0;   // NPC that sells the token, gives TK and takes the wait step
+  int shopIndex = 0;         // 0-based index of the token in the envoy's sell list
+  int price = 0;             // coins
+  std::uint32_t reward = 0;  // item the root awards (a cycle without it failed); 0 = not decoded
 };
 
 // Every Tier from the client data; only `TkConfig::tiers` are run.
@@ -159,6 +160,10 @@ class TkEngine {
   int cycles_ = 0, deaths_ = 0;
   std::int64_t cycleStartMs_ = 0;
   int cycleExp_ = 0, cycleLevel_ = 0, cycleMoney_ = 0;
+  const TkTier* cycleTier_ = nullptr;
+  int rewardStart_ = 0;
+  std::int64_t exitMs_ = -1;  // the root left the active list: waiting for its reward
+  int buyMoney_ = -1;         // money when the buy was sent
 };
 
 }  // namespace tcg::features

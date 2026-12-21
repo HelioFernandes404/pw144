@@ -915,7 +915,7 @@ The Tier's token appeared in the pack after the NPC shop purchase. Component: `t
 
 ## `tk.cycle_done`
 
-The TK root Task left the active list: one cycle done. Component: `tk`.
+The TK root Task left the active list and its reward item arrived: one cycle done. Component: `tk`.
 
 | Field | Type |
 |---|---|
@@ -949,7 +949,7 @@ TK chose its next step from the state read in memory (buy, accept, box, hunt, wa
 
 ## `tk.stopped`
 
-TK stopped: stopped, tier_exit, no_money, max_cycles, too_many_deaths, box_missing, unknown_step, step_timeout:<step>. Component: `tk`.
+TK stopped: stopped, tier_exit, no_money, max_cycles, too_many_deaths, box_missing, buy_mismatch, cycle_failed, unknown_step, step_timeout:<step>. Component: `tk`.
 
 | Field | Type |
 |---|---|
