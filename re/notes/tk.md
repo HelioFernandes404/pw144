@@ -116,6 +116,10 @@ Decompiled from `0x507560` (buy), `0x507880` (sell), `0x55a0c0` / `0x55a030` (ca
 
 ## Still to validate live (MVP 70–74)
 
+Done live 2026-12-21 (account 2, docs/design/phase-0.8-tk.md run log): buy (index 2, 16000),
+accept by container (only the picked one goes active), box to 9426, 70 kills, turn-in at 14335,
+reward +81000 exp. Items below stay open where not listed here.
+
 1. Buy packet: npcHello at 14335 → `npcbuy 14311 2 1` → token 14311 in main pack, money -16000.
    If refused, check index base (1 vs 0) and whether a shop-open service command is required.
 2. Accept 8815 consumes 14311 and gives 14326 in the task pack; five containers 8837..8841 go

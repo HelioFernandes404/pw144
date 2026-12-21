@@ -83,3 +83,17 @@ Incidents this phase records.
    Louvor" → five monsters to choose. Chose Chefe sem Cabeça: active = 8815, 8837 (Por Justiça),
    8948 (box), 8842 (kill 7008 x70), 8847 (wait). Only the chosen container is active. TK resumed
    it from memory (`tk-start`): box step to 9426.
+5. Flight (16:30–17:00Z): the old `fly` posted ECMSG 0x170 locally; the server rolled the
+   position back (the flicker). Now `host_cmd_fly` 0x4e3340 (server-authorized takeoff): 60 m
+   climb and straight cruise, 0 rollbacks. TK flies first (`fly_min_m = 30`,
+   `fly_altitude_m = 60`). Farm lands before fighting; `Navigator::cancel` lands.
+6. Kills (17:17–17:44Z): user's WB combo (`[farm] combo`), 70/70 Chefe sem Cabeça, no deaths.
+7. Turn-in (17:44–19:02Z): the envoy stands on a roofed deck over water. Hops from 60 m landed on
+   the roof and slid into the water; takeoff from under water was refused. Fixed: hop arrive
+   1.5 m, swim up and retry takeoff, hop level with the NPC (+2.5 m) under the roof.
+   **19:02Z: cycle 1 done, +81000 exp** (`tk.cycle_done`), then `max_cycles` stop.
+8. Login: four relogins blocked by the "Troque sua senha" reminder (`Win_PwdHint`); the Daemon now
+   sends its IDCANCEL during login; the next login took 27 s (not proven it was the fix).
+
+Still open: automatic buy + accept of the Rato container (cycle 2; needs money), real wait timer
+(this cycle's wait had run out during the relogins), re-accept cooldown, `tier_exit` at 75.
