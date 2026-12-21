@@ -29,4 +29,14 @@ each x100 @7075, the same as the market search (Comprando). `origin` numbers the
 across both lists (sale 0-2, wanted 3-6). Another booth opened before it showed 819/809 x300
 @11188 and 799/804 @8788: the packs hold the last booth opened.
 
+The open booth is dialog `Win_PShop2` [runtime]: while it is open the character does not move
+(`moveto` is ignored); `OnCommand(Win_PShop2, IDCANCEL)` closes it and the character walks again.
+Closing does not clear `0xff4`/`0xff8`, and a hello from too far opens nothing: the packs then
+still hold the previous booth (live: a hello on Matizin 11 m away read C/V MAT3's lists). The
+reader cannot tell which owner the packs belong to yet; stand next to the booth (2 m worked).
+
+Live (2026-12-21) wanted lists read this way: MATS T4+ (268192) 798/818/808/803 x200 @7072;
+CV>MAT (20145) 809 @11190, 819 @11501, 804/799 @8501, 798 @7072, 818/808/803 @7071, 802 @7003,
+797 @2253 (x150); C/V MAT3 PG+ (360880) 797 x19 @2550, 802 @6990.
+
 Selling to a booth (its wanted list) is not mapped yet.

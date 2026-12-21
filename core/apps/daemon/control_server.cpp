@@ -143,7 +143,11 @@ std::optional<json> ControlServer::common(const Command& c, const World& w) {
   }
   if (type == "booth.open") {  // a player booth: the NPC hello on its owner (re/notes/booth.md)
     auto owner = req.value("owner", std::uint32_t{0});
-    bool sent = owner != 0 && !activity_.drivesCharacter() && s_.exec.npcHello(owner);
+    bool sent = owner != 0 && !activity_.drivesCharacter();
+    if (sent) {
+      s_.exec.dialogCommand("Win_PShop2", "IDCANCEL");  // the booth open now: it holds the character still
+      sent = s_.exec.npcHello(owner);
+    }
     return json{{"type", "booth.open"}, {"sent", sent}};
   }
   if (type == "booth.read") {
