@@ -58,3 +58,21 @@ Incidents this phase records.
 3. Box delivery to 9426, 70 kills, timer 1200 s vs 60 min, turn-in at 14335, reward.
 4. The unused containers do not fail 8815.
 5. Level 75: `tier_exit` stops TK.
+
+## Live run log (account 2, 2026-12-21)
+
+1. Run 1 (16:05Z): the takeoff stalled under the envoy's wooden deck (`climb_stalled`); the
+   ground route left the character under/next to the deck. Fixed in 1f4441d (air hop, climb clear).
+   The "flicker" while climbing = holding up against the deck's underside. Flicker during the
+   cruise: not explained yet.
+2. Run 2 (16:17Z): the buy works. `npcbuy 14311 2 1` put token 14311 in the pack (money
+   44782 -> 28782: price 16000, index 2 confirmed). Accepting 8815 with `taskaccept 8815` was
+   refused twice ("Missão não disponível" in chat) -> `step_timeout:accept`.
+   - NPC 14338 task-out service (elements.data 0x150be66, "Enviado de Prêmio e Castigo") lists
+     8798, 8814, 8815, 8816 and the containers 8837..8841; no storage id (zeros).
+   - Finished list: no task in 8790..8960 (never done; not a daily limit).
+3. The user's manual flow (in progress): at the envoy, "Sinal de Prêmio e Castigo" opens a
+   shop-like window with tabs ("aba ..."), one per level band; buy the item of the band (70-75).
+   To capture next: which tab/item, what becomes active, whether the item is then used or the
+   task starts by itself. A Payload send hook (log of `send_game_data` 0x8c1040) would capture
+   the exact packet the Client sends.
