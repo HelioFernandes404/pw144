@@ -1,4 +1,5 @@
 """Shared pyghidra helpers. Paths come from scripts/re (JAVA_HOME, GHIDRA_INSTALL_DIR, TCG_RE_PROJ)."""
+import atexit
 import os
 
 import pyghidra
@@ -13,7 +14,9 @@ def openproj():
     names = [f[:-4] for f in os.listdir(path) if f.endswith(".gpr")]
     if not names:
         raise SystemExit(f"no Ghidra project in {path}: run scripts/re-setup")
-    return pyghidra.open_project(path, names[0])
+    proj = pyghidra.open_project(path, names[0])
+    atexit.register(proj.close)  # releases omp.lock; without it every run leaves the lock behind
+    return proj
 
 
 def _paths(proj):
@@ -35,6 +38,8 @@ def listfiles(proj):
 
 def getprog(proj):
     p, consumer = pyghidra.consume_program(proj, _paths(proj)[0])
+    # atexit is LIFO: released before proj.close, which keeps the lock while a consumer is open
+    atexit.register(lambda: p.isUsedBy(consumer) and p.release(consumer))
     return p, consumer
 
 

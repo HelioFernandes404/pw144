@@ -29,6 +29,9 @@ English (ADR 0002); game data stays PT-BR. Vocabulary: [GLOSSARY.md](GLOSSARY.md
   login server list.
 - `features/` never uses raw addresses (only generated `offsets.h`); `ai/` never reads memory.
 - Every RE discovery goes to `re/symbols.toml` + `re/notes/` in the same commit, with a test.
+  Notes mark each claim's source (decomp/asm/runtime/inferred); an inferred claim stays `hypothesis`.
+- Interactive RE: the `ghidra` MCP tools when `scripts/re-serve` is up; batch, tests and
+  `apply_symbols.py`: `scripts/re`. A name set in Ghidra is not a discovery until it is in `symbols.toml`.
 - Events are declared once in `core/observability/events.toml`; never emit undeclared ones.
 - One Client per Account copy and logs folder. Credentials: `secret-tool lookup app theclassicpw campo usuario|senha`.
 - Ask the user before `sudo` or changing `kernel.yama.ptrace_scope`.
@@ -47,6 +50,8 @@ build/core/tcg status | stats --hours 24 | relog | read-state --pid P | dump --p
 build/core/tcg route-stop | route-start | farm-start | farm-stop | map-mines | map-request | move-to --x X --z Z
 build/core/tcg quest-start | quest-stop | quests                    # Auto Quest (level mode); active/finished tasks
 build/core/tcg market --item TID[,TID...] [--buying] [--top N]   # shop search, best price first
+scripts/re-serve                                       # Ghidra MCP server (.mcp.json "ghidra"); re/ghidra/README.md
+scripts/re re/ghidra/apply_symbols.py --write          # symbols.toml names into the Ghidra project
 ```
 
 The Daemon launches the Client itself (subreaper), so `/proc/<pid>/mem` is readable with
