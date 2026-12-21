@@ -23,8 +23,8 @@ constexpr UINT kRunMessage = WM_APP + 0x54;
 constexpr UINT kProbeMessage = WM_APP + 0x55;
 constexpr UINT kHoldMessage = WM_APP + 0x56;
 constexpr DWORD kHoldIntervalMs = 2;
-constexpr DWORD kStateEveryMs = 100;  // state frame to the Daemon (also sent when a command finishes)
-constexpr DWORD kPollMs = 5;          // socket poll: a command waits at most this long
+constexpr DWORD kStateEveryMs = 25;  // state frame to the Daemon (also sent when a command finishes)
+constexpr DWORD kPollMs = 1;         // socket poll: a command waits at most this long
 constexpr std::uint8_t kHello = 1, kCommand = 2, kState = 3;
 constexpr int kProtocol = 1;
 

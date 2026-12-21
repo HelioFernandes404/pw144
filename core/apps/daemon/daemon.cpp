@@ -32,7 +32,7 @@ namespace ev = tcg::events;
 namespace {
 
 // Each tick reads the Client (~6 ms) and runs the activity; the socket wait sets the pace.
-constexpr int kTickMs = 50;
+constexpr int kTickMs = 20;
 
 std::vector<std::string> splitLines(const std::string& chunk, std::string& carry) {
   std::vector<std::string> out;
