@@ -61,6 +61,7 @@ struct TkConfig {
   double flyAltitudeM = 60;              // climb this far above the takeoff ground, then fly straight
   int waitMarginS = 15;                  // after accept + wait before turning the wait step in
   double approachM = 40;                 // the trip ends this close to the NPC's spawn; the rest is the approach
+  double hopAboveNpcM = 2.5;             // an air hop cruises this far above the NPC's feet (under its roof)
   double hopArriveM = 1.5;               // an air hop ends its cruise this close to the NPC, then drops onto it
   double approachMaxDyM = 4;             // NPC this much higher/lower (roof, ledge): hop over by air
   std::int64_t approachStallMs = 6000;   // walking to the NPC without progress: hop over by air

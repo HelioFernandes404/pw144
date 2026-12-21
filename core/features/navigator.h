@@ -126,7 +126,10 @@ class Navigator {
   // forceFly: take off whatever the distance (a short hop over roofs and ledges, e.g. to an NPC).
   // forceFly: fly whatever the distance. arriveM (> 0): end the cruise this close to the goal before
   // landing (an air hop onto an NPC's deck lands on it, not beside it); default flyArriveM.
-  void go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly = false, double arriveM = 0);
+  // cruiseY (> 0): fly at this absolute height instead of flyAltitudeM above the takeoff (an NPC
+  // under a roof is reached level with its floor, not dropped onto the roof).
+  void go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly = false, double arriveM = 0,
+          double cruiseY = 0);
   void cancel();
   Status tick(const NavView& v);
   Status status() const { return status_; }
@@ -209,7 +212,7 @@ class Navigator {
   // Flight
   FlyState flyState_ = FlyState::None;
   bool travelDecided_ = false, flyDisabled_ = false, forceFly_ = false;
-  double arriveM_ = 0;
+  double arriveM_ = 0, cruiseY_ = 0;
   std::int64_t takeoffTryMs_ = 0;
   bool surfacing_ = false;
   int climbClears_ = 0;

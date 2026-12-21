@@ -16,7 +16,9 @@ double d2(const platform::Vec3& a, float x, float z) { return std::hypot(a.x - x
 Navigator::Navigator(NavConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
     : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock) {}
 
-void Navigator::go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly, double arriveM) {
+void Navigator::go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly, double arriveM,
+                   double cruiseY) {
+  cruiseY_ = cruiseY;
   purpose_ = purpose;
   forceFly_ = forceFly;
   arriveM_ = arriveM > 0 ? arriveM : c_.flyArriveM;
@@ -234,7 +236,7 @@ void Navigator::startFlight(const platform::Vec3& from) {
   flyState_ = FlyState::Takeoff;
   flyStateMs_ = now;
   flyBaseY_ = from.y;
-  flyTargetY_ = from.y + static_cast<float>(c_.flyAltitudeM);
+  flyTargetY_ = cruiseY_ > 0 ? static_cast<float>(cruiseY_) : from.y + static_cast<float>(c_.flyAltitudeM);
   flyBest_ = static_cast<float>(d2(from, goal_.x, goal_.z));
   flyProgressMs_ = now;
   flyIssueMs_ = 0;

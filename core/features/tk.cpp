@@ -412,7 +412,7 @@ void TkEngine::approach(const TkView& v) {
     if ((other || now - approachProgressMs_ > c_.approachStallMs) && c_.nav) {
       if (airHops_ >= c_.airHops) return fail("approach_stuck", v);
       ++airHops_;
-      c_.nav->go(target.x, target.z, "tk", here, true, c_.hopArriveM);
+      c_.nav->go(target.x, target.z, "tk", here, true, c_.hopArriveM, npc ? target.y + c_.hopAboveNpcM : 0);
       navUsed_ = true;
       sub_ = Sub::AirHop;
       subMs_ = now;
