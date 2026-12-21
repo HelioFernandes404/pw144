@@ -23,6 +23,8 @@ constexpr UINT kRunMessage = WM_APP + 0x54;
 constexpr UINT kProbeMessage = WM_APP + 0x55;
 constexpr UINT kHoldMessage = WM_APP + 0x56;
 constexpr DWORD kHoldIntervalMs = 2;
+constexpr DWORD kStateEveryMs = 100;  // state frame to the Daemon (also sent when a command finishes)
+constexpr DWORD kPollMs = 5;          // socket poll: a command waits at most this long
 constexpr std::uint8_t kHello = 1, kCommand = 2, kState = 3;
 constexpr int kProtocol = 1;
 
@@ -253,6 +255,7 @@ void session(SOCKET s) {
   ioctlsocket(s, FIONBIO, &nonblocking);
   std::string buffer;
   DWORD nextState = 0;
+  unsigned long long sentSeq = 0;
   for (;;) {
     char chunk[4096];
     int n = recv(s, chunk, sizeof chunk, 0);
@@ -275,19 +278,24 @@ void session(SOCKET s) {
         PostMessageA(gWindow, kRunMessage, 0, 0);
       }
     }
+    // State every 100 ms, and at once when a command finished (the Daemon waits for its result).
     DWORD now = GetTickCount();
-    if (static_cast<LONG>(now - nextState) >= 0) {
-      nextState = now + 500;
+    lock();
+    bool done = gLastSeq != sentSeq;
+    unlock();
+    if (done || static_cast<LONG>(now - nextState) >= 0) {
+      nextState = now + kStateEveryMs;
       if (gWindow) PostMessageA(gWindow, kProbeMessage, 0, 0);
       lock();
       char state[768];
       std::snprintf(state, sizeof state, "%ld\t%ld\t%llu\t%s\t%s", gReady, gChallengeVisible,
                     static_cast<unsigned long long>(gLastSeq), gLastError.substr(0, 400).c_str(),
                     gLastResult.substr(0, 200).c_str());
+      sentSeq = gLastSeq;
       unlock();
       if (!sendFrame(s, kState, state)) return;
     }
-    Sleep(20);
+    Sleep(kPollMs);
   }
 }
 

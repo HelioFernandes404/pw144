@@ -31,6 +31,9 @@ namespace ev = tcg::events;
 
 namespace {
 
+// Each tick reads the Client (~6 ms) and runs the activity; the socket wait sets the pace.
+constexpr int kTickMs = 50;
+
 std::vector<std::string> splitLines(const std::string& chunk, std::string& carry) {
   std::vector<std::string> out;
   carry += chunk;
@@ -114,7 +117,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
 
   while (!stop && clock.monoMs() < endMs) {
     platform::reapChildren();
-    control_server.serve(world, 250);
+    control_server.serve(world, kTickMs);  // the loop: one tick per kTickMs at most
     ai.supervise();
 
     // Client signals, then memory.
