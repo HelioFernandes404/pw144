@@ -82,12 +82,12 @@ LevelKit::LevelKit(const Services& s, Flight flight) : s_(s), trapsPath_(s.acc.r
   navConfig.allowFly = true;  // long trips without a good teleport route take off (re/notes/flight.md)
   if (flight.minM > 0) {
     navConfig.flyMinWalkM = flight.minM;
-    navConfig.flyAltitudeM = flight.altitudeM;
+    navConfig.flight.altitudeM = flight.altitudeM;
   }
   try {
     teleports_ = game::loadTeleportNetwork(acc.skillTable.parent_path() / "teleporters.json",
                                            acc.original / "maps" / "world" / "world_targets.txt");
-    if (!teleports_.empty()) navConfig.teleports = &teleports_;
+    if (!teleports_.empty()) navConfig.teleport.network = &teleports_;
   } catch (const std::exception& e) {
     std::cerr << "warning: no teleports: " << e.what() << "\n";
   }

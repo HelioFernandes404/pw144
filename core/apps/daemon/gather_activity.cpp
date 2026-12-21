@@ -20,7 +20,7 @@ features::NavConfig routeNavConfig(const config::AccountConfig& acc) {
   c.allowFly = true;
   if (acc.route.flyMinM > 0) {  // Route by air: up, straight, down to each Mine
     c.flyMinWalkM = acc.route.flyMinM;
-    c.flyAltitudeM = acc.route.flyAltitudeM;
+    c.flight.altitudeM = acc.route.flyAltitudeM;
   }
   return c;
 }
