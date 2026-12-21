@@ -13,6 +13,8 @@
 // and finished lists; a refused task is skipped for refuseSkipMs.
 #include "features/executor.h"
 #include "features/navigator.h"
+#include "features/npc_service.h"
+#include "features/quest_types.h"
 #include "game/mobs.h"
 #include "game/quests.h"
 #include "game/reader.h"
@@ -29,12 +31,6 @@
 #include <vector>
 
 namespace tcg::features {
-
-inline constexpr const char* kNpcDialog = "Win_NPC";
-
-struct QuestPoint {
-  float x = 0, y = 0, z = 0;
-};
 
 // An item a task needs to be accepted, sold by a service NPC (NPC shop, C2S 0x25 type 1).
 struct ShopOffer {
@@ -56,12 +52,7 @@ struct QuestConfig {
   double npcRangeM = 3;  // NPC services need the character next to the NPC (5 m was refused at times)
   std::int64_t moveReissueMs = 3000;
   std::int64_t walkTimeoutMs = 4 * 60'000;
-  std::int64_t replyTimeoutMs = 6000;
-  // Stand still this long before the hello: one sent while still walking gets every service of the
-  // session ignored (re/notes/quests.md, "Talk returns").
-  std::int64_t settleMs = 1000;
-  int serviceTries = 2;                           // hello + service again after a silent timeout, then refused
-  std::int64_t helloGapMs = 1500;                 // hello, then the service
+  NpcServiceConfig service;
   std::int64_t refuseSkipMs = 2 * 3600'000;       // refused service (prerequisite, full bag...)
   std::int64_t huntStallMs = 10 * 60'000;         // hunting with no kill/drop progress this long: give up for a while
   std::int64_t deliverRetryMs = 3 * 60'000;       // stuck walking to a deliverer: retry this soon (x2 each time)
@@ -101,14 +92,6 @@ struct QuestView {
   std::optional<std::vector<game::ServiceNpc>> npcs;
   std::optional<std::vector<game::InventoryItem>> items;
   std::optional<game::Motion> motion;
-};
-
-// What Auto Farm must do for the current kill task.
-struct HuntRequest {
-  std::uint32_t task = 0;
-  double x = 0, z = 0, radiusM = 0;
-  std::set<std::uint32_t> tids;
-  bool operator==(const HuntRequest&) const = default;
 };
 
 class QuestEngine {
@@ -169,15 +152,15 @@ class QuestEngine {
   static bool complete(const game::ActiveQuest& q, const std::vector<game::InventoryItem>* items, std::int64_t nowUnix = 0);
 
  private:
-  enum class Service { Accept, Return, Buy };
+  using Service = NpcRequest::Kind;
   void plan(const QuestView& v);
   bool planRound(const QuestView& v, std::string& idle);
   void walk(const QuestView& v);
   void visit(const QuestView& v);  // method 4: stand inside dest_'s box until the step closes
   void serve(const QuestView& v);
+  bool served(const QuestView& v);
   void begin(std::uint32_t task, std::uint32_t npc, Service s, const QuestView& v);
   void refuse(std::uint32_t task, const std::string& reason);
-  void closeDialog();
   std::optional<QuestPoint> nearestSpawn(std::uint32_t tid, const platform::Vec3& from,
                                          const std::unordered_map<std::uint32_t, std::vector<QuestPoint>>& m,
                                          const std::vector<QuestPoint>& tried = {}) const;
@@ -195,15 +178,14 @@ class QuestEngine {
   Phase phase_ = Phase::Stopped;
   bool paused_ = false;
   std::optional<HuntRequest> hunt_;
-  std::uint32_t task_ = 0, npcTid_ = 0, npcId_ = 0;
+  std::uint32_t task_ = 0, npcTid_ = 0;
   Service service_ = Service::Accept;
-  std::uint32_t buyItem_ = 0, buyIndex_ = 0;
-  int buyCount_ = 0, buyBefore_ = 0;
+  NpcService npc_;
+  NpcRequest buy_;
+  int buyBefore_ = 0;
   QuestPoint dest_{};
-  platform::Vec3 standPos_{};
-  std::int64_t standMs_ = -1;  // since when the character stands at standPos_ (-1: walking)
-  int serviceTry_ = 0;
-  std::int64_t phaseMs_ = 0, lastMoveMs_ = 0, sentMs_ = 0, progressMs_ = 0;
+  std::int64_t siteMs_ = -1;  // Visiting: standing in the site since (-1: on the way)
+  std::int64_t phaseMs_ = 0, lastMoveMs_ = 0, progressMs_ = 0;
   double bestDist_ = 0;
   int huntProgress_ = -1;
   std::int64_t huntProgressMs_ = 0, huntStartMs_ = 0;

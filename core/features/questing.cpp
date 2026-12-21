@@ -10,7 +10,7 @@ namespace tcg::features {
 namespace ev = tcg::events;
 
 namespace {
-double dist(const platform::Vec3& a, const QuestPoint& p) { return std::hypot(a.x - p.x, a.z - p.z); }
+double dist(const platform::Vec3& a, const QuestPoint& p) { return distanceTo(a, p); }
 
 // Untranslated (CJK) or "N/A" names: event, exchange and disabled tasks of the Chinese data.
 bool placeholderName(const std::string& n) {
@@ -43,7 +43,7 @@ const char* QuestEngine::phaseName(Phase p) {
 }
 
 QuestEngine::QuestEngine(QuestConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
-    : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock) {}
+    : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock), npc_(c_.service, executor, clock) {}
 
 void QuestEngine::start() {
   if (phase_ != Phase::Stopped) return;
@@ -72,20 +72,14 @@ nlohmann::json QuestEngine::status() const {
 }
 
 namespace {
-int countOf(std::uint32_t tid, const std::vector<game::InventoryItem>& items) {
-  int have = 0;
-  for (const auto& it : items)
-    if (it.tid == tid) have += it.count;
-  return have;
-}
 bool objectiveDone(const game::QuestMonster& m, const std::vector<game::InventoryItem>* items) {
   if (!m.dropItem) return m.wanted > 0 && m.killed >= m.wanted;
-  return items && countOf(m.dropItem, *items) >= std::max(m.dropWanted, 1);
+  return items && itemCount(m.dropItem, *items) >= std::max(m.dropWanted, 1);
 }
 // First item required to accept `t` that is missing, and how many units are missing.
 int missingNeeded(const game::TaskInfo& t, const std::vector<game::InventoryItem>* items, std::uint32_t& tid) {
   for (const auto& need : t.needed) {
-    int have = items ? countOf(need.tid, *items) : 0;
+    int have = items ? itemCount(need.tid, *items) : 0;
     int want = std::max(need.count, 1);
     if (have < want) {
       tid = need.tid;
@@ -102,7 +96,7 @@ bool QuestEngine::complete(const game::ActiveQuest& q, const std::vector<game::I
     return q.waitSeconds <= 0 || (q.acceptTime > 0 && nowUnix >= q.acceptTime + q.waitSeconds);
   if (q.method == 2)
     return items && !q.items.empty() && std::all_of(q.items.begin(), q.items.end(), [&](const auto& w) {
-             return countOf(w.tid, *items) >= std::max(w.count, 1);
+             return itemCount(w.tid, *items) >= std::max(w.count, 1);
            });
   if (q.method != 1 || q.monsters.empty()) return false;
   return std::all_of(q.monsters.begin(), q.monsters.end(), [&](const auto& m) { return objectiveDone(m, items); });
@@ -135,13 +129,8 @@ bool QuestEngine::skipped(std::uint32_t task) const {
   return it != skipUntil_.end() && it->second > clock_.monoMs();
 }
 
-void QuestEngine::closeDialog() {
-  // The NPC hello opens Win_NPC; while it is open the character does not move.
-  exec_.dialogCommand(kNpcDialog, "IDCANCEL");
-}
-
 void QuestEngine::refuse(std::uint32_t task, const std::string& reason) {
-  if (phase_ == Phase::Hello || phase_ == Phase::Serving) closeDialog();
+  npc_.close();
   if (c_.nav && navUsed_) c_.nav->cancel();
   navUsed_ = false;
   bool far = reason == "unreachable" || reason == "stuck" || reason == "hunt_stalled";
@@ -189,14 +178,12 @@ void QuestEngine::begin(std::uint32_t task, std::uint32_t npc, Service s, const 
   if (!p) return;
   task_ = task;
   npcTid_ = npc;
-  npcId_ = 0;
   service_ = s;
   dest_ = *p;
   phase_ = Phase::Walking;
   phaseMs_ = clock_.monoMs();
   lastMoveMs_ = 0;
-  standMs_ = -1;
-  serviceTry_ = 0;
+  npc_.reset();
   if (c_.nav && navUsed_) c_.nav->cancel();
   navUsed_ = false;
   progressMs_ = phaseMs_;
@@ -434,7 +421,7 @@ bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
     phase_ = Phase::Visiting;
     phaseMs_ = clock_.monoMs();
     lastMoveMs_ = 0;
-    standMs_ = -1;
+    siteMs_ = -1;
     if (c_.nav && navUsed_) c_.nav->cancel();
     navUsed_ = false;
     bus_.emit(ev::QuestTargetChosen{q.id, q.name, "visit", 0, centre.x, centre.z, dist(here, centre)});
@@ -545,10 +532,8 @@ bool QuestEngine::planRound(const QuestView& v, std::string& reason) {
     if (offer == c_.shopOffers.end()) return false;  // filtered out by candidates()
     begin(pick->id, offer->second.npc, Service::Buy, v);
     if (phase_ != Phase::Walking) return true;
-    buyItem_ = missingTid;
-    buyIndex_ = static_cast<std::uint32_t>(offer->second.index);
-    buyCount_ = missing;
-    buyBefore_ = v.items ? countOf(missingTid, *v.items) : 0;
+    buy_ = {Service::Buy, missingTid, offer->second.index, missing};
+    buyBefore_ = v.items ? itemCount(missingTid, *v.items) : 0;
     return true;
   }
   begin(pick->id, pick->giverNpc, Service::Accept, v);
@@ -559,13 +544,8 @@ void QuestEngine::walk(const QuestView& v) {
   if (!v.host) return;
   auto now = clock_.monoMs();
   if (dist(v.host->position, dest_) <= c_.npcRangeM) {
-    const game::ServiceNpc* npc = nullptr;
-    if (v.npcs)
-      for (const auto& n : *v.npcs)
-        if (n.tid == npcTid_ &&
-            (!npc || game::distance2d(n.position, v.host->position) < game::distance2d(npc->position, v.host->position)))
-          npc = &n;
-    if (!npc || game::distance2d(npc->position, v.host->position) > 15) return refuse(task_, "npc_not_found");
+    const auto* npc = nearestNpc(v.npcs, npcTid_, v.host->position, 15);
+    if (!npc) return refuse(task_, "npc_not_found");
     if (game::distance2d(npc->position, v.host->position) > c_.npcRangeM) {
       // coord_data's spot is approximate: walk to where the NPC really stands (services need ~5 m).
       dest_ = {npc->position.x, v.host->position.y, npc->position.z};
@@ -575,16 +555,9 @@ void QuestEngine::walk(const QuestView& v) {
       }
       return;
     }
-    if (standMs_ < 0 || game::distance2d(v.host->position, standPos_) > 0.2) {
-      standPos_ = v.host->position;
-      standMs_ = now;
-    }
-    if (now - standMs_ < c_.settleMs) return;
-    npcId_ = npc->id;
-    ++serviceTry_;
-    if (!exec_.npcHello(npcId_)) return refuse(task_, "hello_failed");
-    phase_ = Phase::Hello;
-    phaseMs_ = now;
+    auto greeted = npc_.greet(v.host->position, npc->id);
+    if (greeted == NpcService::Greet::Failed) return refuse(task_, "hello_failed");
+    if (greeted == NpcService::Greet::Greeted) phase_ = Phase::Hello;
     return;
   }
   if (c_.nav && (navUsed_ || dist(v.host->position, dest_) > c_.navMinM)) {
@@ -616,58 +589,51 @@ void QuestEngine::walk(const QuestView& v) {
 
 void QuestEngine::serve(const QuestView& v) {
   if (!v.active) return;
-  auto now = clock_.monoMs();
   if (phase_ == Phase::Hello) {
-    if (now - phaseMs_ < c_.helloGapMs) return;
-    bool ok = service_ == Service::Accept   ? exec_.taskAccept(task_)
-              : service_ == Service::Return ? exec_.taskReturn(task_, 0)
-                                            : exec_.npcBuy(buyItem_, static_cast<int>(buyIndex_), buyCount_);
-    if (!ok) return refuse(task_, "send_failed");
-    phase_ = Phase::Serving;
-    sentMs_ = now;
+    auto sent = npc_.send(service_ == Service::Buy ? buy_ : NpcRequest{service_, task_});
+    if (sent == NpcService::Send::Failed) return refuse(task_, "send_failed");
+    if (sent == NpcService::Send::Sent) phase_ = Phase::Serving;
     return;
   }
-  if (service_ == Service::Buy) {
-    if (v.items && countOf(buyItem_, *v.items) >= buyBefore_ + buyCount_) {
-      bus_.emit(ev::QuestBought{task_, buyItem_, buyCount_, npcTid_});
-      closeDialog();
-      phase_ = Phase::Planning;
-      return;
-    }
-    if (now - sentMs_ > c_.replyTimeoutMs) {
-      if (serviceTry_ < c_.serviceTries) {
-        closeDialog();
-        standMs_ = -1;
-        phase_ = Phase::Walking;
-        phaseMs_ = progressMs_ = now;
-        return;
-      }
-      refuse(task_, "buy_failed");
-    }
+  if (served(v)) {
+    npc_.close();
+    phase_ = Phase::Planning;
     return;
   }
-  bool active = findActive(*v.active, task_) != nullptr;
-  const std::string& name = name_;
-  if (service_ == Service::Accept && active) {
-    ++accepted_;
-    bus_.emit(ev::QuestAccepted{task_, name, npcTid_});
-    closeDialog();
-    phase_ = Phase::Planning;
-  } else if (service_ == Service::Return && !active) {
-    ++delivered_;
-    bus_.emit(ev::QuestDelivered{task_, name, npcTid_});
-    closeDialog();
-    phase_ = Phase::Planning;
-  } else if (now - sentMs_ > c_.replyTimeoutMs) {
-    if (serviceTry_ < c_.serviceTries) {  // no answer: talk again, standing still
-      closeDialog();
-      standMs_ = -1;
+  switch (npc_.overdue()) {
+    case NpcService::Reply::Waiting: return;
+    case NpcService::Reply::Retry:  // no answer: talk again, standing still
       phase_ = Phase::Walking;
-      phaseMs_ = progressMs_ = now;
+      phaseMs_ = progressMs_ = clock_.monoMs();
       return;
-    }
-    refuse(task_, service_ == Service::Accept ? "accept_refused" : "return_refused");
+    case NpcService::Reply::Refused:
+      return refuse(task_, service_ == Service::Buy      ? "buy_failed"
+                           : service_ == Service::Accept ? "accept_refused"
+                                                         : "return_refused");
   }
+}
+
+// The outcome of the service, read back from memory; counted and reported when it shows.
+bool QuestEngine::served(const QuestView& v) {
+  if (!v.active) return false;
+  bool active = findActive(*v.active, task_) != nullptr;
+  switch (service_) {
+    case Service::Buy:
+      if (!v.items || itemCount(buy_.id, *v.items) < buyBefore_ + buy_.count) return false;
+      bus_.emit(ev::QuestBought{task_, buy_.id, buy_.count, npcTid_});
+      return true;
+    case Service::Accept:
+      if (!active) return false;
+      ++accepted_;
+      bus_.emit(ev::QuestAccepted{task_, name_, npcTid_});
+      return true;
+    case Service::Return:
+      if (active) return false;
+      ++delivered_;
+      bus_.emit(ev::QuestDelivered{task_, name_, npcTid_});
+      return true;
+  }
+  return false;
 }
 
 void QuestEngine::visit(const QuestView& v) {
@@ -686,16 +652,16 @@ void QuestEngine::visit(const QuestView& v) {
     return v0 >= lo + in && v0 <= hi - in;
   };
   if (within(p.x, site_.minX, site_.maxX) && within(p.z, site_.minZ, site_.maxZ)) {
-    if (standMs_ < 0) {
-      standMs_ = now;
+    if (siteMs_ < 0) {
+      siteMs_ = now;
       if (c_.nav && navUsed_) c_.nav->cancel();
       navUsed_ = false;
       exec_.moveTo({p.x, p.y, p.z});
     }
-    if (now - standMs_ > c_.siteWaitMs) refuse(task_, "site_ignored");
+    if (now - siteMs_ > c_.siteWaitMs) refuse(task_, "site_ignored");
     return;
   }
-  standMs_ = -1;
+  siteMs_ = -1;
   if (now - phaseMs_ > c_.navTimeoutMs) return refuse(task_, "unreachable");
   if (c_.nav) {
     if (!navUsed_) {

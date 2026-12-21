@@ -40,8 +40,8 @@ struct Rig {
     c.npcSpawns = {
         {24979, {{100, 0, 0}}}, {24977, {{200, 0, 0}}}, {24978, {{50, 0, 0}}}, {24964, {{10, 0, 0}}}, {99999, {{5000, 0, 0}}}};
     c.mobSpawns = {{25102, {{300, 0, 300}, {400, 0, 0}}}};
-    c.settleMs = 0;  // the standing-still wait and the retry have their own test
-    c.serviceTries = 1;
+    c.service.settleMs = 0;  // the standing-still wait and the retry have their own test
+    c.service.tries = 1;
     return c;
   }
   explicit Rig(features::QuestConfig c = cfg()) : eng(std::move(c), exec, bus, clock) {
@@ -392,8 +392,8 @@ TEST_CASE("quest planner: an empty plan accepts nothing; a pending plan waits; n
 
 TEST_CASE("quest: talks to the NPC only once standing still, and once more after silence") {
   auto c = Rig::cfg();
-  c.settleMs = 1000;
-  c.serviceTries = 2;
+  c.service.settleMs = 1000;
+  c.service.tries = 2;
   Rig r(c);
   auto hellos = [&] {
     return std::count_if(r.exec.log.begin(), r.exec.log.end(), [](const std::string& l) { return l.starts_with("hello"); });
