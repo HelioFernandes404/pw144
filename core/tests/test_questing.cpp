@@ -632,3 +632,60 @@ TEST_CASE("quest: the steps of an active task: hand over, stand in a site, wait 
   REQUIRE(u.bus.named("quest.refused").size() == 1);
   CHECK(u.bus.named("quest.refused")[0].fields["reason"] == "site_ignored");
 }
+
+TEST_CASE("quest: method 5 (wait) completes after accept time + wait seconds") {
+  game::ActiveQuest q;
+  q.method = 5;
+  q.deliverNpc = 14335;
+  q.acceptTime = 1000;
+  q.waitSeconds = 1200;
+  CHECK_FALSE(features::QuestEngine::complete(q, nullptr, 2199));
+  CHECK(features::QuestEngine::complete(q, nullptr, 2200));
+  CHECK_FALSE(features::QuestEngine::complete(q, nullptr, 0));  // no clock yet
+  q.waitSeconds = 0;                                            // 0x6061e0: no wait time means always ready
+  CHECK(features::QuestEngine::complete(q, nullptr, 0));
+}
+
+TEST_CASE("quest: TK-like container needs the token, buys it at the NPC shop, then accepts") {
+  auto c = Rig::cfg();
+  c.catalog.clear();
+  c.monsterLevel[25102] = 70;
+  c.monsterRank[25102] = game::MonsterRank::Normal;
+  c.npcSpawns[14335] = {{100, 0, 0}};
+  c.npcSpawns[9426] = {{200, 0, 0}};
+  c.shopOffers[14311] = {14335, 2, 16000};
+  auto t = task(8815, 14335, 0, 0, 70, 74, 0);
+  t.exp = 81000;
+  t.given = {{14326, 1}};
+  t.needed = {{14311, 1}};
+  t.monsterTids = {25102};
+  t.steps = {step(8837, 0), step(8948, 2, 9426), step(8842, 1, 0), step(8847, 5, 14335)};
+  t.steps[1].items = {{14326, 1}};
+  t.steps[2].monsterTids = {25102};
+  t.steps[3].waitSeconds = 1200;
+  c.catalog = {t};
+  Rig r(c);
+  r.v.character->level = 70;
+  (*r.v.npcs).push_back({0x8010cd99, 14335, {101, 0, 0}});
+  REQUIRE(r.eng.candidates(r.v).size() == 1);  // buyable item: still a candidate
+  r.tick();
+  REQUIRE(r.bus.named("quest.target_chosen").size() == 1);
+  CHECK(r.bus.named("quest.target_chosen")[0].fields["action"] == "buy");
+  CHECK(r.bus.named("quest.target_chosen")[0].fields["task"] == 8815);
+  r.arrive(99, 0);
+  r.tick();
+  r.tick(2000);
+  CHECK(r.exec.last() == "buy 14311 2 1");
+  r.v.items = std::vector<game::InventoryItem>{{0, 14311, 1}};
+  r.tick();
+  CHECK(r.bus.named("quest.bought").size() == 1);
+  r.tick();
+  CHECK(r.bus.named("quest.target_chosen").back().fields["action"] == "accept");
+
+  auto noShop = c;
+  noShop.shopOffers.clear();
+  Rig n(noShop);
+  n.v.character->level = 70;
+  CHECK(n.eng.candidates(n.v).empty());
+  CHECK(n.eng.rejections(n.v)["missing_item"]["count"] == 1);
+}

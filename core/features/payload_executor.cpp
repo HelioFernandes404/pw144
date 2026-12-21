@@ -105,6 +105,9 @@ bool PayloadExecutor::selectTarget(std::uint32_t id) { return raw("select\t" + s
 bool PayloadExecutor::normalAttack() { return raw("attack"); }
 bool PayloadExecutor::castSkill(int skill) { return raw("cast\t" + std::to_string(skill)); }
 bool PayloadExecutor::jump() { return raw("jump"); }
+bool PayloadExecutor::takeoff() { return raw("fly"); }
+bool PayloadExecutor::land() { return raw("land"); }
+bool PayloadExecutor::holdInput(int sub) { return sub >= -1 && sub <= 9 && raw("hold\t" + std::to_string(sub)); }
 bool PayloadExecutor::useItem(int slot) { return raw("useitem\t" + std::to_string(slot)); }
 bool PayloadExecutor::sit(bool down) { return raw(down ? "sit" : "stand"); }
 bool PayloadExecutor::pickup(std::uint32_t id) { return raw("pickup\t" + std::to_string(id)); }
@@ -118,6 +121,10 @@ bool PayloadExecutor::taskAccept(std::uint32_t task) { return raw("taskaccept\t"
 bool PayloadExecutor::transmit(int index) { return index >= 0 && raw("transmit\t" + std::to_string(index)); }
 bool PayloadExecutor::taskReturn(std::uint32_t task, std::uint32_t choice) {
   return raw("taskreturn\t" + std::to_string(task) + "\t" + std::to_string(choice));
+}
+bool PayloadExecutor::npcBuy(std::uint32_t tid, int index, int count) {
+  return index >= 0 && count > 0 &&
+         raw("npcbuy\t" + std::to_string(tid) + "\t" + std::to_string(index) + "\t" + std::to_string(count));
 }
 bool PayloadExecutor::addStatusPoints(int vit, int intel, int str, int agi) {
   return raw("points\t" + std::to_string(vit) + "\t" + std::to_string(intel) + "\t" + std::to_string(str) + "\t" +

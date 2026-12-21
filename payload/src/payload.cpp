@@ -21,6 +21,8 @@ namespace {
 
 constexpr UINT kRunMessage = WM_APP + 0x54;
 constexpr UINT kProbeMessage = WM_APP + 0x55;
+constexpr UINT kHoldMessage = WM_APP + 0x56;
+constexpr DWORD kHoldIntervalMs = 2;
 constexpr std::uint8_t kHello = 1, kCommand = 2, kState = 3;
 constexpr int kProtocol = 1;
 
@@ -28,6 +30,10 @@ CRITICAL_SECTION gLock;
 std::deque<std::string> gQueue;  // command lines "<seq>\t<verb>\t<args...>"
 volatile LONG gChallengeVisible = 0;
 volatile LONG gReady = 0;  // build verified on the UI thread
+volatile LONG gHoldSub = -1;
+volatile LONG gHoldRun = 0;
+volatile LONG gHoldPending = 0;
+HANDLE gHoldThread = nullptr;
 std::uint64_t gLastSeq = 0;
 std::string gLastError;
 std::string gLastResult;  // text result of the last command that has one (probe)
@@ -47,6 +53,18 @@ std::vector<std::string> split(const std::string& s) {
     start = tab + 1;
   }
   return out;
+}
+
+DWORD WINAPI holdLoop(LPVOID) {
+  while (InterlockedCompareExchange(&gHoldRun, 1, 1)) {
+    int sub = InterlockedCompareExchange(&gHoldSub, -1, -1);
+    // At most one pending message: the UI thread clears it per pump iteration (one per frame).
+    if (sub >= 0 && gWindow && InterlockedExchange(&gHoldPending, 1) == 0) {
+      if (!PostMessageA(gWindow, kHoldMessage, static_cast<WPARAM>(sub), 0)) InterlockedExchange(&gHoldPending, 0);
+    }
+    Sleep(kHoldIntervalMs);
+  }
+  return 0;
 }
 
 void runOne() {
@@ -88,7 +106,41 @@ void runOne() {
     std::vector<std::uint32_t> tids;
     for (std::size_t i = 3; i < f.size(); ++i) tids.push_back(static_cast<std::uint32_t>(std::strtoul(arg(i), nullptr, 10)));
     ok = tcg::payload::marketSearch(std::atoi(arg(2)), tids, error);
-  } else if (verb == "npchello" && f.size() >= 3)
+  } else if (verb == "fly")
+    ok = tcg::payload::fly(error);
+  else if (verb == "land")
+    ok = tcg::payload::land(error);
+  else if (verb == "input" && f.size() >= 3)
+    ok = tcg::payload::input(static_cast<int>(std::strtol(arg(2), nullptr, 10)), error);
+  else if (verb == "hold" && f.size() >= 3) {
+    int sub = static_cast<int>(std::strtol(arg(2), nullptr, 10));
+    if (sub < 0 || sub > 9) {
+      InterlockedExchange(&gHoldSub, -1);
+      InterlockedExchange(&gHoldRun, 0);
+      InterlockedExchange(&gHoldPending, 0);
+      if (gHoldThread) {
+        WaitForSingleObject(gHoldThread, 100);
+        CloseHandle(gHoldThread);
+        gHoldThread = nullptr;
+      }
+      ok = sub == -1;
+      if (!ok) error = "hold needs 0..9 or -1";
+    } else {
+      InterlockedExchange(&gHoldSub, sub);
+      if (!gHoldThread) {
+        InterlockedExchange(&gHoldRun, 1);
+        gHoldThread = CreateThread(nullptr, 0, holdLoop, nullptr, 0, nullptr);
+        if (!gHoldThread) {
+          InterlockedExchange(&gHoldRun, 0);
+          error = "hold thread failed";
+        }
+      }
+      ok = gHoldThread != nullptr;
+    }
+  } else if (verb == "npcbuy" && f.size() >= 5)
+    ok = tcg::payload::npcBuy(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), std::atoi(arg(3)), std::atoi(arg(4)),
+                              error);
+  else if (verb == "npchello" && f.size() >= 3)
     ok = tcg::payload::npcHello(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
   else if (verb == "taskaccept" && f.size() >= 3)
     ok = tcg::payload::taskAccept(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
@@ -128,6 +180,12 @@ void runOne() {
 LRESULT CALLBACK windowProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   if (msg == kRunMessage) {
     runOne();
+    return 0;
+  }
+  if (msg == kHoldMessage) {
+    InterlockedExchange(&gHoldPending, 0);
+    std::string why;
+    tcg::payload::input(static_cast<int>(wp), why);
     return 0;
   }
   if (msg == kProbeMessage) {

@@ -8,6 +8,7 @@ export const ACTIONS = [
   "jump",
   "recall",
   "mark_hazard",
+  "fly",
   "wait",
   "change_goal",
   "give_up",
@@ -53,6 +54,7 @@ Pick ONE action:
 - walk_to {x, z}: a walkable point within 200 m that gets around the obstacle (never inside a hazard);
 - swim_to {x, z}: a point across water; only aim at land at most 2 m above water_level, never a cliff;
 - jump: a small ledge or rock is in the way;
+- fly: take off and fly the rest of the trip at safe altitude (only when flight is allowed);
 - recall: only if recall_ready is true and nothing nearby works;
 - mark_hazard {x, z, r}: a spot that keeps trapping the character (r up to 30 m), the plan will avoid it;
 - wait {ms}: something temporary (a crowd, a moving obstacle);

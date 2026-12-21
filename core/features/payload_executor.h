@@ -30,6 +30,9 @@ class PayloadExecutor final : public ActionExecutor {
   bool normalAttack() override;
   bool castSkill(int skill) override;
   bool jump() override;
+  bool takeoff() override;
+  bool land() override;
+  bool holdInput(int sub) override;
   bool useItem(int slot) override;
   bool sit(bool down) override;
   bool pickup(std::uint32_t itemId) override;
@@ -38,6 +41,7 @@ class PayloadExecutor final : public ActionExecutor {
   bool npcHello(std::uint32_t npcId) override;
   bool taskAccept(std::uint32_t task) override;
   bool taskReturn(std::uint32_t task, std::uint32_t choice) override;
+  bool npcBuy(std::uint32_t tid, int index, int count) override;
   bool transmit(int index) override;
 
   bool helloSeen() const { return hello_; }

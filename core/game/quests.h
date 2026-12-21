@@ -41,6 +41,8 @@ struct ActiveQuest {
   std::uint32_t giverNpc = 0, deliverNpc = 0;
   int method = 0;
   int levelMin = 0, levelMax = 0;
+  std::int64_t acceptTime = 0;  // unix seconds (active entry +0x07)
+  int waitSeconds = 0;          // method 5 (template +0x38b)
   std::vector<QuestMonster> monsters;
   std::vector<QuestItem> items;  // wanted (method 2)
   std::vector<QuestSite> sites;  // method 4
@@ -62,6 +64,7 @@ struct SubTask {
   std::uint32_t deliverNpc = 0;
   int method = 0;
   int timeLimitS = 0;
+  int waitSeconds = 0;
   int siteMap = 0;
   bool site = false;
   std::vector<std::uint32_t> monsterTids;
@@ -77,14 +80,16 @@ struct TaskInfo {
   int levelMin = 0, levelMax = 0;
   int monsterCount = 0;
   int timeLimitS = 0;   // > 0: timed task
+  int waitSeconds = 0;  // method 5 (template +0x38b)
   int teamMembers = 0;  // > 0: a party is required
   // From the Client's template table (taskFacts), 0 until filled.
   int exp = 0, gold = 0;
   std::vector<std::uint32_t> monsterTids;  // of its steps too
   std::vector<std::uint32_t> premises;     // tasks that must be finished before
+  std::vector<QuestItem> needed;           // required to accept (template +0x170/+0x174)
   std::vector<QuestItem> items;            // wanted (method 2)
   std::vector<QuestItem> given;            // on accept
-  std::vector<SubTask> steps;              // method 0, in order
+  std::vector<SubTask> steps;              // method 0, flattened in order
 };
 
 // The ATaskTempl* of a task id from the Client's template table (re/notes/quests.md).

@@ -113,6 +113,77 @@ TEST_CASE("navigator: advisor answers are validated before they are executed") {
   CHECK(r.bus.named("nav.advice_applied").size() == 4);
 }
 
+TEST_CASE("navigator: a far goal without teleports flies: takeoff, climb to 64 m, cruise, land") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(2000, 0, "fly", r.v.position);
+  r.clock.advance(1000);
+  CHECK(nav.tick(r.v) == features::Navigator::Status::Moving);
+  CHECK(r.exec.last() == "takeoff");
+  CHECK(r.bus.named("nav.fly_started").size() == 1);
+  r.v.motion = game::Motion{0, 2, 0};
+  r.clock.advance(2000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "hold 8");
+  r.v.position = {0, 64, 0};
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "hold -1");
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "moveto 2000 0");
+  r.v.position = {1996, 64, 0};
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "land");
+  r.v.motion = game::Motion{0, 0, 0};
+  r.v.position = {2000, 50, 0};
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(nav.status() == features::Navigator::Status::Moving);  // still falling to the ground
+  r.v.position = {2000, 0, 0};
+  r.clock.advance(1000);
+  CHECK(nav.tick(r.v) == features::Navigator::Status::Arrived);
+  CHECK(r.bus.named("nav.fly_landed").size() == 1);
+  CHECK(r.bus.named("nav.arrived").size() == 1);
+}
+
+TEST_CASE("navigator: a refused takeoff falls back to walking") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  r.exec.fly = false;
+  nav.go(2000, 0, "fly", r.v.position);
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.bus.named("nav.fly_failed").size() == 1);
+  CHECK(r.bus.named("nav.fly_landed").empty());
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last().rfind("moveto", 0) == 0);
+}
+
+TEST_CASE("navigator: the advisor may start a flight when flight is allowed") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(100, 0, "test", r.v.position);
+  for (int i = 0; i < 80 && nav.status() == features::Navigator::Status::Moving; ++i) {
+    r.clock.advance(1000);
+    nav.tick(r.v);
+  }
+  REQUIRE(nav.status() == features::Navigator::Status::Failed);
+  std::string why;
+  CHECK(nav.applyAdvice({"fly", 0, 0, 0, 0}, r.v, why));
+  CHECK(r.exec.last() == "takeoff");
+  CHECK(r.exec.count("takeoff") == 1);
+  CHECK(nav.status() == features::Navigator::Status::Moving);
+}
+
 TEST_CASE("navigator: with an advisor connected a failed trip waits for advice, then times out") {
   Rig r;
   r.nav.setAdvisor(true);

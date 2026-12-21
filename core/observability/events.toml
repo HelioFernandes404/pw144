@@ -325,6 +325,11 @@ component = "quest"
 description = "Auto Quest walks to an NPC to accept or deliver a task."
 fields = [["task", "uint"], ["name", "string"], ["action", "string"], ["npc_tid", "uint"], ["x", "float"], ["z", "float"], ["distance_m", "float"]]
 
+[events."quest.bought"]
+component = "quest"
+description = "A required item was bought from the NPC shop before accepting the task (it appeared in the task package)."
+fields = [["task", "uint"], ["item", "uint"], ["count", "int"], ["npc_tid", "uint"]]
+
 [events."quest.accepted"]
 component = "quest"
 description = "A task was accepted at its giver NPC (it appeared in the active list)."
@@ -399,6 +404,21 @@ fields = [["tid", "int"], ["waypoint", "int"], ["reason", "string"]]
 component = "nav"
 description = "Portal da Cidade cast to get out: teleported, or still here (cooldown or interrupted)."
 fields = [["result", "string"]]
+
+[events."nav.fly_started"]
+component = "nav"
+description = "A far goal: the trip takes off and climbs to the safe altitude before cruising."
+fields = [["purpose", "string"], ["x", "float"], ["z", "float"], ["altitude", "float"]]
+
+[events."nav.fly_landed"]
+component = "nav"
+description = "The flight reached its destination and landed."
+fields = [["purpose", "string"], ["ms", "int"], ["altitude", "float"]]
+
+[events."nav.fly_failed"]
+component = "nav"
+description = "The flight could not take off, climb or cruise; the trip falls back to walking."
+fields = [["purpose", "string"], ["reason", "string"]]
 
 [events."nav.advice_requested"]
 component = "nav"

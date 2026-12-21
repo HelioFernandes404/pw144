@@ -36,6 +36,11 @@ class ActionExecutor {
   virtual bool normalAttack() { return false; }
   virtual bool castSkill(int /*skill*/) { return false; }
   virtual bool jump() { return false; }  // native jump (ECMSG 0x121, re/notes/movement.md)
+  // Flight (re/notes/flight.md): wing takeoff/land (ECMSG 0x170 sub 0x60/0x61) and a held
+  // movement input (ECMSG 0xdd: 0..7 = directions, 8 = up, 9 = down; -1 releases).
+  virtual bool takeoff() { return false; }
+  virtual bool land() { return false; }
+  virtual bool holdInput(int /*sub*/) { return false; }
   virtual bool useItem(int /*slot*/) { return false; }
   virtual bool sit(bool /*down*/) { return false; }
   // Spend attribute points (C2S 0x16); the server checks the unspent count.
@@ -49,6 +54,8 @@ class ActionExecutor {
   virtual bool npcHello(std::uint32_t /*npcId*/) { return false; }
   virtual bool taskAccept(std::uint32_t /*task*/) { return false; }
   virtual bool taskReturn(std::uint32_t /*task*/, std::uint32_t /*choice*/) { return false; }
+  // Buy `count` of item `tid` from the NPC shop entry `index` (0-based) after npcHello.
+  virtual bool npcBuy(std::uint32_t /*tid*/, int /*index*/, int /*count*/) { return false; }
   // Teleport at the NPC greeted with npcHello: index into its transmit list (re/notes/quests.md).
   virtual bool transmit(int /*index*/) { return false; }
   // Debug: a raw executor command (Payload verb line). False when unsupported.

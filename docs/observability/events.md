@@ -531,6 +531,36 @@ Every recovery step failed: the caller picks another goal or asks the Navigator 
 | `x` | float |
 | `z` | float |
 
+## `nav.fly_failed`
+
+The flight could not take off, climb or cruise; the trip falls back to walking. Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `purpose` | string |
+| `reason` | string |
+
+## `nav.fly_landed`
+
+The flight reached its destination and landed. Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `purpose` | string |
+| `ms` | int |
+| `altitude` | float |
+
+## `nav.fly_started`
+
+A far goal: the trip takes off and climbs to the safe altitude before cruising. Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `purpose` | string |
+| `x` | float |
+| `z` | float |
+| `altitude` | float |
+
 ## `nav.hazard_added`
 
 A place to keep out of was learned (shared by every Account on this map). Component: `nav`.
@@ -615,6 +645,17 @@ A task was accepted at its giver NPC (it appeared in the active list). Component
 |---|---|
 | `task` | uint |
 | `name` | string |
+| `npc_tid` | uint |
+
+## `quest.bought`
+
+A required item was bought from the NPC shop before accepting the task (it appeared in the task package). Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `task` | uint |
+| `item` | uint |
+| `count` | int |
 | `npc_tid` | uint |
 
 ## `quest.delivered`

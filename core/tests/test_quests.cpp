@@ -31,6 +31,7 @@ TEST_CASE("active quests: 0x20-byte entries with template, parent link and kill 
   w.mem.put<std::uint8_t>(e0 + k::active_parent, 0xff);
   w.mem.put<std::uint8_t>(e0 + k::active_child, 1);
   w.mem.put<std::uint32_t>(e0 + k::active_template, kTempl);  // unaligned
+  w.mem.put<std::uint32_t>(e0 + k::active_accept_time, 1797650268u);
   w.mem.put<std::uint16_t>(e0 + k::active_kills, 3);
   w.mem.put<std::uint16_t>(e1 + k::active_id, 405);
   w.mem.put<std::uint8_t>(e1 + k::active_parent, 0);
@@ -43,6 +44,7 @@ TEST_CASE("active quests: 0x20-byte entries with template, parent link and kill 
   w.mem.put<std::uint32_t>(kTempl + tt::giver_npc, 3123);
   w.mem.put<std::uint32_t>(kTempl + tt::deliver_npc, 3124);
   w.mem.put<std::uint32_t>(kTempl + tt::method, k::method_kill);
+  w.mem.put<std::uint32_t>(kTempl + tt::wait_seconds, 1200);
   w.mem.put<std::uint32_t>(kTempl + tt::level_min, 3);
   w.mem.put<std::uint32_t>(kTempl + tt::level_max, 150);
   w.mem.put<std::uint32_t>(kTempl + tt::monster_count, 1);
@@ -61,6 +63,8 @@ TEST_CASE("active quests: 0x20-byte entries with template, parent link and kill 
   CHECK(a.giverNpc == 3123);
   CHECK(a.deliverNpc == 3124);
   CHECK(a.method == 1);
+  CHECK(a.acceptTime == 1797650268);
+  CHECK(a.waitSeconds == 1200);
   CHECK(a.levelMin == 3);
   REQUIRE(a.monsters.size() == 1);
   CHECK(a.monsters[0].tid == 9013);
@@ -166,8 +170,11 @@ TEST_CASE("task facts: template table lookup by id, award exp/gold and wanted mo
   item(kItems, 25152, 1);
   item(kItems + 0x100, 25152, 1);
   item(kItems + 0x100 + 0x11, 25153, 2);  // second wanted item: stride 0x11 (live 24755)
+  w.mem.put<std::uint32_t>(kT + tt::need_count, 1);
+  w.mem.put<std::uint32_t>(kT + tt::need_items, kItems);
   w.mem.put<std::uint32_t>(kT + tt::given_count, 1);
   w.mem.put<std::uint32_t>(kT + tt::given_items, kItems);
+  w.mem.put<std::uint32_t>(kT + tt::wait_seconds, 1200);
   w.mem.put<std::uint32_t>(kT + tt::premise_count, 1);
   w.mem.put<std::uint32_t>(kT + tt::premises, 20067);
   w.mem.put<std::uint32_t>(kT + tt::first_child, kS1);
@@ -185,6 +192,10 @@ TEST_CASE("task facts: template table lookup by id, award exp/gold and wanted mo
   w.mem.put<std::uint32_t>(kS2 + tt::site_map, 1);
   game::fillTaskFacts(w.mem, tasks);
   CHECK(tasks[0].premises == std::vector<std::uint32_t>{20067});
+  REQUIRE(tasks[0].needed.size() == 1);
+  CHECK(tasks[0].needed[0].tid == 25152);
+  CHECK(tasks[0].needed[0].count == 1);
+  CHECK(tasks[0].waitSeconds == 1200);
   REQUIRE(tasks[0].given.size() == 1);
   CHECK(tasks[0].given[0].tid == 25152);
   REQUIRE(tasks[0].steps.size() == 2);

@@ -10,7 +10,8 @@ describe("parseAdvice", () => {
     });
   });
   it("rejects actions outside the menu", () => {
-    expect(() => parseAdvice('{"action":"fly"}')).toThrow();
+    expect(() => parseAdvice('{"action":"teleport"}')).toThrow();
+    expect(parseAdvice('{"action":"fly"}').action).toBe("fly");
   });
   it("needs coordinates and a sane hazard radius", () => {
     expect(() => parseAdvice('{"action":"walk_to"}')).toThrow();
