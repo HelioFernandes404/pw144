@@ -71,6 +71,10 @@ struct NavConfig {
   double flyArriveM = 8;
   std::int64_t flyTakeoffWaitMs = 1800;  // takeoff animation / CECHPWorkFly before up input
   std::int64_t flyTakeoffTimeoutMs = 5000;
+  // In water the Client refuses takeoff until the character is at the surface (0x50c880): swim
+  // up and retry the takeoff this often, for at most flySurfaceTimeoutMs.
+  std::int64_t flyTakeoffRetryMs = 1500;
+  std::int64_t flySurfaceTimeoutMs = 20000;
   std::int64_t flyClimbTimeoutMs = 30'000;
   std::int64_t flyClimbStallMs = 6000;
   int flyClimbClears = 2;  // a stalled climb (under a roof, a ledge): fly toward the goal, then climb again
@@ -206,6 +210,8 @@ class Navigator {
   FlyState flyState_ = FlyState::None;
   bool travelDecided_ = false, flyDisabled_ = false, forceFly_ = false;
   double arriveM_ = 0;
+  std::int64_t takeoffTryMs_ = 0;
+  bool surfacing_ = false;
   int climbClears_ = 0;
   std::int64_t flyStateMs_ = 0, flyProgressMs_ = 0, flyIssueMs_ = 0;
   float flyBaseY_ = 0, flyTargetY_ = 0, flyBest_ = 0, flyClimbBest_ = 0;

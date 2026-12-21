@@ -400,3 +400,26 @@ TEST_CASE("navigator: a flight with arriveM cruises right over the goal before i
   nav.tick(r.v);
   CHECK(r.exec.last() == "land");
 }
+
+TEST_CASE("navigator: a takeoff from under water swims up and retries until airborne") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  r.v.motion = game::Motion{0, 1, 0};  // swimming
+  nav.go(2000, 0, "fly", r.v.position, true);
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.count("takeoff") == 1);
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "hold 8");  // swim up
+  r.clock.advance(1600);
+  nav.tick(r.v);
+  CHECK(r.exec.count("takeoff") == 2);
+  r.v.motion = game::Motion{0, 2, 0};  // at the surface: airborne
+  r.clock.advance(2000);
+  nav.tick(r.v);
+  CHECK(r.bus.named("nav.fly_failed").empty());
+  CHECK(r.exec.last() == "hold 8");  // climbing
+}

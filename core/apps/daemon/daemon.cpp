@@ -110,9 +110,12 @@ class WineClient final : public features::ClientControl {
   // Payload: the server list's own "confirm" command (works on a hidden workspace). Bridge:
   // the Lua Bridge is not loaded before login, so the pre-existing synthetic click remains.
   void clickChoose() override {
-    if (native_)
+    if (native_) {
       native_->dialogCommand("Win_LoginServerList", "confirm");
-    else
+      // "Lembre-se: troque sua senha" (CDlgPwdHint) on the character list blocks the autologin's
+      // Enter; its IDCANCEL/IDOK both just close it (command map 0x43f9b0; re/notes/login-dialogs.md).
+      native_->dialogCommand("Win_PwdHint", "IDCANCEL");
+    } else
       platform::clickWindow(c_.windowClass, c_.chooseX, c_.chooseY);
   }
   void useNative(features::ActionExecutor* exec) { native_ = exec; }

@@ -239,6 +239,8 @@ void Navigator::startFlight(const platform::Vec3& from) {
   flyProgressMs_ = now;
   flyIssueMs_ = 0;
   climbClears_ = 0;
+  surfacing_ = false;
+  takeoffTryMs_ = now;
   exec_.stop();
   if (!exec_.takeoff()) {
     flightFailed("takeoff_refused", from);
@@ -275,11 +277,31 @@ bool Navigator::flyTick(const NavView& v) {
   auto now = clock_.monoMs();
   bool airborne = v.motion && v.motion->env == 2;
   if (flyState_ == FlyState::Takeoff) {
-    if (now - flyStateMs_ < c_.flyTakeoffWaitMs) return true;
-    if (!airborne) {
-      if (now - flyStateMs_ > c_.flyTakeoffTimeoutMs) flightFailed("takeoff_timeout", p);
+    bool inWater = v.motion && v.motion->env == 1;
+    if (!airborne && inWater) {
+      // Submerged: the takeoff is refused until the surface. Swim up, retry the takeoff.
+      if (!surfacing_) {
+        surfacing_ = true;
+        exec_.holdInput(8);
+      }
+      if (now - takeoffTryMs_ >= c_.flyTakeoffRetryMs) {
+        takeoffTryMs_ = now;
+        exec_.takeoff();
+      }
+      if (now - flyStateMs_ > c_.flySurfaceTimeoutMs) {
+        exec_.holdInput(-1);
+        surfacing_ = false;
+        flightFailed("takeoff_in_water", p);
+      }
       return true;
     }
+    if (now - flyStateMs_ < c_.flyTakeoffWaitMs) return true;
+    if (!airborne) {
+      if (now - flyStateMs_ > c_.flyTakeoffTimeoutMs + (surfacing_ ? c_.flySurfaceTimeoutMs : 0))
+        flightFailed("takeoff_timeout", p);
+      return true;
+    }
+    surfacing_ = false;
     exec_.holdInput(8);  // climb
     flyState_ = FlyState::Climb;
     flyStateMs_ = now;
