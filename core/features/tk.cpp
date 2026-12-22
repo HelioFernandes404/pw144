@@ -1,6 +1,6 @@
 #include "features/tk.h"
 
-#include "features/questing.h"
+#include "features/quest/rules.h"
 
 #include "observability/events.h"  // generated
 
@@ -149,7 +149,7 @@ TkStep rootStep(const TkFacts& f, const TkConfig& c, const std::vector<game::Act
   s.task = q.id;
   s.npc = q.deliverNpc;
   s.method = q.method;
-  bool done = QuestEngine::complete(q, f.items, f.nowUnix);
+  bool done = questComplete(q, f.items, f.nowUnix);
   switch (q.method) {
     case 2:
       if (!done) return stopStep("box_missing", tier);

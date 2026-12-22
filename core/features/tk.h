@@ -10,7 +10,7 @@
 #include "features/executor.h"
 #include "features/navigator.h"
 #include "features/npc_service.h"
-#include "features/quest_types.h"
+#include "features/quest/types.h"
 #include "game/quests.h"
 #include "game/reader.h"
 #include "observability/event_bus.h"
