@@ -42,6 +42,11 @@ from `DlgApi.GetItemText` (`Btn_TeclaNN`), so only the 4-6 char code needs visio
 
 ## Pitfalls
 
-- Models occasionally refuse or return empty text; retry alternating models.
+- The Client sits on workspace 1 ("1 silent"): the solver must switch to that workspace and
+  focus the window, then verify `activewindow` before `grim`. Focusing only the window from
+  another workspace captured the wallpaper, and the models answered with an empty code (four
+  punished challenges on 22/12).
+- Opus refused most crops as a CAPTCHA; sonnet read every valid crop. The solver starts with
+  sonnet and alternates on retries.
 - The Bridge must never restart a Route while the dialog is open (it used to clear the
   blocked state).

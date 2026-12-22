@@ -12,7 +12,10 @@ export function extractCode(reply: string): string {
         if (obj && typeof obj === "object") {
           const record = obj as Record<string, unknown>;
           const value = record.code ?? record.texto;
-          if (typeof value === "string") return normalize(value);
+          if (typeof value === "string") {
+            const code = normalize(value);
+            if (code) return code;
+          }
         }
       } catch {
         // keep scanning
@@ -30,4 +33,9 @@ export function normalize(code: string): string {
 
 export function validCode(code: string): boolean {
   return code.length >= 3 && code.length <= 10;
+}
+
+/** True when the model refused the image instead of trying to read it. */
+export function isRefusal(error: string): boolean {
+  return /(?:can't|cannot|won't)\s+(?:transcribe|help|solve|assist|do that)|refus/i.test(error);
 }

@@ -5,14 +5,14 @@ import { DaemonClient, socketPath, type DaemonMessage } from "@tcg/shared";
 import { mkdir } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { captureImage, type Rect } from "./capture.ts";
-import { extractCode, validCode } from "./parse.ts";
+import { extractCode, isRefusal, validCode } from "./parse.ts";
 import { readCode } from "./vision.ts";
 
 const { values } = parseArgs({
   options: {
     account: { type: "string", default: "1" },
     root: { type: "string", default: process.cwd() },
-    model: { type: "string", default: "opus" },
+    model: { type: "string", default: "sonnet" },
     socket: { type: "string" },
   },
 });
@@ -20,6 +20,7 @@ const account = Number(values.account);
 const root = values.root;
 const work = `${root}/runs/account-${account}/challenge`;
 const alternate: Record<string, string> = { opus: "sonnet", sonnet: "opus" };
+const refused = new Set<string>();
 
 function log(text: string): void {
   console.log(`${new Date().toISOString()} ${text}`);
@@ -29,11 +30,19 @@ function isRect(v: unknown): v is Rect {
   return Array.isArray(v) && v.length === 4 && v.every((n) => typeof n === "number");
 }
 
+// Sonnet goes first: it read every valid crop, while Opus refused most of them as a CAPTCHA.
+// Later attempts alternate the model so the same misread is not repeated, but a refusal stays
+// on Sonnet instead of falling into Opus, which refuses the same image too.
+function modelFor(id: string, attempt: number): string {
+  if (refused.has(id)) return "sonnet";
+  if (attempt % 2 === 1) return values.model;
+  return alternate[values.model] ?? values.model;
+}
+
 async function solve(client: DaemonClient, req: DaemonMessage): Promise<void> {
   const id = typeof req.challenge_id === "string" ? req.challenge_id : "";
   const attempt = Number(req.attempt ?? 0);
-  // Refusals/empty replies alternate the model so the same block is not repeated.
-  const model = attempt % 2 === 1 ? values.model : (alternate[values.model] ?? values.model);
+  const model = modelFor(id, attempt);
   const started = Date.now();
   try {
     if (!isRect(req.image_rect)) throw new Error("no image_rect (EC.log line missing)");
@@ -42,11 +51,14 @@ async function solve(client: DaemonClient, req: DaemonMessage): Promise<void> {
     const pid = typeof req.pid === "number" ? req.pid : undefined;
     await captureImage(req.image_rect, `${work}/${stamp}-screen.png`, crop, pid);
     const code = extractCode(await readCode(crop, model));
-    if (!validCode(code)) throw new Error(`invalid code ${code}`);
+    if (!validCode(code)) throw new Error(`invalid code: ${JSON.stringify(code)}`);
+    refused.delete(id);
     log(`${id} #${attempt} ${model}: ${code} (${Date.now() - started} ms)`);
     client.send({ type: "challenge.answer", challenge_id: id, attempt, code, model, latency_ms: Date.now() - started });
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e);
+    if (isRefusal(error)) refused.add(id);
+    else refused.delete(id);
     log(`${id} #${attempt} ${model} failed: ${error}`);
     client.send({ type: "challenge.error", challenge_id: id, attempt, model, error: error.slice(0, 300) });
   }

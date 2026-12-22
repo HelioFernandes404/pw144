@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractCode, validCode } from "./parse.ts";
+import { extractCode, isRefusal, validCode } from "./parse.ts";
 
 describe("extractCode", () => {
   it("reads JSON", () => {
@@ -16,6 +16,15 @@ describe("extractCode", () => {
   });
   it("rejects refusals", () => {
     expect(() => extractCode("I can't help with that CAPTCHA.")).toThrow();
+  });
+  it("rejects empty or null codes", () => {
+    expect(() => extractCode('{"code":""}')).toThrow(/no code/);
+    expect(() => extractCode('{"code":null,"error":"CAPTCHA"}')).toThrow(/no code/);
+    expect(() => extractCode('{"code":"---"}')).toThrow(/no code/);
+  });
+  it("recognizes model refusals, not empty codes", () => {
+    expect(isRefusal('no code in reply: "I can\'t transcribe this CAPTCHA"')).toBe(true);
+    expect(isRefusal('no code in reply: {"code":""}')).toBe(false);
   });
   it("validates length", () => {
     expect(validCode("AB")).toBe(false);

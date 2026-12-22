@@ -50,7 +50,8 @@ stand next to the booth and the activity be stopped. `booth.read` reads the last
 ```
 
 Rects are Client pixels (the X11 window). `pid` is the Account's Client process: the solver
-captures only the window of that pid (other Accounts' Clients may be open), and fails the
-attempt when it is not on screen. Stale answers (other id/attempt) are ignored. The
+captures only the window of that pid (other Accounts' Clients may be open), switching to the
+window's workspace and focusing it when needed, and fails the attempt when it is not on
+screen or is covered by a floating window. Stale answers (other id/attempt) are ignored. The
 Daemon types the code with `SetItemText` and confirms with `OnCommand("confirmar")` after the
 dialog has been open ≥ 1.5 s; if the dialog stays open 3 s later it asks again (max 4).
