@@ -10,6 +10,9 @@ English (ADR 0002); game data stays PT-BR. Vocabulary: [GLOSSARY.md](GLOSSARY.md
 |---|---|
 | `core/` | C++ (CMake): `platform/`, `game/`, `features/`, `observability/`, `config/`, `apps/{daemon,cli,codegen}`, `inject/`, `tests/` |
 | `core/apps/daemon/` | One file per responsibility: `daemon.cpp` wires and loops; `world` (memory read per tick), `control_server` (socket), `ai_hub` (solver + advisor AIs), `client_control`, `daemon_bus` (Incidents), `hazard_store`; one `Activity` per mode: `gather_activity`, `level_activity` (Auto Farm/Quest), `tk_activity`, sharing `level_kit` (data, Navigator, Auto Farm) |
+| `core/apps/daemon/commands/` | Socket commands every mode has, one file per domain (map, market, booth, debug); a new one is a table entry. An activity's own commands stay in its `handle` |
+| `core/apps/cli/` | `main.cpp`: table of one-request commands; flows of their own in `*_command(s).cpp` |
+| `core/features/` | Engines (`farm`, `questing`, `tk`, `gathering`, `navigator`) decide the phase; their parts own state and config: `farm/` (rotation, survival, looter, hunting_area, stat_points, escape), `quest/` (rules: pure; refusals, hunt_tracker), `flight` + `teleport_trip` (Navigator), `npc_service` (hello, service, retry: Quest and TK) |
 | `ai/` | TypeScript (pnpm): `packages/shared` (generated event types, socket client), `packages/captcha` (Challenge solver, Agent SDK) |
 | `payload/` | Payload: `version.dll` proxy (MinGW i686), native calls on the UI thread — `scripts/build-payload` |
 | `bridge/` | Interim Lua Bridge (thin executor; `executor = "bridge"`) until the Payload passes its live smoke |
@@ -33,6 +36,7 @@ English (ADR 0002); game data stays PT-BR. Vocabulary: [GLOSSARY.md](GLOSSARY.md
   Notes mark each claim's source (decomp/asm/runtime/inferred); an inferred claim stays `hypothesis`.
 - Interactive RE: the `ghidra` MCP tools when `scripts/re-serve` is up; batch, tests and
   `apply_symbols.py`: `scripts/re`. A name set in Ghidra is not a discovery until it is in `symbols.toml`.
+- Functions stay under 100 lines (clang-tidy `readability-function-size`): add a part, do not grow an engine.
 - Events are declared once in `core/observability/events.toml`; never emit undeclared ones.
 - One Client per Account copy and logs folder. Credentials: `secret-tool lookup app theclassicpw campo usuario|senha`.
 - Ask the user before `sudo` or changing `kernel.yama.ptrace_scope`.

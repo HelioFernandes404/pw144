@@ -74,35 +74,18 @@ json navSituationJson(const features::NavSituation& s, game::MoveMap* moves, gam
           {"map", {{"cell_m", kCell}, {"north_up", true}, {"rows", rows}}}};
 }
 
-}  // namespace
+// Islands a swim was planned between: one landing serves every point of both islands.
+struct Crossing {
+  float ax, az, bx, bz;
+  bool ok;
+};
+using Crossings = std::shared_ptr<std::vector<Crossing>>;
+using PlanFn = decltype(features::NavConfig::plan);
 
-LevelKit::LevelKit(const Services& s, Flight flight) : s_(s), trapsPath_(s.acc.runDir / "traps.json") {
-  const auto& acc = s.acc;
-  features::NavConfig navConfig;
-  navConfig.allowFly = true;  // long trips without a good teleport route take off (re/notes/flight.md)
-  if (flight.minM > 0) {
-    navConfig.flyMinWalkM = flight.minM;
-    navConfig.flight.altitudeM = flight.altitudeM;
-  }
-  try {
-    teleports_ = game::loadTeleportNetwork(acc.skillTable.parent_path() / "teleporters.json",
-                                           acc.original / "maps" / "world" / "world_targets.txt");
-    if (!teleports_.empty()) navConfig.teleport.network = &teleports_;
-  } catch (const std::exception& e) {
-    std::cerr << "warning: no teleports: " << e.what() << "\n";
-  }
-  auto mobData = game::loadMobData(acc.original);
-  moves_ = std::make_shared<game::MoveMap>(acc.original / "maps" / "world" / "movemap");
-  terrain_ = std::make_shared<game::Terrain>(acc.original / "maps" / "world");
-  // Movemap (buildings included) when both ends share an island, else the terrain (swims to beaches).
-  // Islands a swim was planned between: one landing serves every point of both islands.
-  struct Crossing {
-    float ax, az, bx, bz;
-    bool ok;
-  };
-  auto crossings = std::make_shared<std::vector<Crossing>>();
-  navConfig.plan = [moves = moves_, terrain = terrain_, crossings](float ax, float az, float bx, float bz,
-                                                                   const std::vector<game::Hazard>& avoid) {
+// Movemap (buildings included) when both ends share an island, else the terrain (swims to beaches).
+PlanFn tripPlanner(std::shared_ptr<game::MoveMap> moveMap, std::shared_ptr<game::Terrain> ground, const Crossings& crossings) {
+  return [moves = std::move(moveMap), terrain = std::move(ground), crossings](float ax, float az, float bx, float bz,
+                                                                              const std::vector<game::Hazard>& avoid) {
     std::vector<features::NavLeg> legs;
     game::TerrainRouteOptions opt;
     opt.waterLevel = kWaterLevel;
@@ -132,8 +115,12 @@ LevelKit::LevelKit(const Services& s, Flight flight) : s_(s), trapsPath_(s.acc.r
     }
     return legs;
   };
-  questData_.crossable = [moves = moves_, crossings, plan = navConfig.plan](const features::QuestPoint& a,
-                                                                            const features::QuestPoint& b) {
+}
+
+// Another island that a planned trip gets to; asked once per pair of islands.
+std::function<bool(const features::QuestPoint&, const features::QuestPoint&)> crossingCheck(
+    std::shared_ptr<game::MoveMap> moveMap, const Crossings& crossings, const PlanFn& planner) {
+  return [moves = std::move(moveMap), crossings, plan = planner](const features::QuestPoint& a, const features::QuestPoint& b) {
     for (const auto& c : *crossings) {
       if (std::hypot(a.x - c.ax, a.z - c.az) > 30 && !moves->connected(a.x, a.z, c.ax, c.az).value_or(false)) continue;
       if (c.ok ? moves->connected(b.x, b.z, c.bx, c.bz).value_or(false) : std::hypot(b.x - c.bx, b.z - c.bz) < 100) return c.ok;
@@ -142,6 +129,73 @@ LevelKit::LevelKit(const Services& s, Flight flight) : s_(s), trapsPath_(s.acc.r
     crossings->push_back({a.x, a.z, b.x, b.z, ok});
     return ok;
   };
+}
+
+features::FarmConfig farmSetup(const config::AccountConfig& acc, const game::MobData& mobData,
+                               std::shared_ptr<game::MoveMap> moveMap) {
+  auto farmConfig = acc.farm;
+  farmConfig.reachable = [moves = std::move(moveMap)](float ax, float az, float bx, float bz) {
+    return moves->connected(ax, az, bx, bz).value_or(!moves->covers(ax, az));
+  };
+  features::GroundFilter gf;  // candidates around the configured ground (one island)
+  gf.xMin = acc.farm.x - farmConfig.groundMaxDistM - 200;
+  gf.xMax = acc.farm.x + farmConfig.groundMaxDistM + 200;
+  gf.zMin = acc.farm.z - farmConfig.groundMaxDistM - 200;
+  gf.zMax = acc.farm.z + farmConfig.groundMaxDistM + 200;
+  for (const auto& g : features::buildHuntingGrounds(mobData, gf))
+    if (!g.aggressive && !g.elite && !g.single)
+      farmConfig.grounds.push_back({g.x, g.z, g.radius, g.level, static_cast<int>(g.points.size()), g.name});
+  farmConfig.weapons = game::loadDaggers(acc.original);
+  farmConfig.arcaneArmor = game::loadArcaneArmor(acc.original);
+  farmConfig.classId = -1;  // from the learned skills (prepare), before any rotation or points
+  farmConfig.skillTable = game::loadSkillTable(acc.skillTable);
+  return farmConfig;
+}
+
+}  // namespace
+
+LevelKit::LevelKit(const Services& s, Flight flight) : s_(s), trapsPath_(s.acc.runDir / "traps.json") {
+  const auto& acc = s.acc;
+  features::NavConfig navConfig;
+  navConfig.allowFly = true;  // long trips without a good teleport route take off (re/notes/flight.md)
+  if (flight.minM > 0) {
+    navConfig.flyMinWalkM = flight.minM;
+    navConfig.flight.altitudeM = flight.altitudeM;
+  }
+  try {
+    teleports_ = game::loadTeleportNetwork(acc.skillTable.parent_path() / "teleporters.json",
+                                           acc.original / "maps" / "world" / "world_targets.txt");
+    if (!teleports_.empty()) navConfig.teleport.network = &teleports_;
+  } catch (const std::exception& e) {
+    std::cerr << "warning: no teleports: " << e.what() << "\n";
+  }
+  auto mobData = game::loadMobData(acc.original);
+  moves_ = std::make_shared<game::MoveMap>(acc.original / "maps" / "world" / "movemap");
+  terrain_ = std::make_shared<game::Terrain>(acc.original / "maps" / "world");
+  auto crossings = std::make_shared<std::vector<Crossing>>();
+  navConfig.plan = tripPlanner(moves_, terrain_, crossings);
+  questData_.crossable = crossingCheck(moves_, crossings, navConfig.plan);
+  loadQuestData(mobData);
+  for (const auto& t : mobData.monsters) monsterInfo_.emplace(t.tid, t);
+
+  nav_ = std::make_unique<features::Navigator>(navConfig, s.exec, s.bus, s.clock);
+  farm_ = std::make_unique<features::FarmEngine>(farmSetup(acc, mobData, moves_), monsterInfo_, *nav_, s.exec, s.bus, s.clock);
+  nav_->setHazards(loadHazards(hazardsPath(acc)));
+  if (std::ifstream in(trapsPath_); in) {
+    auto j = json::parse(in, nullptr, false);
+    if (j.is_array())
+      for (const auto& t : j)
+        if (t.is_array() && t.size() == 3) farm_->addTrap({t[0].get<float>(), t[1].get<float>(), t[2].get<float>()});
+  }
+  trapCount_ = farm_->traps().size();
+  s.bus.addHook([](std::string_view name, const json& f) {
+    if (name == ev::FarmStopped::kName && f.value("reason", "").rfind("died_", 0) == 0)
+      platform::notify("tcg: Auto Farm stopped", f.value("reason", ""));
+  });
+}
+
+// Spawns, ranks and reachability for the quest engines.
+void LevelKit::loadQuestData(const game::MobData& mobData) {
   // Same island on the movemap. Outside the movemap regions (about 1/3 of the world has one)
   // nothing is known yet: let walking decide (docs/design/phase-0.5-navigation.md).
   questData_.reachable = [moves = moves_](const features::QuestPoint& a, const features::QuestPoint& b) {
@@ -155,41 +209,6 @@ LevelKit::LevelKit(const Services& s, Flight flight) : s_(s), trapsPath_(s.acc.r
   }
   questData_.monsterRank = game::rankMonsters(mobData.monsters);
   for (auto& t : mobData.monsters) questData_.monsterLevel[t.tid] = t.level;
-
-  auto farmConfig = acc.farm;
-  farmConfig.reachable = [moves = moves_](float ax, float az, float bx, float bz) {
-    return moves->connected(ax, az, bx, bz).value_or(!moves->covers(ax, az));
-  };
-  features::GroundFilter gf;  // candidates around the configured ground (one island)
-  gf.xMin = acc.farm.x - farmConfig.groundMaxDistM - 200;
-  gf.xMax = acc.farm.x + farmConfig.groundMaxDistM + 200;
-  gf.zMin = acc.farm.z - farmConfig.groundMaxDistM - 200;
-  gf.zMax = acc.farm.z + farmConfig.groundMaxDistM + 200;
-  for (const auto& g : features::buildHuntingGrounds(mobData, gf))
-    if (!g.aggressive && !g.elite && !g.single)
-      farmConfig.grounds.push_back({g.x, g.z, g.radius, g.level, static_cast<int>(g.points.size()), g.name});
-  std::unordered_map<std::uint32_t, game::MonsterTemplate> templates;
-  for (auto& t : mobData.monsters) monsterInfo_.emplace(t.tid, t);
-  for (auto& t : mobData.monsters) templates.emplace(t.tid, t);
-  farmConfig.weapons = game::loadDaggers(acc.original);
-  farmConfig.arcaneArmor = game::loadArcaneArmor(acc.original);
-  farmConfig.classId = -1;  // from the learned skills (prepare), before any rotation or points
-  farmConfig.skillTable = game::loadSkillTable(acc.skillTable);
-
-  nav_ = std::make_unique<features::Navigator>(navConfig, s.exec, s.bus, s.clock);
-  farm_ = std::make_unique<features::FarmEngine>(farmConfig, std::move(templates), *nav_, s.exec, s.bus, s.clock);
-  nav_->setHazards(loadHazards(hazardsPath(acc)));
-  if (std::ifstream in(trapsPath_); in) {
-    auto j = json::parse(in, nullptr, false);
-    if (j.is_array())
-      for (const auto& t : j)
-        if (t.is_array() && t.size() == 3) farm_->addTrap({t[0].get<float>(), t[1].get<float>(), t[2].get<float>()});
-  }
-  trapCount_ = farm_->traps().size();
-  s.bus.addHook([](std::string_view name, const json& f) {
-    if (name == ev::FarmStopped::kName && f.value("reason", "").rfind("died_", 0) == 0)
-      platform::notify("tcg: Auto Farm stopped", f.value("reason", ""));
-  });
 }
 
 void LevelKit::prepare(const World& w) {

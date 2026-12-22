@@ -56,6 +56,13 @@ std::unique_ptr<Activity> makeActivity(const Services& s) {
   }
 }
 
+json minesJson(const std::vector<game::Mine>& mines) {
+  json out = json::array();
+  for (const auto& m : mines)
+    out.push_back({{"id", m.id}, {"tid", m.tid}, {"name", m.info->name}, {"pos", {m.position.x, m.position.y, m.position.z}}});
+  return out;
+}
+
 }  // namespace
 
 int run(const Options& o, const std::atomic<bool>& stop) {
@@ -139,13 +146,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
 
     if (clock.monoMs() >= nextSnapshotMs) {
       auto s = status();
-      if (world.view.mines) {
-        json mines = json::array();
-        for (auto& m : *world.view.mines)
-          mines.push_back(
-              {{"id", m.id}, {"tid", m.tid}, {"name", m.info->name}, {"pos", {m.position.x, m.position.y, m.position.z}}});
-        s["mines"] = mines;
-      }
+      if (world.view.mines) s["mines"] = minesJson(*world.view.mines);
       log.snapshot(s);
       nextSnapshotMs = clock.monoMs() + 10'000;
     }

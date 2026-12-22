@@ -50,6 +50,8 @@ class LevelKit {
   void shutdown() { farm_->stop(); }
 
  private:
+  void loadQuestData(const game::MobData& mobData);
+
   Services s_;
   game::TeleportNetwork teleports_;  // far trips go through teleporters (re/notes/quests.md)
   std::shared_ptr<game::MoveMap> moves_;

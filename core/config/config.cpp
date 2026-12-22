@@ -56,18 +56,9 @@ fs::path resolve(const std::string& p, const fs::path& root) {
   return path.is_absolute() ? path : root / path;
 }
 
-}  // namespace
+// ---------------------------------------------------------------- one function per section
 
-AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
-  toml::table doc;
-  try {
-    doc = toml::parse_file(file.string());
-  } catch (const toml::parse_error& e) {
-    bad(file.string(), std::string(e.description()));
-  }
-  onlyKeys(doc, file.string(), {"account", "client", "route", "farm", "session", "challenge", "observability", "market", "tk"});
-  AccountConfig c;
-
+void readAccount(const toml::table& doc, AccountConfig& c) {
   auto& a = section(doc, "account", true);
   onlyKeys(a, "account", {"id", "role", "area", "keyring_app", "mode"});
   c.id = static_cast<int>(need<std::int64_t>(a, "account", "id"));
@@ -84,7 +75,9 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
     c.mode = AccountConfig::Mode::Tk;
   else
     bad("account", "mode must be \"gather\", \"farm\" or \"tk\"");
+}
 
+void readClient(const toml::table& doc, const fs::path& root, AccountConfig& c) {
   auto& cl = section(doc, "client", true);
   onlyKeys(cl, "client",
            {"original", "copy", "wineprefix", "window_class", "choose_click", "executor", "payload_port", "no_tree_collision"});
@@ -110,7 +103,9 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   if (port < 1024 || port > 65535) bad("client", "payload_port must be 1024..65535");
   c.payloadPort = static_cast<std::uint16_t>(port);
   if (fs::weakly_canonical(c.copy) == fs::weakly_canonical(c.original)) bad("client", "copy must differ from original");
+}
 
+void readFarm(const toml::table& doc, const fs::path& root, AccountConfig& c) {
   auto& lv = section(doc, "farm", c.mode != AccountConfig::Mode::Gather);
   onlyKeys(lv, "farm",
            {"ground", "radius_m", "skills", "hp_potions", "potion_hp_pct", "rest_hp_pct", "rest_mp_pct", "max_level_above",
@@ -157,26 +152,10 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   pct("rest_mp_pct", c.farm.restMpPct);
   c.farm.maxLevelAbove = static_cast<int>(opt<std::int64_t>(lv, "farm", "max_level_above", c.farm.maxLevelAbove));
   if (c.farm.maxLevelAbove < 0 || c.farm.maxLevelAbove > 10) bad("farm", "max_level_above must be 0..10");
+}
 
-  auto& r = section(doc, "route", true);
-  onlyKeys(r, "route",
-           {"radius_m", "categories", "weights", "mines", "area", "waypoints", "map_refresh_s", "fly_min_m", "fly_altitude_m",
-            "evade_hover_s", "evade_retries", "stay_airborne", "trails", "avoid"});
-  c.route.flyMinM = opt<double>(r, "route", "fly_min_m", c.route.flyMinM);
-  if (c.route.flyMinM != 0 && (c.route.flyMinM < 10 || c.route.flyMinM > 5000)) bad("route", "fly_min_m must be 0 or 10..5000");
-  c.route.flyAltitudeM = opt<double>(r, "route", "fly_altitude_m", c.route.flyAltitudeM);
-  if (c.route.flyAltitudeM < 10 || c.route.flyAltitudeM > 300) bad("route", "fly_altitude_m must be 10..300");
-  c.route.evadeHoverMs = opt<std::int64_t>(r, "route", "evade_hover_s", c.route.evadeHoverMs / 1000) * 1000;
-  if (c.route.evadeHoverMs < 0 || c.route.evadeHoverMs > 120'000) bad("route", "evade_hover_s must be 0..120");
-  if (c.route.evadeHoverMs > 0 && c.route.flyMinM <= 0) bad("route", "evade_hover_s needs fly_min_m (flight)");
-  c.route.stayAirborne = opt<bool>(r, "route", "stay_airborne", c.route.stayAirborne);
-  c.route.evadeMax = static_cast<int>(opt<std::int64_t>(r, "route", "evade_retries", c.route.evadeMax));
-  if (c.route.evadeMax < 0 || c.route.evadeMax > 5) bad("route", "evade_retries must be 0..5");
-  if (c.route.stayAirborne && c.route.flyMinM <= 0) bad("route", "stay_airborne needs fly_min_m (flight)");
-  c.route.radiusM = opt<double>(r, "route", "radius_m", c.route.radiusM);
-  if (c.route.radiusM < 3 || c.route.radiusM > 100) bad("route", "radius_m must be 3..100");
-  c.route.mapRefreshMs = opt<std::int64_t>(r, "route", "map_refresh_s", c.route.mapRefreshMs / 1000) * 1000;
-  if (c.route.mapRefreshMs < 5000 || c.route.mapRefreshMs > 600'000) bad("route", "map_refresh_s must be 5..600");
+// Which Mines the Route gathers: categories, their weights, or exact types.
+void readRouteMines(const toml::table& r, AccountConfig& c) {
   auto* cats = r["categories"].as_array();
   if (!cats || cats->empty()) bad("route", "categories must list at least one Mine Category");
   for (auto& n : *cats) {
@@ -200,6 +179,10 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
       if (!n || !game::findMine(static_cast<std::uint32_t>(*n))) bad("route", "mines: unknown Mine type");
       c.route.mineTids.insert(static_cast<std::uint32_t>(*n));
     }
+}
+
+// The Route Area and waypoints, and what is drawn on the Route UI (trails, avoid zones).
+void readRouteShapes(const toml::table& r, AccountConfig& c) {
   auto points = [&](const char* key, std::size_t minimum, const char* what) {
     std::vector<std::pair<double, double>> out;
     auto* arr = r[key].as_array();
@@ -247,7 +230,33 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
     auto& o = c.route.air.avoid.emplace_back();
     for (auto& p : zone) o.push_back({p.x, p.z});
   }
+}
 
+void readRoute(const toml::table& doc, AccountConfig& c) {
+  auto& r = section(doc, "route", true);
+  onlyKeys(r, "route",
+           {"radius_m", "categories", "weights", "mines", "area", "waypoints", "map_refresh_s", "fly_min_m", "fly_altitude_m",
+            "evade_hover_s", "evade_retries", "stay_airborne", "trails", "avoid"});
+  c.route.flyMinM = opt<double>(r, "route", "fly_min_m", c.route.flyMinM);
+  if (c.route.flyMinM != 0 && (c.route.flyMinM < 10 || c.route.flyMinM > 5000)) bad("route", "fly_min_m must be 0 or 10..5000");
+  c.route.flyAltitudeM = opt<double>(r, "route", "fly_altitude_m", c.route.flyAltitudeM);
+  if (c.route.flyAltitudeM < 10 || c.route.flyAltitudeM > 300) bad("route", "fly_altitude_m must be 10..300");
+  c.route.evadeHoverMs = opt<std::int64_t>(r, "route", "evade_hover_s", c.route.evadeHoverMs / 1000) * 1000;
+  if (c.route.evadeHoverMs < 0 || c.route.evadeHoverMs > 120'000) bad("route", "evade_hover_s must be 0..120");
+  if (c.route.evadeHoverMs > 0 && c.route.flyMinM <= 0) bad("route", "evade_hover_s needs fly_min_m (flight)");
+  c.route.stayAirborne = opt<bool>(r, "route", "stay_airborne", c.route.stayAirborne);
+  c.route.evadeMax = static_cast<int>(opt<std::int64_t>(r, "route", "evade_retries", c.route.evadeMax));
+  if (c.route.evadeMax < 0 || c.route.evadeMax > 5) bad("route", "evade_retries must be 0..5");
+  if (c.route.stayAirborne && c.route.flyMinM <= 0) bad("route", "stay_airborne needs fly_min_m (flight)");
+  c.route.radiusM = opt<double>(r, "route", "radius_m", c.route.radiusM);
+  if (c.route.radiusM < 3 || c.route.radiusM > 100) bad("route", "radius_m must be 3..100");
+  c.route.mapRefreshMs = opt<std::int64_t>(r, "route", "map_refresh_s", c.route.mapRefreshMs / 1000) * 1000;
+  if (c.route.mapRefreshMs < 5000 || c.route.mapRefreshMs > 600'000) bad("route", "map_refresh_s must be 5..600");
+  readRouteMines(r, c);
+  readRouteShapes(r, c);
+}
+
+void readSession(const toml::table& doc, AccountConfig& c) {
   auto& s = section(doc, "session", false);
   onlyKeys(s, "session", {"backoff_s", "login_timeout_s", "bridge_stale_s"});
   if (auto* b = s["backoff_s"].as_array()) {
@@ -261,7 +270,9 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   }
   c.session.loginTimeoutMs = opt<std::int64_t>(s, "session", "login_timeout_s", c.session.loginTimeoutMs / 1000) * 1000;
   c.session.bridgeStaleMs = opt<std::int64_t>(s, "session", "bridge_stale_s", c.session.bridgeStaleMs / 1000) * 1000;
+}
 
+void readChallenge(const toml::table& doc, AccountConfig& c) {
   auto& ch = section(doc, "challenge", false);
   onlyKeys(ch, "challenge", {"max_attempts", "solve_timeout_s", "image_at"});
   c.challenge.maxAttempts = static_cast<int>(opt<std::int64_t>(ch, "challenge", "max_attempts", c.challenge.maxAttempts));
@@ -271,7 +282,9 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
     c.challenge.imageAt = {static_cast<int>(at->at(0).value_or(std::int64_t{0})),
                            static_cast<int>(at->at(1).value_or(std::int64_t{0}))};
   }
+}
 
+void readTk(const toml::table& doc, AccountConfig& c) {
   auto& tk = section(doc, "tk", false);
   onlyKeys(tk, "tk",
            {"tiers", "variant", "max_cycles", "max_deaths", "money_margin", "shop_index", "fly_min_m", "fly_altitude_m",
@@ -322,7 +335,9 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   seconds("hunt_stall_s", c.tk.huntStallMs, 60, 7200);
   seconds("travel_timeout_s", c.tk.travelTimeoutMs, 60, 7200);
   seconds("wait_return_cap_s", c.tk.waitReturnCapMs, 60, 7200);
+}
 
+void readMarket(const toml::table& doc, AccountConfig& c) {
   auto& mk = section(doc, "market", false);
   onlyKeys(mk, "market", {"sell"});
   if (auto* arr = mk["sell"].as_array())
@@ -331,7 +346,9 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
       if (!n || *n <= 0) bad("market", "sell must list positive item ids");
       c.marketSell.push_back(static_cast<std::uint32_t>(*n));
     }
+}
 
+void readObservability(const toml::table& doc, const fs::path& root, AccountConfig& c) {
   auto& o = section(doc, "observability", false);
   onlyKeys(o, "observability", {"run_dir", "incident_cap_gb", "retention_days", "no_gathering_incident_s"});
   c.runDir = resolve(opt<std::string>(o, "observability", "run_dir", "runs/account-" + std::to_string(c.id)), root);
@@ -339,6 +356,28 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   c.retentionDays = static_cast<int>(opt<std::int64_t>(o, "observability", "retention_days", 30));
   c.noGatheringIncidentMs = opt<std::int64_t>(o, "observability", "no_gathering_incident_s", 300) * 1000;
   c.socketPath = c.runDir / ("account-" + std::to_string(c.id) + ".sock");
+}
+
+}  // namespace
+
+AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
+  toml::table doc;
+  try {
+    doc = toml::parse_file(file.string());
+  } catch (const toml::parse_error& e) {
+    bad(file.string(), std::string(e.description()));
+  }
+  onlyKeys(doc, file.string(), {"account", "client", "route", "farm", "session", "challenge", "observability", "market", "tk"});
+  AccountConfig c;
+  readAccount(doc, c);
+  readClient(doc, root, c);
+  readFarm(doc, root, c);
+  readRoute(doc, c);
+  readSession(doc, c);
+  readChallenge(doc, c);
+  readTk(doc, c);
+  readMarket(doc, c);
+  readObservability(doc, root, c);
   return c;
 }
 

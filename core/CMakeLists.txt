@@ -72,10 +72,11 @@ target_link_libraries(tcg_features PUBLIC tcg_game tcg_observability tomlplusplu
 add_executable(tcgd
   apps/daemon/main.cpp apps/daemon/daemon.cpp apps/daemon/client_control.cpp apps/daemon/daemon_bus.cpp
   apps/daemon/hazard_store.cpp apps/daemon/ai_hub.cpp apps/daemon/world.cpp apps/daemon/control_server.cpp
+  apps/daemon/commands/map.cpp apps/daemon/commands/market.cpp apps/daemon/commands/booth.cpp apps/daemon/commands/debug.cpp
   apps/daemon/gather_activity.cpp apps/daemon/level_kit.cpp apps/daemon/level_activity.cpp apps/daemon/tk_activity.cpp)
 target_link_libraries(tcgd PRIVATE tcg_features)
 
-add_executable(tcg apps/cli/main.cpp)
+add_executable(tcg apps/cli/main.cpp apps/cli/shop_commands.cpp apps/cli/stats_command.cpp apps/cli/client_commands.cpp)
 target_link_libraries(tcg PRIVATE tcg_features)
 
 # ------------------------------------------------------------------ tests
