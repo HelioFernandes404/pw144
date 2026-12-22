@@ -25,6 +25,11 @@ Frames over 1 MiB close the connection.
 - Native calls: [re/notes/native-calls.md](../../re/notes/native-calls.md).
 - The Daemon treats the Payload as dead when no `state` arrives for 5 s.
 
+## `flyto <x> <z> <y>`
+
+In flight only: a straight 3D line to the point, height included (`moveto` keeps the current height).
+Errors: `not flying`, `cannot move now`, `busy`. [flight.md](../../re/notes/flight.md).
+
 ## `captcha <path> <width> <height>`
 
 White-box Challenge image: locks the `Img_Captcha` `A3DTexture` (A8R8G8B8), copies it and writes a

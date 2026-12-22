@@ -76,3 +76,21 @@ TEST_CASE("planner gathers only the listed Mine types when mines is set") {
   CHECK(p->mine.tid == 3081);
   CHECK(p->availableCount == 1);
 }
+
+TEST_CASE("planner scores by travel time when given, not by the straight line") {
+  auto c = cfg();
+  std::vector<MapCandidate> list = {
+      {10, 10, 3074, info(3074), 0},  // close, but a long way round
+      {90, 90, 3079, info(3079), 0},
+      {20, 20, 3074, info(3074), 5'000},  // respawning: its travel is never asked for
+  };
+  int asked = 0;
+  c.travelSeconds = [&](features::Point2, features::Point2 to) {
+    ++asked;
+    return to.x < 50 ? 250.0 : 25.0;
+  };
+  auto p = features::planNext(c, {0, 0}, list, {});
+  REQUIRE(p);
+  CHECK(p->mine.tid == 3079);
+  CHECK(asked == 2);
+}

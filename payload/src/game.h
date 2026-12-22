@@ -46,6 +46,8 @@ bool jump(std::string& error);
 // Takeoff / land: the Client's own flight toggle (host_cmd_fly: use-item of equip slot 12); the
 // server confirms with S2C 0x3c/0x3d (re/notes/flight.md). Flight state is host state bit 0x10.
 bool fly(std::string& error);
+// In flight: a straight 3D line to the point, height included (moveTo keeps the current height).
+bool flyTo(float x, float z, float y, std::string& error);
 bool land(std::string& error);
 // Movement/joystick input: ECMSG 0xdd, sub-code 0..7 = 8-way direction, 8 = up (0x10), 9 = down (0x20).
 // The handler ORs the bits into host+0xaf8 and starts the keyboard-move work.

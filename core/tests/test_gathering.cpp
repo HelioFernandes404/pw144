@@ -21,6 +21,7 @@ struct Rig {
   std::optional<std::vector<features::MapCandidate>> map;  // nullopt = patrol fallback
   std::optional<game::Motion> motion;
   std::optional<int> hp;
+  std::optional<int> maxHp;
 
   Rig() {
     cfg.waypoints = {{0, 0, 0}, {100, 0, 0}, {100, 0, 100}};
@@ -44,7 +45,7 @@ struct Rig {
   }
   void tick(std::int64_t ms = 250) {
     clock.advance(ms);
-    engine->tick({host, action, mines, map, motion, hp});
+    engine->tick({host, action, mines, map, motion, hp, maxHp});
   }
 };
 
@@ -363,11 +364,12 @@ TEST_CASE("attacked while gathering: flies up, hovers, lands and goes back to th
   r.tick();
   CHECK(std::find(r.exec.log.begin(), r.exec.log.end(), "takeoff") != r.exec.log.end());
   r.motion = game::Motion{3, 2, 0};
-  r.host.position.y = 60;  // up at cruise height
+  r.host.position.y = 64;  // up at cruise height
   for (int i = 0; i < 20; ++i) r.tick(1000);
   CHECK(r.engine->phase() == Phase::Evading);  // still hovering
   for (int i = 0; i < 10; ++i) r.tick(1000);
   CHECK(r.exec.last() == "land");
+  CHECK(r.bus.named("nav.fly_failed").empty());
   r.motion = game::Motion{0, 0, 0};
   r.host.position.y = 0;
   r.tick();
@@ -480,4 +482,198 @@ TEST_CASE("evade_retries 0: the first hit at a Mine gives it up and the Route pl
   CHECK(r.bus.named("gathering.failed")[0].fields["reason"] == "attacked");
   CHECK(r.engine->phase() != Phase::Evading);
   CHECK(r.engine->status()["excluded"] == 1);
+}
+
+TEST_CASE("by air: a near Mine behind an avoid zone loses to a farther one in the clear") {
+  Rig r;
+  r.exec.fly = true;
+  r.cfg.flyMinM = 30;
+  r.cfg.air.avoid.push_back({{40, -20}, {60, -20}, {60, 20}, {40, 20}});
+  r.cfg.air.trails.push_back({{20, 0, 0}, {20, 190, 0}, {90, 190, 0}, {90, 0, 0}});
+  r.areaMode();
+  features::NavConfig nc;
+  nc.allowFly = true;
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  r.engine->setNavigator(&nav);
+  r.entry(100, 0, 3079);   // 100 m, but some 400 m along the trail
+  r.entry(-150, 0, 3079);  // 150 m, straight
+  r.engine->start();
+  r.tick();
+  auto chosen = r.bus.named("route.target_chosen");
+  REQUIRE(chosen.size() == 1);
+  CHECK(r.engine->status()["plan"]["x"] == -150);
+}
+
+TEST_CASE("fly_clearance: cruises low over the terrain and gathers on a clear line, before the climb ends") {
+  Rig r;
+  r.exec.fly = true;
+  r.cfg.flyMinM = 30;
+  r.cfg.stayAirborne = true;
+  r.cfg.flyClearanceM = 25;
+  r.cfg.ground = [](float, float) { return std::optional(200.0F); };
+  r.areaMode();
+  features::NavConfig nc;
+  nc.allowFly = true;
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  r.engine->setNavigator(&nav);
+  r.entry(70, 0, 3079);
+  r.mines.push_back({7, 3079, {70, 200, 0}, game::findMine(3079)});
+  r.motion = game::Motion{3, 2, 200};
+  r.host.position.y = 200;
+  r.engine->start();
+  for (int i = 0; i < 3; ++i) r.tick();
+  auto started = r.bus.named("nav.fly_started");
+  REQUIRE(started.size() == 1);
+  CHECK(started[0].fields["altitude"] == 225);  // not 260
+  CHECK(r.exec.last() == "flyto 70 235 0");     // up along the way, too low yet for the way down
+  r.host.position.y = 224;                      // still 1 m short of the cruise height
+  r.tick();
+  r.tick();
+  CHECK(r.exec.last() == "gather 7");
+  CHECK(r.exec.count("land") == 0);
+}
+
+TEST_CASE("fly_clearance: a near Mine across a mountain loses to a farther one on the plain") {
+  Rig r;
+  r.exec.fly = true;
+  r.cfg.flyMinM = 30;
+  r.cfg.stayAirborne = true;
+  r.cfg.flyClearanceM = 25;
+  r.cfg.ground = [](float x, float) { return std::optional(x > 30 && x < 60 ? 430.0F : 200.0F); };
+  r.areaMode();
+  features::NavConfig nc;
+  nc.allowFly = true;
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  r.engine->setNavigator(&nav);
+  r.entry(90, 0, 3079);
+  r.entry(-180, 0, 3079);
+  r.motion = game::Motion{3, 2, 200};
+  r.host.position.y = 200;
+  r.engine->start();
+  r.tick();
+  CHECK(r.engine->status()["plan"]["x"] == -180);
+}
+
+namespace {
+// In the air at 226 m over a plain at 200 m, the gather order given to a Mine 70 m away.
+void lowFlightRig(Rig& r) {
+  r.exec.fly = true;
+  r.cfg.flyMinM = 30;
+  r.cfg.stayAirborne = true;
+  r.cfg.flyClearanceM = 25;
+  r.cfg.evadeHoverMs = 15'000;
+  r.cfg.evadeMax = 0;
+  r.cfg.ground = [](float, float) { return std::optional(200.0F); };
+  r.areaMode();
+  r.entry(70, 0, 3079);
+  r.mines.push_back({7, 3079, {70, 200, 0}, game::findMine(3079)});
+  r.motion = game::Motion{3, 2, 200};
+  r.host.position.y = 226;
+  r.hp = r.maxHp = 5000;
+}
+}  // namespace
+
+TEST_CASE("hit while flying down to a far Mine: up high, then the same Mine") {
+  Rig r;
+  lowFlightRig(r);
+  features::NavConfig nc;
+  nc.allowFly = true;
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  r.engine->setNavigator(&nav);
+  r.engine->start();
+  for (int i = 0; i < 4; ++i) r.tick();
+  REQUIRE(r.exec.last() == "gather 7");
+  r.hp = 4800;
+  for (int i = 0; i < 4; ++i) r.tick();
+  CHECK(r.bus.named("route.evade").empty());
+  CHECK(r.bus.named("nav.fly_started").back().fields["altitude"] == 260);
+  CHECK(r.exec.last() == "flyto 22 270 0");  // steep: 44 m up in 22 m
+  CHECK(r.engine->status()["plan"]["x"] == 70);
+  r.host.position.y = 260;
+  for (int i = 0; i < 12; ++i) r.tick(1000);
+  CHECK(r.exec.last() == "gather 7");
+}
+
+TEST_CASE("hit next to the Mine gives it up; low HP waits up high before the next one") {
+  Rig r;
+  lowFlightRig(r);
+  features::NavConfig nc;
+  nc.allowFly = true;
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  r.engine->setNavigator(&nav);
+  r.engine->start();
+  for (int i = 0; i < 4; ++i) r.tick();
+  r.host.position = {60, 204, 0};
+  r.hp = 2000;
+  r.tick();
+  CHECK(r.bus.named("route.evade").size() == 1);
+  r.entry(-60, 0, 3079);
+  r.mines.push_back({8, 3079, {-60, 200, 0}, game::findMine(3079)});
+  for (int i = 0; i < 4; ++i) r.tick();
+  r.host.position = {-50, 260, 0};
+  for (int i = 0; i < 40; ++i) r.tick(1000);
+  CHECK(r.exec.count("gather 8") == 0);
+  r.hp = 4500;
+  for (int i = 0; i < 3; ++i) r.tick(1000);
+  CHECK(r.exec.count("gather 8") == 1);
+}
+
+TEST_CASE("a death closes the Mines around it; known dangers are never chosen") {
+  Rig r;
+  r.cfg.dangers = {{-100, 0, 30}};
+  r.areaMode();
+  r.entry(20, 0, 3079);
+  r.entry(-90, 0, 3079);
+  r.entry(180, 0, 3079);
+  r.engine->start();
+  r.tick();
+  CHECK(r.engine->status()["plan"]["x"] == 20);
+  r.engine->setPaused(true);  // dead
+  r.engine->died({10, 0, 0});
+  r.engine->setPaused(false);  // revived
+  r.tick();
+  CHECK(r.engine->status()["plan"]["x"] == 180);
+}
+
+TEST_CASE("hit at a Mine with the next one near: rises first, never waits on the ground") {
+  Rig r;
+  lowFlightRig(r);
+  features::NavConfig nc;
+  nc.allowFly = true;
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  r.engine->setNavigator(&nav);
+  r.engine->start();
+  for (int i = 0; i < 4; ++i) r.tick();
+  r.host.position = {60, 204, 0};
+  r.entry(45, 0, 3079);  // 15 m away: too near for a flight of its own
+  r.mines.push_back({8, 3079, {45, 200, 0}, game::findMine(3079)});
+  r.hp = 4500;
+  auto flights = r.bus.named("nav.fly_started").size();
+  for (int i = 0; i < 5; ++i) {
+    r.hp = *r.hp - 50;  // the monster goes on
+    r.tick();
+  }
+  CHECK(r.bus.named("nav.fly_started").size() == flights + 1);
+  CHECK(r.exec.last() == "hold 8");
+  r.host.position.y = 260;
+  for (int i = 0; i < 14; ++i) r.tick(1000);
+  CHECK(r.exec.last() == "gather 8");
+}
+
+TEST_CASE("up high near the Mine before any gather: waits there, no flight every tick") {
+  Rig r;
+  lowFlightRig(r);
+  features::NavConfig nc;
+  nc.allowFly = true;
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  r.engine->setNavigator(&nav);
+  r.host.position = {52, 260, 0};  // 18 m from the Mine, at the high cruise height
+  r.hp = 2000;                     // too hurt to go down
+  r.engine->start();
+  for (int i = 0; i < 20; ++i) r.tick();
+  CHECK(r.bus.named("nav.fly_started").empty());
+  CHECK(r.exec.last() != "gather 7");
+  r.hp = 4500;
+  for (int i = 0; i < 3; ++i) r.tick();
+  CHECK(r.exec.last() == "gather 7");
 }

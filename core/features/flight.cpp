@@ -21,6 +21,12 @@ void FlightController::enterClimb(const platform::Vec3& p) {
   climbBest_ = p.y;
 }
 
+void FlightController::climbStraight(const platform::Vec3& p) {
+  onRamp_ = false;
+  exec_.holdInput(kUp);
+  enterClimb(p);
+}
+
 void FlightController::enterCruise(const platform::Vec3& p) {
   enter(State::Cruise);
   best_ = static_cast<float>(goalDist(p));
@@ -36,7 +42,8 @@ void FlightController::start(FlightPlan plan, const platform::Vec3& from) {
   takeoffTryMs_ = stateMs_;
   hoverStartMs_ = 0;
   climbClears_ = cruiseClimbs_ = 0;
-  surfacing_ = false;
+  surfacing_ = onRamp_ = false;
+  firstTick_ = true;
   exec_.stop();
   // Refused when already flying (the Takeoff state then sees the air and climbs); a real refusal
   // ends in takeoff_timeout.
@@ -82,7 +89,10 @@ FlightController::Result FlightController::takeoff(const NavView& v, bool airbor
   const auto& p = v.position;
   auto waited = clock_.monoMs() - stateMs_;
   if (!airborne && v.motion && v.motion->env == 1) return surface();
-  if (waited < c_.takeoffWaitMs) return Result::Flying;
+  // Already in the air when the flight began (a Route that never lands): no takeoff to wait for.
+  if (firstTick_ && airborne) stateMs_ -= c_.takeoffWaitMs;
+  firstTick_ = false;
+  if (clock_.monoMs() - stateMs_ < c_.takeoffWaitMs) return Result::Flying;
   if (!airborne)
     return waited > c_.takeoffTimeoutMs + (surfacing_ ? c_.surfaceTimeoutMs : 0) ? fail("takeoff_timeout") : Result::Flying;
   surfacing_ = false;
@@ -90,9 +100,11 @@ FlightController::Result FlightController::takeoff(const NavView& v, bool airbor
     // Already above the cruise height (a Route that never lands, after a high leg): come down.
     exec_.holdInput(kDown);
     enter(State::Descend);
-  } else {
-    exec_.holdInput(kUp);
+  } else if (plan_.ramp && exec_.flyTo(*plan_.ramp)) {
+    onRamp_ = true;
     enterClimb(p);
+  } else {
+    climbStraight(p);
   }
   return Result::Flying;
 }
@@ -115,13 +127,18 @@ FlightController::Result FlightController::climb(const platform::Vec3& p, bool a
   auto now = clock_.monoMs();
   if (!airborne && now - stateMs_ > 1000) return fail("fell_during_climb");
   if (p.y >= targetY_ - static_cast<float>(c_.climbTolM)) {
-    exec_.holdInput(kRelease);
+    if (!onRamp_) exec_.holdInput(kRelease);
+    onRamp_ = false;
     enterCruise(p);
     return Result::Flying;
   }
   if (p.y > climbBest_ + 0.5F) {
     climbBest_ = p.y;
     progressMs_ = now;
+  } else if (onRamp_ && now - progressMs_ > c_.rampStallMs) {
+    exec_.stop();  // something in the way, or the order was refused: up from here
+    climbStraight(p);
+    return Result::Flying;
   } else if (now - progressMs_ > c_.climbStallMs) {
     if (climbClears_ >= c_.climbClears) return fail("climb_stalled");
     // Something above (a roof, a ledge): fly toward the goal for a moment, then climb again.

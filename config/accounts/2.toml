@@ -30,6 +30,8 @@ fly_min_m = 30                      # farther Mines: take off, fly straight, lan
 fly_altitude_m = 60                 # climb above the takeoff ground (tall monsters here)
 evade_hover_s = 15                  # attacked on the ground: fly up, hover until the monster gives up, come back
 evade_retries = 0                   # attacked at a Mine: give it up at once (10 min) and fly to another
+fly_clearance_m = 25                # cruise this far over the highest ground of the leg (map heights); 0 = fly_altitude_m
+dangers = [[-1092, 4235, 110]]      # [x, z, radius]: Mines never gathered; died there twice (2026-12-22 01:15 and 01:51 UTC)
 stay_airborne = true                # never land: gather from the air (the order flies it down), climb, fly on
 # Fallback patrol when the server's map list is unavailable (x, z in metres).
 waypoints = [[-3036, 4096], [-2954, 4514], [-2705, 4363], [-2554, 4236], [-2701, 4052], [-2182, 3902], [-2246, 4240], [-2132, 4566], [-2730, 4596]]   # fallback patrol when the server's map list is unavailable

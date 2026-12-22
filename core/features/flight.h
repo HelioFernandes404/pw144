@@ -32,7 +32,8 @@ struct FlightConfig {
   std::int64_t surfaceTimeoutMs = 20000;
   std::int64_t climbTimeoutMs = 30'000;
   std::int64_t climbStallMs = 6000;
-  int climbClears = 2;  // a stalled climb (under a roof, a ledge): fly toward the goal, then climb again
+  std::int64_t rampStallMs = 1500;  // no height gained on the ramp this long: straight up instead
+  int climbClears = 2;              // a stalled climb (under a roof, a ledge): fly toward the goal, then climb again
   std::int64_t clearMs = 3000;
   std::int64_t cruiseTimeoutMs = 240'000;
   std::int64_t progressMs = 20'000;
@@ -49,6 +50,9 @@ struct FlightPlan {
   double cruiseY = 0;        // > 0: cruise at this absolute height
   std::int64_t hoverMs = 0;  // hold position this long in the air on arrival
   bool landAtEnd = true;     // false: arrive in the air and stay flying
+  // Climb along this ramp instead of straight up; the caller knows the ground under it is clear. It
+  // aims past cruiseY: the climb ends on the way, still at full speed.
+  std::optional<platform::Vec3> ramp;
 };
 
 class FlightController {
@@ -81,6 +85,7 @@ class FlightController {
   Result fail(const std::string& reason);
   void enter(State s);
   void enterClimb(const platform::Vec3& p);
+  void climbStraight(const platform::Vec3& p);
   void enterCruise(const platform::Vec3& p);
   double goalDist(const platform::Vec3& p) const { return game::distance2d(p, plan_.goal); }
 
@@ -95,6 +100,8 @@ class FlightController {
   float targetY_ = 0, best_ = 0, climbBest_ = 0;
   int climbClears_ = 0, cruiseClimbs_ = 0;
   bool surfacing_ = false;
+  bool firstTick_ = false;
+  bool onRamp_ = false;
 };
 
 }  // namespace tcg::features

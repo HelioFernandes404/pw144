@@ -26,4 +26,7 @@ bool segmentClear(const AirLayers& l, Point2 a, Point2 b);
 // fly the leg to it: the higher of its two ends on a trail.
 std::vector<AirPoint> airPath(const AirLayers& l, Point2 from, Point2 to);
 
+// Metres flown from `from` through every point of the path.
+double pathLengthM(Point2 from, const std::vector<AirPoint>& path);
+
 }  // namespace tcg::features

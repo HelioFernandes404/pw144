@@ -3,6 +3,7 @@
 #include "apps/daemon/activity.h"
 #include "features/gathering.h"
 #include "features/navigator.h"
+#include "game/terrain.h"
 
 #include <array>
 
@@ -23,6 +24,7 @@ class GatherActivity final : public Activity {
   std::optional<std::vector<features::MapCandidate>> mapList(const World& world);
 
   Services s_;
+  game::Terrain terrain_;
   features::Navigator nav_;
   features::GatheringEngine gathering_;
   bool wanted_;
@@ -31,6 +33,7 @@ class GatherActivity final : public Activity {
   std::optional<long> mapCount_;
   // Incident triggers (ADR 0007): repeated failures, no Gathering for a while.
   int failStreak_ = 0;
+  bool wasDead_ = false;
   std::int64_t lastGatherMs_;
 };
 

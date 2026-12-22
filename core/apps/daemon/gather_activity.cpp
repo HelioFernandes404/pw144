@@ -15,12 +15,21 @@ namespace ev = tcg::events;
 
 namespace {
 
+constexpr float kWaterLevel = 216;  // sea surface; the terrain goes on under it (per map later)
+
 features::NavConfig routeNavConfig(const config::AccountConfig& acc) {
   features::NavConfig c;
   c.allowFly = true;
   if (acc.route.flyMinM > 0) {  // Route by air: up, straight, down to each Mine
     c.flyMinWalkM = acc.route.flyMinM;
     c.flight.altitudeM = acc.route.flyAltitudeM;
+    // Low over the terrain a tree or a building can be in the way: climb over it soon.
+    if (acc.route.flyClearanceM > 0) {
+      c.flight.progressMs = 5000;
+      // Stuck on the ground among monsters (both deaths of 2026-12-22 began so): try another way soon.
+      c.flight.climbStallMs = 2500;
+      c.flight.climbClears = 4;
+    }
   }
   return c;
 }
@@ -29,12 +38,17 @@ features::NavConfig routeNavConfig(const config::AccountConfig& acc) {
 
 GatherActivity::GatherActivity(const Services& s)
     : s_(s),
+      terrain_(s.acc.original / "maps" / "world"),
       nav_(routeNavConfig(s.acc), s.exec, s.bus, s.clock),
       gathering_(s.acc.route, s.exec, s.bus, s.clock),
       wanted_(s.autoStart),
       lastGatherMs_(s.clock.monoMs()) {
   nav_.setHazards(loadHazards(hazardsPath(s.acc)));
   if (s.acc.route.flyMinM > 0) gathering_.setNavigator(&nav_);
+  gathering_.setGround([this](float x, float z) {
+    auto h = terrain_.height(x, z);
+    return h ? std::optional(std::max(*h, kWaterLevel)) : std::nullopt;
+  });
   // Map Mine list: rect of the Route Area (or waypoints) plus a margin.
   const auto& r = s.acc.route;
   double x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
@@ -90,6 +104,9 @@ void GatherActivity::tick(const World& w, const TickState& t) {
   if (wanted_ && t.ready && gathering_.phase() == features::GatheringEngine::Phase::Stopped) gathering_.start();
   bool blocked = !t.ready || t.challengeActive || (t.host && t.host->blocksRoute());
   gathering_.setPaused(blocked);
+  bool dead = t.host && t.host->dead();
+  if (dead && !wasDead_ && w.host()) gathering_.died(w.host()->position);
+  wasDead_ = dead;
   gathering_.tick(view);
   if (blocked || gathering_.phase() == features::GatheringEngine::Phase::Stopped)
     lastGatherMs_ = s_.clock.monoMs();

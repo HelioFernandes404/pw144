@@ -33,6 +33,15 @@ build 2457.
 - **Ground probe / landing**: `host + 0xdd0` ground height updates while flying; `probe`
   from y 300 at (779,-2029) returned ground 221.62 (no ceiling there, the stall was the
   timer issue above). `VertRayTrace` 0x4674a0 unchanged.
+- **Up input during the auto-move is ignored** [runtime, 2026-12-22 UTC, account 2]: `hold 8` for
+  2.5 s in a cruise at 7.4 m/s left y at 285.6 and the speed unchanged. No diagonal climb that way.
+- **3D destination: diagonal climb** [decomp + runtime, 2026-12-22 UTC, account 2]: `CECHPWorkMove`
+  (`SetDestination` 0x51af00) has destination type 1, a straight 3D line that uses the height; the
+  go-to handler 0x4ea280 only ever asks for types 0 and 5 (both keep the height). Payload verb
+  `flyto <x> <z> <y>` finds or creates the move work as that handler does and sets type 1. Live: on
+  a 1:2 ramp it climbs 3.4 m/s while moving 6.8 m/s (7.5 m/s in all), and `moveto` takes over without a stop.
+- **The gather order from the air is a straight 3D line** [runtime, same trip]: from 20 m away and
+  48 m up it flew down at 7.0 m/s vertical + 2.7 m/s horizontal (~7.5 m/s in total).
 
 ## The takeoff is server-authorized (runtime + decomp, 2026-12-21)
 

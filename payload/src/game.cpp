@@ -559,6 +559,43 @@ bool fly(std::string& error) {
   return cmdFly(h, error);
 }
 
+// The Client's move work with a 3D destination (type 1). No message of the Client asks for it, so this
+// does what its go-to handler 0x4ea280 does for types 0 and 5 (re/notes/flight.md).
+bool flyTo(float x, float z, float y, std::string& error) {
+  constexpr std::uint32_t kFindWork = offsets::functions::work_find;           // work* thiscall(manager, id, 2 unused), RET 0xc
+  constexpr std::uint32_t kCreateWork = offsets::functions::work_create;       // work* thiscall(manager, id), RET 4
+  constexpr std::uint32_t kCanStartWork = offsets::functions::work_can_start;  // bool thiscall(manager, id, 1 unused), RET 8
+  constexpr std::uint32_t kStartWork = offsets::functions::work_start;         // bool thiscall(manager, slot, work, 0), RET 0xc
+  constexpr std::uint32_t kSetDestination =
+      offsets::functions::work_move_set_destination;  // void thiscall(work, type, const float[3]), RET 8
+  constexpr std::uint32_t kMoveWorkVtable = 0xdeb360;
+  constexpr int kMoveWork = 1, kDest3d = 1;
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  auto hostAddress = reinterpret_cast<std::uintptr_t>(h);
+  if (!(u32(hostAddress + kHostState) & kStateFlyingBit)) return (error = "not flying"), false;
+  if (!reinterpret_cast<Fn1>(kHostCanDo)(h, 1)) return (error = "cannot move now"), false;
+  void* manager = reinterpret_cast<void*>(u32(hostAddress + off::host::action_manager));
+  if (!manager) return (error = "no work manager"), false;
+  using Find = void*(__attribute__((thiscall))*)(void*, int, int, int);
+  using Create = void*(__attribute__((thiscall))*)(void*, int);
+  using CanStart = bool(__attribute__((thiscall))*)(void*, int, int);
+  using Start = bool(__attribute__((thiscall))*)(void*, int, void*, int);
+  using SetDestination = void(__attribute__((thiscall))*)(void*, int, const float*);
+  const float to[3] = {x, y, z};
+  void* work = reinterpret_cast<Find>(kFindWork)(manager, kMoveWork, 0, 0);
+  bool isNew = !work;
+  if (isNew) {
+    if (!reinterpret_cast<CanStart>(kCanStartWork)(manager, kMoveWork, 0)) return (error = "busy"), false;
+    work = reinterpret_cast<Create>(kCreateWork)(manager, kMoveWork);
+  }
+  if (!work || u32(reinterpret_cast<std::uintptr_t>(work)) != kMoveWorkVtable) return (error = "not a move work"), false;
+  reinterpret_cast<SetDestination>(kSetDestination)(work, kDest3d, to);
+  *reinterpret_cast<unsigned char*>(reinterpret_cast<std::uintptr_t>(work) + 0x64) = 0;  // no "keep this height"
+  if (isNew) reinterpret_cast<Start>(kStartWork)(manager, 1, work, 0);
+  return true;
+}
+
 bool land(std::string& error) {
   void* h = host();
   if (!verified || !h) return (error = "not in world"), false;

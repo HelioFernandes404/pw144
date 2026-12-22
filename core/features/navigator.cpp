@@ -25,7 +25,7 @@ void Navigator::go(float x, float z, const std::string& purpose, const platform:
                    double cruiseY, std::int64_t hoverMs, bool landAtEnd) {
   purpose_ = purpose;
   forceFly_ = forceFly;
-  flightPlan_ = {purpose, {x, from.y, z}, arriveM, cruiseY, hoverMs, landAtEnd};
+  flightPlan_ = {purpose, {x, from.y, z}, arriveM, cruiseY, hoverMs, landAtEnd, std::nullopt};
   dest_ = {x, from.y, z};
   attempts_.clear();
   signal_.clear();

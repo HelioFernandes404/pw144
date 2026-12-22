@@ -143,6 +143,7 @@ std::string canonical(const std::string& cmd) {
       {"auto-farm-start", "farm-start"},          {"auto-farm-stop", "farm-stop"},
       {"auto-quest-start", "quest-start"},        {"auto-quest-stop", "quest-stop"},
       {"missao-automatica-start", "quest-start"}, {"missao-automatica-stop", "quest-stop"},
+      {"mineracao-start", "route-start"},         {"mineracao-stop", "route-stop"},
   };
   auto it = aliases.find(cmd);
   return it == aliases.end() ? cmd : it->second;

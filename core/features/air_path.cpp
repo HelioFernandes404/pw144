@@ -133,4 +133,13 @@ std::vector<AirPoint> airPath(const AirLayers& l, Point2 from, Point2 to) {
   return out;
 }
 
+double pathLengthM(Point2 from, const std::vector<AirPoint>& path) {
+  double total = 0;
+  for (const auto& p : path) {
+    total += dist(from, {p.x, p.z});
+    from = {p.x, p.z};
+  }
+  return total;
+}
+
 }  // namespace tcg::features

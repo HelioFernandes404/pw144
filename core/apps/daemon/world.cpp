@@ -22,7 +22,10 @@ void World::refresh(std::optional<int> pid, const platform::Clock& clock) {
       view.mines = r.mines(*view.host);
       view.motion = r.motion(*view.host);
       vitals = r.vitals(*view.host);
-      if (vitals) view.hp = vitals->hp;
+      if (vitals) {
+        view.hp = vitals->hp;
+        view.maxHp = vitals->maxHp;
+      }
       character = r.character(*view.host);
       inventory = r.inventory(*view.host);
       memoryOk = true;

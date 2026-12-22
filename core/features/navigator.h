@@ -92,6 +92,8 @@ class Navigator {
   // just climbs.
   void go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly = false, double arriveM = 0,
           double cruiseY = 0, std::int64_t hoverMs = 0, bool landAtEnd = true);
+  // Right after go(): climb along this ramp (FlightPlan::ramp).
+  void setRamp(std::optional<platform::Vec3> ramp) { flightPlan_.ramp = ramp; }
   void cancel(bool land = true);  // land false: stop where it is, still flying
   Status tick(const NavView& v);
   Status status() const { return status_; }

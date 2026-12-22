@@ -35,6 +35,7 @@ class PayloadExecutor final : public ActionExecutor {
   bool takeoff() override;
   bool land() override;
   bool holdInput(int sub) override;
+  bool flyTo(const platform::Vec3& destination) override;
   bool useItem(int slot) override;
   bool sit(bool down) override;
   bool pickup(std::uint32_t itemId) override;

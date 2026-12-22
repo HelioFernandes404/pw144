@@ -646,6 +646,36 @@ signature = "bool __thiscall CECHostPlayer::CanDo(int what /*0 sit, 2 melee, 8 s
 status    = "confirmed"
 found_by  = "callers 0x57bc10 / 0x5107e0; live: CanDo(0) true before a successful sit"
 
+[functions.work_find]
+address   = 0x515a00
+signature = "CECHPWork* __thiscall CECHPWorkMan::FindWork(int id, int unused, int unused) // RET 0xc"
+status    = "confirmed"
+found_by  = "asm of the go-to handler 0x4ea280; searches the work stacks by [work+4]. Live 2026-12-22: Payload flyto, re/notes/flight.md"
+
+[functions.work_create]
+address   = 0x5148b0
+signature = "CECHPWork* __thiscall CECHPWorkMan::CreateWork(int id) // RET 4"
+status    = "confirmed"
+found_by  = "asm: jump table on id; 1 = CECHPWorkMove (vtable 0xdeb360). Live 2026-12-22: Payload flyto, re/notes/flight.md"
+
+[functions.work_can_start]
+address   = 0x515af0
+signature = "bool __thiscall CECHPWorkMan::CanStart(int id, int unused) // RET 8"
+status    = "confirmed"
+found_by  = "asm of 0x4ea280. Live 2026-12-22: Payload flyto, re/notes/flight.md"
+
+[functions.work_start]
+address   = 0x515360
+signature = "bool __thiscall CECHPWorkMan::StartWork(int slot, CECHPWork* work, int unused) // RET 0xc"
+status    = "confirmed"
+found_by  = "asm of 0x4ea280, slot 1. Live 2026-12-22: Payload flyto, re/notes/flight.md"
+
+[functions.work_move_set_destination]
+address   = 0x51af00
+signature = "void __thiscall CECHPWorkMove::SetDestination(int type, const float* xyz) // RET 8"
+status    = "confirmed"
+found_by  = "decomp: type 0 straight 2D, 1 straight 3D, 2 direction, 3 manual input, 5 auto path. Live 2026-12-22: Payload flyto, re/notes/flight.md"
+
 # Login screens (re/notes/login-dialogs.md): asm/decomp of 0x76e8f0, 0x805bb0, 0x805d30, 0x7718b0.
 [globals.login_selected_server]
 address = 0x0108b480

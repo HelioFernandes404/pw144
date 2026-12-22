@@ -88,6 +88,8 @@ void runOne() {
     error = "payload not ready";
   else if (verb == "moveto" && f.size() >= 5)
     ok = tcg::payload::moveTo(std::strtof(arg(2), nullptr), std::strtof(arg(3), nullptr), std::strtof(arg(4), nullptr), error);
+  else if (verb == "flyto" && f.size() >= 5)
+    ok = tcg::payload::flyTo(std::strtof(arg(2), nullptr), std::strtof(arg(3), nullptr), std::strtof(arg(4), nullptr), error);
   else if (verb == "gather" && f.size() >= 3)
     ok = tcg::payload::gather(static_cast<int>(std::strtol(arg(2), nullptr, 10)), error);
   else if (verb == "select" && f.size() >= 3)

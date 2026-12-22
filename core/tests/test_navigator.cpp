@@ -489,3 +489,60 @@ TEST_CASE("navigator: blocked in the cruise (a hill ahead) climbs higher before 
   CHECK(r.bus.named("nav.fly_failed").empty());
   CHECK(r.exec.last() == "hold 8");
 }
+
+TEST_CASE("navigator: already in the air, a flight climbs at once, without the takeoff wait") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  r.exec.fly = true;
+  r.v.motion = game::Motion{3, 2, 0};
+  nav.go(300, 0, "route", r.v.position, true, 20, 290, 0, false);
+  nav.tick(r.v);  // starts the flight
+  r.clock.advance(20);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "hold 8");
+}
+
+namespace {
+void rampFlight(Rig& r, features::Navigator& nav) {
+  r.exec.fly = true;
+  r.v.motion = game::Motion{3, 2, 0};
+  nav.go(300, 0, "route", r.v.position, true, 20, 100, 0, false);
+  nav.setRamp(platform::Vec3{150, 110, 0});
+  nav.tick(r.v);  // starts the flight
+  r.clock.advance(20);
+  nav.tick(r.v);
+}
+}  // namespace
+
+TEST_CASE("navigator: climbs along the ramp, then cruises without a stop") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  rampFlight(r, nav);
+  CHECK(r.exec.last() == "flyto 150 110 0");
+  r.v.position.y = 99.5F;
+  r.clock.advance(1000);
+  nav.tick(r.v);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "moveto 300 0");
+  CHECK(r.exec.count("hold") == 0);
+}
+
+TEST_CASE("navigator: a ramp that gains no height, or is not supported, climbs straight up") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  rampFlight(r, nav);
+  r.clock.advance(c.flight.rampStallMs + 100);
+  nav.tick(r.v);
+  CHECK(r.exec.last() == "hold 8");
+  Rig old;
+  old.exec.climbAlong = false;
+  features::Navigator nav2(c, old.exec, old.bus, old.clock);
+  rampFlight(old, nav2);
+  CHECK(old.exec.last() == "hold 8");
+}

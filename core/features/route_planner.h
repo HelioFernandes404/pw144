@@ -5,6 +5,7 @@
 #include "game/catalog.h"
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <optional>
 #include <set>
@@ -34,13 +35,22 @@ struct MapKey {
 };
 inline MapKey keyOf(const MapCandidate& c) { return {c.x, c.z, c.tid}; }
 
+// A circle whose Mines are left alone: monsters there kill the character.
+struct DangerZone {
+  double x = 0, z = 0, r = 0;
+};
+
 struct PlannerConfig {
+  std::vector<DangerZone> dangers;
   std::vector<Point2> area;
   std::set<game::MineCategory> categories;
   std::map<game::MineCategory, double> weights;  // missing = 1
   std::set<std::uint32_t> mineTids;              // non-empty: only these Mine types
   double walkSpeedMps = 4.5;
   double gatherSeconds = 8;
+  // Seconds to get from one point to another; empty = a straight walk at walkSpeedMps. Asked only
+  // for available Mines.
+  std::function<double(Point2 from, Point2 to)> travelSeconds;
 };
 
 struct Plan {

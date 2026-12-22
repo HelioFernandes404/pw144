@@ -1,5 +1,6 @@
 #include "features/gathering.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace tcg::features {
@@ -16,9 +17,33 @@ GatheringEngine::GatheringEngine(RouteConfig config, ActionExecutor& executor, o
                                  const platform::Clock& clock)
     : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock) {
   planner_.area = c_.area;
+  planner_.dangers = c_.dangers;
   planner_.categories = c_.categories;
   planner_.weights = c_.weights;
   planner_.mineTids = c_.mineTids;
+  if (c_.flyMinM > 0) planner_.gatherSeconds = c_.flyClearanceM > 0 ? c_.gatherOnlyS : c_.flyGatherS;
+  planner_.travelSeconds = [this](Point2 from, Point2 to) { return travelSeconds(from, to); };
+}
+
+// Along the course really flown: a Mine behind an avoid zone can be 229 m away and 1,700 m to fly
+// (2026-12-22).
+double GatheringEngine::travelSeconds(Point2 from, Point2 to) const {
+  double straightM = std::hypot(to.x - from.x, to.z - from.z);
+  if (!c_.nav || c_.flyMinM <= 0 || straightM <= c_.flyMinM) return straightM / planner_.walkSpeedMps;
+  auto path = airPath(c_.air, from, to);
+  auto mineY = c_.ground ? c_.ground(static_cast<float>(to.x), static_cast<float>(to.z)) : std::nullopt;
+  if (c_.flyClearanceM <= 0 || !mineY)
+    return c_.flyOverheadS + pathLengthM(from, path) / c_.flySpeedMps + static_cast<double>(path.size() - 1) * c_.flyLegS;
+  // With heights: every climb and descent too, or the Mine across a mountain looks close (it climbed
+  // 230 m for one 446 m away, 2026-12-22).
+  double y = hostY_, seconds = 0;
+  for (const auto& p : path) {
+    double cruise = cruiseY(from, y, p);
+    seconds += c_.flyLegS + (std::fabs(cruise - y) + std::hypot(p.x - from.x, p.z - from.z)) / c_.climbSpeedMps;
+    y = cruise;
+    from = {p.x, p.z};
+  }
+  return seconds + std::max(0.0, y - *mineY) / c_.climbSpeedMps;
 }
 
 const char* GatheringEngine::phaseName(Phase p) {
@@ -82,6 +107,14 @@ void GatheringEngine::setPaused(bool paused) {
   }
 }
 
+void GatheringEngine::died(const platform::Vec3& at) {
+  planner_.dangers.push_back({at.x, at.z, c_.deathDangerM});
+  cancelFlight(false);
+  target_.reset();  // not back to the Mine it died for
+  plan_.reset();
+  if (phase_ == Phase::Paused) resumePhase_ = idlePhase();
+}
+
 const std::vector<game::Mine>* GatheringEngine::minesFor(const WorldView& view) {
   if (view.mines) {
     lastMines_ = *view.mines;
@@ -102,6 +135,7 @@ void GatheringEngine::tick(const WorldView& view) {
   const auto* mines = minesFor(view);
   if (!mines) return;
   motion_ = view.motion;
+  hostY_ = view.host->position.y;
   // In the air outside a flight of ours (a cancelled flight, a relog mid-air): try to land a few
   // times; no Mine can be gathered from the air. A refused landing must not freeze the Route
   // (2026-12-21: it hovered over mobs until it died), so after landTries it carries on.
@@ -124,19 +158,7 @@ void GatheringEngine::tick(const WorldView& view) {
   } else {
     landTries_ = 0;
   }
-  // Attacked on the ground: fly up out of reach, hover, come back (the user's way: the monster
-  // loses its target, no fight).
-  if (view.hp) {
-    int lost = lastHp_ ? *lastHp_ - *view.hp : 0;
-    lastHp_ = view.hp;
-    bool grounded = !navUsed_ && (c_.stayAirborne || !(motion_ && motion_->env == 2));
-    bool busy =
-        phase_ == Phase::Approaching || phase_ == Phase::Gathering || phase_ == Phase::Traveling || phase_ == Phase::Waiting;
-    if (lost > 0 && grounded && busy && c_.evadeHoverMs > 0 && c_.nav) {
-      evade(*view.host, *view.hp, lost);
-      return;
-    }
-  }
+  if (handleHit(view)) return;
 
   bool usable = view.mapList.has_value();
   if (usable == patrolMode_) {
@@ -162,6 +184,62 @@ void GatheringEngine::tick(const WorldView& view) {
     case Phase::Evading: evading(*view.host); break;
     default: break;
   }
+}
+
+// HP dropped since the last tick. true: the tick is over.
+bool GatheringEngine::handleHit(const WorldView& view) {
+  if (!view.hp || !view.host) return false;
+  int lost = lastHp_ ? *lastHp_ - *view.hp : 0;
+  lastHp_ = view.hp;
+  if (view.maxHp && *view.maxHp > 0) {
+    double part = static_cast<double>(*view.hp) / *view.maxHp;
+    recovering_ = part < (recovering_ ? c_.recoverAbove : c_.recoverBelow);
+  }
+  if (lost <= 0) return false;
+  bool wasHigh = hitWithin(c_.highAfterHitMs);
+  lastHitMs_ = clock_.monoMs();
+  bool airborne = motion_ && motion_->env == 2;
+  // Still flying down to a Mine far ahead: the hit comes from the place left behind, not from the
+  // Mine's monsters (three good Mines were dropped so, 2026-12-22). Up, then back to it.
+  bool onTheWay =
+      target_ && !target_->seenGather && airborne && distance2d(view.host->position, target_->mine.position) > c_.descentNearM;
+  if (lowFlight() && onTheWay) {
+    hitInFlight();
+    return true;
+  }
+  if (lowFlight() && navUsed_ && phase_ == Phase::Traveling && !wasHigh) {
+    cancelFlight(false);  // the leg starts again, higher
+    return false;
+  }
+  // Attacked on the ground: fly up out of reach, hover, come back (the user's way: the monster
+  // loses its target, no fight).
+  bool grounded = !navUsed_ && (c_.stayAirborne || !airborne);
+  bool busy =
+      phase_ == Phase::Approaching || phase_ == Phase::Gathering || phase_ == Phase::Traveling || phase_ == Phase::Waiting;
+  if (!grounded || !busy || c_.evadeHoverMs <= 0 || !c_.nav) return false;
+  if (!target_ && mustRise(view.host->position, {view.host->position.x, view.host->position.z}))
+    return false;  // about to fly up; hit up there too, it gives the Mine up
+  evade(*view.host, *view.hp, lost);
+  return true;
+}
+
+// The next Mine was nearer than flyMinM, so no flight took it up, and it stood there "waiting up high"
+// on the ground, being hit for 2 minutes (2026-12-22 02:14 UTC).
+// Measured over the real ground, as cruiseY does: against the last Mine's height it was never high
+// enough, and a flight began and ended every tick for 23 s (2026-12-22 02:21 UTC).
+bool GatheringEngine::mustRise(const platform::Vec3& at, Point2 to) const {
+  constexpr double kNearCruiseM = 10;
+  if (!stayUp() || !motion_ || motion_->env != 2) return false;
+  auto top = highestGround(c_.ground, {at.x, at.z}, to);
+  return top && at.y < *top + c_.flyAltitudeM - kNearCruiseM;
+}
+
+void GatheringEngine::hitInFlight() {
+  if (!target_) return;
+  auto key = target_->key;
+  exec_.stop();
+  fail("hit_on_the_way", false);
+  if (key) excludedUntil_.erase(*key);
 }
 
 // ---------------------------------------------------------------- normal mode
@@ -231,12 +309,17 @@ void GatheringEngine::travel(const game::HostState& host, const std::vector<game
     phase_ = Phase::Planning;
     return;
   }
+  if (descendToMine(host, mines, m)) return;
   bool flightFailed = false;
   if (flyLeg(host, m.x, m.z, flightFailed)) {
     if (!flightFailed) return;
     bus_.emit(ev::RouteMineGone{sessionId_, m.tid, nameOf(m.info), double(m.x), double(m.z), "unreachable"});
     exclude(key, c_.unreachableHoldMs);
     phase_ = Phase::Planning;
+    return;
+  }
+  if (stayUp() && motion_ && motion_->env == 2) {  // over the Mine, too hurt or just hit: wait up here
+    planMs_ = planProgressMs_ = now;
     return;
   }
   double d = std::hypot(double(host.position.x) - m.x, double(host.position.z) - m.z);
@@ -288,7 +371,7 @@ void GatheringEngine::wait(const game::HostState& host, const std::vector<game::
     }
     return;
   }
-  if (const auto* obj = matchObject(mines, target); obj && p->mine.remainingMs <= 0) {
+  if (const auto* obj = matchObject(mines, target); obj && p->mine.remainingMs <= 0 && !stayUp()) {
     beginGathering(host, *obj, keyOf(target));
     return;
   }
@@ -391,7 +474,8 @@ bool GatheringEngine::flyLeg(const game::HostState& host, double x, double z, bo
   auto& nav = *c_.nav;
   if (navUsed_ && (std::fabs(flyX_ - x) > 0.5 || std::fabs(flyZ_ - z) > 0.5)) cancelFlight(!c_.stayAirborne);
   if (!navUsed_) {
-    if (std::hypot(double(host.position.x) - x, double(host.position.z) - z) <= c_.flyMinM) return false;
+    if (std::hypot(double(host.position.x) - x, double(host.position.z) - z) <= c_.flyMinM && !mustRise(host.position, {x, z}))
+      return false;
     if (clock_.monoMs() < noFlyUntilMs_) return false;
     // Still coming down from a cancelled flight (a new target mid-air): a takeoff now is refused.
     if (motion_ && motion_->env == 2 && !c_.stayAirborne) return true;
@@ -439,10 +523,12 @@ void GatheringEngine::startLeg(const game::HostState& host) {
   double arrive = !last ? 20.0 : c_.stayAirborne ? c_.approachStartM * 0.8 : c_.flyArriveM;
   // Staying up: cruise at a height over the ground, not over the last leg's height (it ratcheted up
   // to 650 m, 2026-12-21), so each Mine is a short way down.
-  double cruiseY = 0;
-  if (c_.stayAirborne || !last) cruiseY = cruiseBaseY(host) + (p.alt > 0 ? p.alt : c_.flyAltitudeM);
-  c_.nav->go(static_cast<float>(p.x), static_cast<float>(p.z), "route", host.position, true, arrive, cruiseY, 0,
+  double cruise = c_.stayAirborne || !last ? cruiseY({host.position.x, host.position.z}, host.position.y, p) : 0;
+  c_.nav->go(static_cast<float>(p.x), static_cast<float>(p.z), "route", host.position, true, arrive, cruise, 0,
              last && !c_.stayAirborne);
+  if (lowFlight())
+    c_.nav->setRamp(
+        climbRamp(c_.ground, host.position, {p.x, p.z}, cruise, c_.rampMarginM, c_.descentNearM, hitWithin(c_.calmMs)));
 }
 
 void GatheringEngine::evade(const game::HostState& host, int hp, int lost) {
@@ -468,8 +554,8 @@ void GatheringEngine::evade(const game::HostState& host, int hp, int lost) {
   exec_.stop();
   // Straight up over the spot: the cruise is already "arrived", so it hovers, then lands here.
   // Up to the usual cruise height over the ground, never "60 m above wherever it is" (it ratcheted up).
-  double cruiseY = c_.stayAirborne ? cruiseBaseY(host) + c_.flyAltitudeM : 0;
-  c_.nav->go(host.position.x, host.position.z, "route_evade", host.position, true, 1e6, cruiseY, c_.evadeHoverMs,
+  double cruise = c_.stayAirborne ? cruiseBaseY(host.position.y) + c_.flyAltitudeM : 0;
+  c_.nav->go(host.position.x, host.position.z, "route_evade", host.position, true, 1e6, cruise, c_.evadeHoverMs,
              !c_.stayAirborne);
   navUsed_ = true;
   flyX_ = host.position.x;
@@ -513,12 +599,32 @@ void GatheringEngine::sendMove(const platform::Vec3& to, bool force) {
   lastMoveTo_ = to;
 }
 
-double GatheringEngine::cruiseBaseY(const game::HostState& host) const {
+double GatheringEngine::cruiseBaseY(double fromY) const {
   // The ground height the Client reports stays stale while flying (stuck at a hill's 367 m for every
   // leg, 2026-12-21), so the base is the last Mine's height: Mines sit on the ground of the Area.
   if (lastMineY_ > 0) return lastMineY_;
   if (motion_ && motion_->groundHeight > 0 && motion_->env != 2) return motion_->groundHeight;
-  return host.position.y;
+  return fromY;
+}
+
+double GatheringEngine::cruiseY(Point2 from, double fromY, const AirPoint& to) const {
+  if (to.alt > 0) return cruiseBaseY(fromY) + to.alt;  // a height drawn on the Route UI
+  if (c_.flyClearanceM > 0)
+    if (auto top = highestGround(c_.ground, from, {to.x, to.z}))
+      return *top +
+             (hitWithin(c_.highAfterHitMs) || recovering_ ? std::max(c_.flyClearanceM, c_.flyAltitudeM) : c_.flyClearanceM);
+  return cruiseBaseY(fromY) + c_.flyAltitudeM;
+}
+
+// In flight, with the Mine in sight and a clear line down to it: the gather order now, from here.
+bool GatheringEngine::descendToMine(const game::HostState& host, const std::vector<game::Mine>& mines, const MapCandidate& m) {
+  if (!lowFlight() || stayUp() || !navUsed_ || !motion_ || motion_->env != 2) return false;
+  const auto* obj = matchObject(mines, m);
+  if (!obj || distance2d(host.position, obj->position) > c_.descentRangeM) return false;
+  if (!descentClear(c_.ground, host.position, obj->position, c_.descentMarginM, c_.descentNearM)) return false;
+  cancelFlight(false);
+  beginGathering(host, *obj, keyOf(m));
+  return true;
 }
 
 void GatheringEngine::beginGathering(const game::HostState& host, const game::Mine& mine, std::optional<MapKey> key) {
@@ -686,6 +792,7 @@ nlohmann::json GatheringEngine::status() const {
                       {"gathered", totalGathered_},
                       {"failed", totalFailed_},
                       {"excluded", excluded().size()},
+                      {"dangers", planner_.dangers.size()},
                       {"waypoint", waypoint_}};
   if (navUsed_ && airPath_.size() > 1) {  // a flight round an avoid zone: the trail points still ahead
     auto rest = nlohmann::json::array();

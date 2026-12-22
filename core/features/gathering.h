@@ -8,6 +8,7 @@
 // Fallback (map list unavailable): patrol the Route Waypoints and gather Mines within the radius.
 // Success = gather action seen in the action manager AND the Mine vanished while the character
 // stood within 6 m of it (re/notes/action-manager.md).
+#include "features/air_height.h"
 #include "features/air_path.h"
 #include "features/executor.h"
 #include "features/navigator.h"
@@ -31,6 +32,8 @@ struct RouteConfig {
   double radiusM = 30;                    // fallback: gather Mines this close to the path
   std::set<game::MineCategory> categories;
   std::map<game::MineCategory, double> weights;
+  std::vector<DangerZone> dangers;  // Mines in them are never chosen; a death adds one (until a restart)
+  double deathDangerM = 100;
   std::set<std::uint32_t> mineTids;  // non-empty: gather only these Mine types
   std::int64_t mapRefreshMs = 30'000;
   double waypointReachedM = 3;
@@ -57,6 +60,20 @@ struct RouteConfig {
   double flyMinM = 0;
   double flyAltitudeM = 60;
   double flyArriveM = 8;
+  // With the map's heights (stayAirborne): cruise flyClearanceM over the highest ground of the leg
+  // instead of flyAltitudeM over the last Mine, and give the gather order as soon as the straight
+  // way down to the Mine is clear: the Client flies it diagonally (live, 2026-12-22). 0 = off.
+  double flyClearanceM = 0;
+  double descentRangeM = 80;  // objects are visible ~100 m away
+  double descentMarginM = 8;  // over the ground on the way down...
+  // Hit in a low flight (it died so at 25 m up, 2026-12-22): fly flyAltitudeM up for highAfterHitMs,
+  // and give no gather order for calmMs, nor with HP under recoverBelow until it is over recoverAbove.
+  std::int64_t highAfterHitMs = 30'000;
+  std::int64_t calmMs = 10'000;
+  double recoverBelow = 0.5, recoverAbove = 0.8;
+  double rampMarginM = 5;    // over the ground on a diagonal climb, after descentNearM
+  double descentNearM = 25;  // ...except this close to the Mine
+  GroundHeight ground;       // set by the Daemon
   std::int64_t landRetryMs = 5000;
   int landTries = 3;
   // Never land (the user's way, 2026-12-22): fly the whole Route; at a Mine the gather order itself
@@ -75,6 +92,13 @@ struct RouteConfig {
   std::int64_t evadeHoverMs = 0;
   int evadeMax = 3;                       // 0: the first hit gives the Mine up at once, off to another
   std::int64_t attackedHoldMs = 600'000;  // a Mine given up to its monsters stays out of the plan this long
+  // What a flight costs, for the planner (measured on account 2, 2026-12-21: 341 m in 57 s, 95 m in 22 s).
+  double flySpeedMps = 7;
+  double flyOverheadS = 8;     // takeoff and climb
+  double flyLegS = 2;          // each further leg round an avoid zone
+  double flyGatherS = 17;      // coming down to the Mine and gathering it
+  double climbSpeedMps = 7.5;  // with heights: up, along and down all fly at this speed (live, 2026-12-22)
+  double gatherOnlyS = 10;     // with heights the way down is counted apart
   Navigator* nav = nullptr;
 };
 
@@ -86,6 +110,7 @@ struct WorldView {
   std::optional<std::vector<MapCandidate>> mapList;  // fresh server list; nullopt = unavailable
   std::optional<game::Motion> motion;
   std::optional<int> hp;
+  std::optional<int> maxHp;
 };
 
 class GatheringEngine {
@@ -93,11 +118,15 @@ class GatheringEngine {
   enum class Phase { Stopped, Paused, Planning, Traveling, Waiting, Approaching, Gathering, Patrolling, Evading };
 
   GatheringEngine(RouteConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock);
+  GatheringEngine(const GatheringEngine&) = delete;  // the planner calls back into this object
+  GatheringEngine& operator=(const GatheringEngine&) = delete;
 
   void start();
   void stop(const std::string& reason = "stopped");
   // While paused (Challenge open, not in world) no command is sent; resuming re-plans.
   void setPaused(bool paused);
+  // The character died here: its Mines are left alone from now on.
+  void died(const platform::Vec3& at);
   void tick(const WorldView& view);
 
   Phase phase() const { return phase_; }
@@ -107,6 +136,7 @@ class GatheringEngine {
   int failed() const { return totalFailed_; }
   const RouteConfig& config() const { return c_; }
   void setNavigator(Navigator* nav) { c_.nav = nav; }
+  void setGround(GroundHeight ground) { c_.ground = std::move(ground); }
   // Trails and avoid zones changed on the Route UI: the next flight uses them.
   void setAirLayers(AirLayers air) { c_.air = std::move(air); }
   void setWaypoints(std::vector<platform::Vec3> waypoints) {
@@ -152,7 +182,18 @@ class GatheringEngine {
   bool flyLeg(const game::HostState& host, double x, double z, bool& failed);
   void cancelFlight(bool land = true);
   void startLeg(const game::HostState& host);
-  double cruiseBaseY(const game::HostState& host) const;
+  double cruiseBaseY(double fromY) const;
+  double cruiseY(Point2 from, double fromY, const AirPoint& to) const;
+  bool lowFlight() const { return c_.stayAirborne && c_.flyClearanceM > 0; }
+  bool hitWithin(std::int64_t ms) const { return clock_.monoMs() - lastHitMs_ < ms; }
+  // Not safe to go down to a Mine: stay up and wait.
+  bool stayUp() const { return lowFlight() && (recovering_ || hitWithin(c_.calmMs)); }
+  // Has to stay up, but is down among the monsters.
+  bool mustRise(const platform::Vec3& at, Point2 to) const;
+  bool handleHit(const WorldView& view);
+  void hitInFlight();
+  bool descendToMine(const game::HostState& host, const std::vector<game::Mine>& mines, const MapCandidate& m);
+  double travelSeconds(Point2 from, Point2 to) const;
   void evade(const game::HostState& host, int hp, int lost);
   void evading(const game::HostState& host);
   const std::vector<game::Mine>* minesFor(const WorldView& view);
@@ -173,6 +214,9 @@ class GatheringEngine {
   int totalGathered_ = 0, totalFailed_ = 0;
 
   std::optional<game::Motion> motion_;
+  double hostY_ = 0;
+  std::int64_t lastHitMs_ = -1'000'000;
+  bool recovering_ = false;  // HP too low to go down
   bool navUsed_ = false;
   double flyX_ = 0, flyZ_ = 0;
   std::int64_t lastLandMs_ = 0;

@@ -1,5 +1,6 @@
 #include "features/route_planner.h"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 
@@ -32,10 +33,14 @@ std::optional<Plan> planNext(const PlannerConfig& c, Point2 from, const std::vec
     if (w <= 0) continue;
     if (excluded.count(keyOf(m))) continue;
     if (c.area.size() >= 3 && !insidePolygon(c.area, {double(m.x), double(m.z)})) continue;
+    if (std::any_of(c.dangers.begin(), c.dangers.end(),
+                    [&](const DangerZone& z) { return std::hypot(m.x - z.x, m.z - z.z) <= z.r; }))
+      continue;
     double d = std::hypot(m.x - from.x, m.z - from.z);
     if (m.remainingMs <= 0) {
       ++availableCount;
-      double score = w / (d / c.walkSpeedMps + c.gatherSeconds);
+      double travelS = c.travelSeconds ? c.travelSeconds(from, {double(m.x), double(m.z)}) : d / c.walkSpeedMps;
+      double score = w / (travelS + c.gatherSeconds);
       if (score > bestScore) {
         bestScore = score;
         bestAvailable = Plan{m, d, true, 0};

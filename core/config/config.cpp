@@ -230,13 +230,22 @@ void readRouteShapes(const toml::table& r, AccountConfig& c) {
     auto& o = c.route.air.avoid.emplace_back();
     for (auto& p : zone) o.push_back({p.x, p.z});
   }
+  // Circles whose Mines are never gathered: [x, z, radius].
+  if (auto* arr = r["dangers"].as_array())
+    for (auto& n : *arr) {
+      auto* p = n.as_array();
+      if (!p || p->size() != 3) bad("route", "each danger is [x, z, radius]");
+      auto x = (*p)[0].value<double>(), z = (*p)[1].value<double>(), radius = (*p)[2].value<double>();
+      if (!x || !z || !radius || *radius <= 0) bad("route", "danger values must be numbers, radius > 0");
+      c.route.dangers.push_back({*x, *z, *radius});
+    }
 }
 
 void readRoute(const toml::table& doc, AccountConfig& c) {
   auto& r = section(doc, "route", true);
   onlyKeys(r, "route",
            {"radius_m", "categories", "weights", "mines", "area", "waypoints", "map_refresh_s", "fly_min_m", "fly_altitude_m",
-            "evade_hover_s", "evade_retries", "stay_airborne", "trails", "avoid"});
+            "fly_clearance_m", "evade_hover_s", "evade_retries", "stay_airborne", "trails", "avoid", "dangers"});
   c.route.flyMinM = opt<double>(r, "route", "fly_min_m", c.route.flyMinM);
   if (c.route.flyMinM != 0 && (c.route.flyMinM < 10 || c.route.flyMinM > 5000)) bad("route", "fly_min_m must be 0 or 10..5000");
   c.route.flyAltitudeM = opt<double>(r, "route", "fly_altitude_m", c.route.flyAltitudeM);
@@ -245,6 +254,10 @@ void readRoute(const toml::table& doc, AccountConfig& c) {
   if (c.route.evadeHoverMs < 0 || c.route.evadeHoverMs > 120'000) bad("route", "evade_hover_s must be 0..120");
   if (c.route.evadeHoverMs > 0 && c.route.flyMinM <= 0) bad("route", "evade_hover_s needs fly_min_m (flight)");
   c.route.stayAirborne = opt<bool>(r, "route", "stay_airborne", c.route.stayAirborne);
+  c.route.flyClearanceM = opt<double>(r, "route", "fly_clearance_m", c.route.flyClearanceM);
+  if (c.route.flyClearanceM != 0 && (c.route.flyClearanceM < 10 || c.route.flyClearanceM > 300))
+    bad("route", "fly_clearance_m must be 0 (off) or 10..300");
+  if (c.route.flyClearanceM > 0 && !c.route.stayAirborne) bad("route", "fly_clearance_m needs stay_airborne");
   c.route.evadeMax = static_cast<int>(opt<std::int64_t>(r, "route", "evade_retries", c.route.evadeMax));
   if (c.route.evadeMax < 0 || c.route.evadeMax > 5) bad("route", "evade_retries must be 0..5");
   if (c.route.stayAirborne && c.route.flyMinM <= 0) bad("route", "stay_airborne needs fly_min_m (flight)");

@@ -42,7 +42,8 @@ _Avoid_: drop, loot, resource, recurso
 
 **Gathering**:
 One complete attempt to collect a Mine, from approaching it to confirming it is gone; ends as gathered or failed.
-_Avoid_: pickup, collect, coleta
+_Alias (pt-BR, in conversation and the CLI only)_: mineração (CLI: `mineracao`)
+_Avoid_: pickup, collect
 
 **Challenge**:
 An anti-bot test the server opens in the Client that must be answered in time; CaptchaMina is the only kind today.

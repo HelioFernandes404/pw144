@@ -70,3 +70,8 @@ TEST_CASE("air path: each trail leg flies at the higher of its two ends") {
   for (auto& q : p) high = high || q.alt >= 30;
   CHECK(high);
 }
+
+TEST_CASE("air path: length adds up every leg") {
+  CHECK(tcg::features::pathLengthM({0, 0}, {{30, 40, 0}, {30, 100, 0}}) == 110);
+  CHECK(tcg::features::pathLengthM({0, 0}, {}) == 0);
+}

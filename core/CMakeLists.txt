@@ -65,7 +65,7 @@ target_link_libraries(tcg_observability PUBLIC tcg_platform nlohmann_json)
 
 add_library(tcg_features STATIC
   features/booth.cpp
-  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/route_planner.cpp features/air_path.cpp features/host_monitor.cpp features/hunting_grounds.cpp features/farm.cpp features/farm/escape.cpp features/farm/hunting_area.cpp features/farm/looter.cpp features/farm/rotation.cpp features/farm/stat_points.cpp features/farm/survival.cpp features/npc_service.cpp features/questing.cpp features/quest/rules.cpp features/quest/refusals.cpp features/quest/hunt_tracker.cpp features/tk.cpp features/navigator.cpp features/flight.cpp features/teleport_trip.cpp features/session.cpp features/login.cpp features/challenge.cpp config/config.cpp)
+  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/route_planner.cpp features/air_path.cpp features/air_height.cpp features/host_monitor.cpp features/hunting_grounds.cpp features/farm.cpp features/farm/escape.cpp features/farm/hunting_area.cpp features/farm/looter.cpp features/farm/rotation.cpp features/farm/stat_points.cpp features/farm/survival.cpp features/npc_service.cpp features/questing.cpp features/quest/rules.cpp features/quest/refusals.cpp features/quest/hunt_tracker.cpp features/tk.cpp features/navigator.cpp features/flight.cpp features/teleport_trip.cpp features/session.cpp features/login.cpp features/challenge.cpp config/config.cpp)
 target_link_libraries(tcg_features PUBLIC tcg_game tcg_observability tomlplusplus)
 
 # ------------------------------------------------------------------ apps
