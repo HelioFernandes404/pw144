@@ -1,4 +1,4 @@
-# Bug-finding checks only; style is clang-format's job.
+# Bug-finding checks, plus a cap on function length; style is clang-format's job.
 Checks: >
   -*,
   bugprone-*,
@@ -18,7 +18,12 @@ Checks: >
   misc-unused-using-decls,
   modernize-use-override,
   modernize-use-nullptr,
-  readability-container-size-empty
+  readability-container-size-empty,
+  readability-function-size
 WarningsAsErrors: '*'
 HeaderFilterRegex: 'core/.*'
 SystemHeaders: false
+CheckOptions:
+  # A function over this many lines does several things: split it (lower it as the code allows).
+  readability-function-size.LineThreshold: 100
+  readability-function-size.StatementThreshold: 200

@@ -1,5 +1,7 @@
 #include "features/tk.h"
 
+#include "features/quest/rules.h"
+
 #include "observability/events.h"  // generated
 
 #include <algorithm>
@@ -59,14 +61,6 @@ const char* TkStep::kindName(Kind k) {
 std::string TkStep::key() const { return std::string(kindName(kind)) + ":" + std::to_string(task) + ":" + reason; }
 
 namespace {
-
-int countOf(std::uint32_t tid, const std::vector<game::InventoryItem>* items) {
-  int n = 0;
-  if (items)
-    for (const auto& it : *items)
-      if (it.tid == tid) n += it.count;
-  return n;
-}
 
 TkStep stopStep(std::string reason, const TkTier* tier = nullptr) {
   TkStep s;
@@ -155,7 +149,7 @@ TkStep rootStep(const TkFacts& f, const TkConfig& c, const std::vector<game::Act
   s.task = q.id;
   s.npc = q.deliverNpc;
   s.method = q.method;
-  bool done = QuestEngine::complete(q, f.items, f.nowUnix);
+  bool done = questComplete(q, f.items, f.nowUnix);
   switch (q.method) {
     case 2:
       if (!done) return stopStep("box_missing", tier);
@@ -225,7 +219,7 @@ TkStep decideTk(const TkFacts& f, const TkConfig& c) {
   TkStep s;
   s.tier = tier;
   s.npc = tier->envoy;
-  if (countOf(tier->token, f.items) >= 1) {
+  if (f.items && itemCount(tier->token, *f.items) >= 1) {
     s.kind = TkStep::Kind::Accept;
     s.task = chooseVariant(*tier, c);
     return s;
@@ -239,11 +233,11 @@ TkStep decideTk(const TkFacts& f, const TkConfig& c) {
 // ---------------------------------------------------------------- engine
 
 namespace {
-double dist(const platform::Vec3& a, const QuestPoint& p) { return std::hypot(a.x - p.x, a.z - p.z); }
+double dist(const platform::Vec3& a, const QuestPoint& p) { return distanceTo(a, p); }
 }  // namespace
 
 TkEngine::TkEngine(TkConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
-    : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock) {}
+    : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock), npc_(c_.service, executor, clock) {}
 
 void TkEngine::start(int level) {
   if (running_) return;
@@ -265,7 +259,7 @@ void TkEngine::start(int level) {
 
 void TkEngine::stop(const std::string& reason) {
   if (!running_) return;
-  if (sub_ == Sub::Hello || sub_ == Sub::Serving) closeDialog();
+  npc_.close();
   cancelNav();
   running_ = false;
   stopReason_ = reason;
@@ -289,8 +283,6 @@ void TkEngine::cancelNav() {
   navUsed_ = false;
 }
 
-void TkEngine::closeDialog() { exec_.dialogCommand(kNpcDialog, "IDCANCEL"); }
-
 std::optional<QuestPoint> TkEngine::nearest(const std::vector<QuestPoint>& pts, const platform::Vec3& from) const {
   std::optional<QuestPoint> best;
   for (const auto& p : pts)
@@ -300,16 +292,15 @@ std::optional<QuestPoint> TkEngine::nearest(const std::vector<QuestPoint>& pts, 
 
 void TkEngine::begin(const TkStep& s, const TkView& v) {
   if (!v.host) return;
-  if (sub_ == Sub::Hello || sub_ == Sub::Serving) closeDialog();
+  npc_.close();
   cancelNav();
   auto now = clock_.monoMs();
   bool sameReturn = s.kind == TkStep::Kind::Return && step_.key() == s.key();
   step_ = s;
   stepMs_ = subMs_ = now;
-  serviceTry_ = 0;
+  npc_.reset();
   airHops_ = 0;
   approachBest_ = -1;
-  standMs_ = -1;
   lastMoveMs_ = 0;
   if (!sameReturn) firstReturnMs_ = -1;
   hunt_.reset();
@@ -360,9 +351,7 @@ void TkEngine::travel(const TkView& v) {
   const auto& here = v.host->position;
   if (dist(here, dest_) <= c_.approachM) {
     cancelNav();
-    sub_ = Sub::Approach;
-    approachBest_ = -1;
-    subMs_ = now;
+    startApproach();
     return;
   }
   if (now - subMs_ > c_.travelTimeoutMs) return fail("travel_timeout", v);
@@ -378,9 +367,7 @@ void TkEngine::travel(const TkView& v) {
     }
     if (st == Navigator::Status::Arrived) {
       navUsed_ = false;
-      sub_ = Sub::Approach;
-      approachBest_ = -1;
-      subMs_ = now;
+      startApproach();
     }
     return;
   }
@@ -390,24 +377,25 @@ void TkEngine::travel(const TkView& v) {
   }
 }
 
+void TkEngine::startApproach() {
+  sub_ = Sub::Approach;
+  approachBest_ = -1;
+  subMs_ = clock_.monoMs();
+}
+
 void TkEngine::approach(const TkView& v) {
   if (!v.host) return;
   auto now = clock_.monoMs();
   const auto& here = v.host->position;
   if (now - subMs_ > 90'000) return fail("approach_timeout", v);
-  const game::ServiceNpc* npc = nullptr;
-  if (v.npcs)
-    for (const auto& n : *v.npcs)
-      if (n.tid == step_.npc && game::distance2d(n.position, here) <= 40 &&
-          (!npc || game::distance2d(n.position, here) < game::distance2d(npc->position, here)))
-        npc = &n;
+  const auto* npc = nearestNpc(v.npcs, step_.npc, here, 40);
   // coord_data's spot is approximate: walk to where the NPC really stands.
   QuestPoint target = npc ? QuestPoint{npc->position.x, npc->position.y, npc->position.z} : dest_;
   double d = dist(here, target);
   // On a roof, behind a fence, on a ledge: walking does not get there. Hop over by air.
   bool other = npc && std::abs(here.y - target.y) > c_.approachMaxDyM;
   if (d > c_.npcRangeM || other) {
-    standMs_ = -1;
+    npc_.moving();
     if (approachBest_ < 0 || d < approachBest_ - 1) approachBest_ = d, approachProgressMs_ = now;
     if ((other || now - approachProgressMs_ > c_.approachStallMs) && c_.nav) {
       if (airHops_ >= c_.airHops) return fail("approach_stuck", v);
@@ -432,16 +420,9 @@ void TkEngine::approach(const TkView& v) {
     subMs_ = now;
     return;
   }
-  // Stand still before the hello: one sent while moving gets the session's services ignored.
-  if (standMs_ < 0 || game::distance2d(here, standPos_) > 0.2) {
-    standPos_ = here;
-    standMs_ = now;
-  }
-  if (now - standMs_ < c_.settleMs) return;
-  ++serviceTry_;
-  if (!exec_.npcHello(npc->id)) return fail("hello_failed", v);
-  sub_ = Sub::Hello;
-  subMs_ = now;
+  auto greeted = npc_.greet(here, npc->id);
+  if (greeted == NpcService::Greet::Failed) return fail("hello_failed", v);
+  if (greeted == NpcService::Greet::Greeted) sub_ = Sub::Hello;
 }
 
 void TkEngine::airHop(const TkView& v) {
@@ -455,39 +436,34 @@ void TkEngine::airHop(const TkView& v) {
   }
   if (st != Navigator::Status::Arrived) return;
   navUsed_ = false;
-  sub_ = Sub::Approach;
-  approachBest_ = -1;
-  subMs_ = now;
+  startApproach();
+}
+
+NpcRequest TkEngine::request() const {
+  switch (step_.kind) {
+    case TkStep::Kind::Buy:
+      return {NpcRequest::Kind::Buy, step_.task, c_.shopIndex.value_or(step_.tier ? step_.tier->shopIndex : 0), 1};
+    case TkStep::Kind::Accept: return {NpcRequest::Kind::Accept, step_.task};
+    default: return {NpcRequest::Kind::Return, step_.task};
+  }
 }
 
 void TkEngine::service(const TkView& v) {
   auto now = clock_.monoMs();
   if (sub_ == Sub::Hello) {
-    if (now - subMs_ < c_.helloGapMs) return;
-    bool ok = false;
-    switch (step_.kind) {
-      case TkStep::Kind::Buy: ok = exec_.npcBuy(step_.task, c_.shopIndex.value_or(step_.tier->shopIndex), 1); break;
-      case TkStep::Kind::Accept: ok = exec_.taskAccept(step_.task); break;
-      default: ok = exec_.taskReturn(step_.task, 0); break;
-    }
-    if (!ok) return fail("send_failed", v);
+    auto sent = npc_.send(request());
+    if (sent == NpcService::Send::Failed) return fail("send_failed", v);
+    if (sent == NpcService::Send::Waiting) return;
     if (step_.kind == TkStep::Kind::Buy && v.money) buyMoney_ = *v.money;
     sub_ = Sub::Serving;
-    sentMs_ = now;
     return;
   }
   // Serving: success shows as a new decided step (token in the pack, Task active / gone).
-  if (now - sentMs_ <= c_.replyTimeoutMs) return;
-  closeDialog();
+  auto reply = npc_.overdue();
+  if (reply == NpcService::Reply::Waiting) return;
   // Coins went but no token came: another item was bought (shop index base). Never buy again.
   if (step_.kind == TkStep::Kind::Buy && v.money && buyMoney_ >= 0 && *v.money < buyMoney_) return stop("buy_mismatch");
-  if (serviceTry_ < c_.serviceTries) {  // no answer: talk again, standing still
-    sub_ = Sub::Approach;
-    approachBest_ = -1;
-    subMs_ = now;
-    standMs_ = -1;
-    return;
-  }
+  if (reply == NpcService::Reply::Retry) return startApproach();  // no answer: talk again, standing still
   if (step_.kind == TkStep::Kind::Return && step_.method == 5) {
     // The server's timer may be longer than the data's (60 min text vs 1200 s): "not yet".
     if (firstReturnMs_ < 0) firstReturnMs_ = now;
@@ -555,7 +531,7 @@ void TkEngine::tick(const TkView& v) {
   if (rootActive_ && !rootNow && exitMs_ < 0) exitMs_ = now;
   if (exitMs_ >= 0) {
     // Left the list: done only if the reward came (a failed or dropped root gives nothing).
-    bool rewarded = !cycleTier_ || !cycleTier_->reward || countOf(cycleTier_->reward, &*v.items) > rewardStart_;
+    bool rewarded = !cycleTier_ || !cycleTier_->reward || itemCount(cycleTier_->reward, *v.items) > rewardStart_;
     if (!rewarded && now - exitMs_ <= 15'000) return;  // the reward may land a little later
     exitMs_ = -1;
     rootActive_ = false;
@@ -573,7 +549,7 @@ void TkEngine::tick(const TkView& v) {
   if (!rootActive_ && rootNow) {
     cycleTier_ = tierOfRoot(rootNow);
     tierName_ = cycleTier_ ? cycleTier_->name : std::to_string(rootNow);
-    if (cycleTier_ && cycleTier_->reward) rewardStart_ = countOf(cycleTier_->reward, &*v.items);
+    if (cycleTier_ && cycleTier_->reward) rewardStart_ = itemCount(cycleTier_->reward, *v.items);
     int containers = 0;
     for (const auto& q : *v.active) containers += q.method == 0 && q.parent >= 0;
     if (step_.kind == TkStep::Kind::Accept) bus_.emit(ev::TkAccepted{tierName_, rootNow, containers});
@@ -611,12 +587,8 @@ void TkEngine::tick(const TkView& v) {
     case Sub::Hunting: return huntTick(v);
     case Sub::Stand:
       if (step_.kind == TkStep::Kind::Return && now - subMs_ >= c_.waitReturnRetryMs) {
-        serviceTry_ = 0;
-        standMs_ = -1;
-        sub_ = Sub::Approach;
-        approachBest_ = -1;
-        approachBest_ = -1;
-        subMs_ = now;
+        npc_.reset();
+        startApproach();
       }
       return;
     case Sub::Closing:
