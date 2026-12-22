@@ -216,7 +216,7 @@ void LevelKit::prepare(const World& w) {
     if (auto sk = w.reader().skills(*host)) {
       std::vector<int> ids;
       for (const auto& s : *sk) ids.push_back(s.id);
-      classId_ = game::classOf(ids, farm_->config().skillTable);
+      classId_ = game::classOf(ids, farm_->skillTable());
       if (classId_ >= 0) farm_->setClassId(classId_);
     }
 }
