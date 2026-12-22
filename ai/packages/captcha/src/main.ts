@@ -4,7 +4,7 @@
 import { DaemonClient, socketPath, type DaemonMessage } from "@tcg/shared";
 import { mkdir } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { captureImage, type Rect } from "./capture.ts";
+import { captureImage, convertImage, type Rect } from "./capture.ts";
 import { extractCode, isRefusal, validCode } from "./parse.ts";
 import { readCode } from "./vision.ts";
 
@@ -19,7 +19,7 @@ const { values } = parseArgs({
 const account = Number(values.account);
 const root = values.root;
 const work = `${root}/runs/account-${account}/challenge`;
-const alternate: Record<string, string> = { opus: "sonnet", sonnet: "opus" };
+const alternate: Record<string, string> = { opus: "sonnet", sonnet: "sonnet" };
 const refused = new Set<string>();
 
 function log(text: string): void {
@@ -31,12 +31,12 @@ function isRect(v: unknown): v is Rect {
 }
 
 // Sonnet goes first: it read every valid crop, while Opus refused most of them as a CAPTCHA.
-// Later attempts alternate the model so the same misread is not repeated, but a refusal stays
-// on Sonnet instead of falling into Opus, which refuses the same image too.
+// Retries with a fresh image stay on Sonnet; falling into Opus just burns an attempt on a
+// refusal. An explicit --model opus still starts there, then falls back to Sonnet.
 function modelFor(id: string, attempt: number): string {
   if (refused.has(id)) return "sonnet";
   if (attempt % 2 === 1) return values.model;
-  return alternate[values.model] ?? values.model;
+  return alternate[values.model] ?? "sonnet";
 }
 
 async function solve(client: DaemonClient, req: DaemonMessage): Promise<void> {
@@ -45,11 +45,16 @@ async function solve(client: DaemonClient, req: DaemonMessage): Promise<void> {
   const model = modelFor(id, attempt);
   const started = Date.now();
   try {
-    if (!isRect(req.image_rect)) throw new Error("no image_rect (EC.log line missing)");
     const stamp = `${id}-${attempt}`;
     const crop = `${work}/${stamp}-code.png`;
-    const pid = typeof req.pid === "number" ? req.pid : undefined;
-    await captureImage(req.image_rect, `${work}/${stamp}-screen.png`, crop, pid);
+    const imagePath = typeof req.image_path === "string" ? req.image_path : "";
+    if (imagePath) {
+      await convertImage(imagePath, crop);
+    } else {
+      if (!isRect(req.image_rect)) throw new Error("no image_rect (EC.log line missing)");
+      const pid = typeof req.pid === "number" ? req.pid : undefined;
+      await captureImage(req.image_rect, `${work}/${stamp}-screen.png`, crop, pid);
+    }
     const code = extractCode(await readCode(crop, model));
     if (!validCode(code)) throw new Error(`invalid code: ${JSON.stringify(code)}`);
     refused.delete(id);

@@ -83,6 +83,12 @@ void PayloadExecutor::dialogCommand(const std::string& dialog, const std::string
   push("command\t" + clean(dialog) + "\t" + clean(command));
 }
 
+bool PayloadExecutor::challengeImage(const std::string& path, int width, int height) {
+  if (!server_.connected() || !ready_ || width <= 0 || height <= 0) return false;
+  push("captcha\t" + clean(path) + "\t" + std::to_string(width) + "\t" + std::to_string(height));
+  return true;
+}
+
 bool PayloadExecutor::requestMapMines(int xMin, int zMin, int xMax, int zMax) {
   if (!server_.connected() || !ready_) return false;
   push("maprequest\t" + std::to_string(xMin) + "\t" + std::to_string(zMin) + "\t" + std::to_string(xMax) + "\t" +

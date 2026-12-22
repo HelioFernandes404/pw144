@@ -356,6 +356,7 @@ void readObservability(const toml::table& doc, const fs::path& root, AccountConf
   c.retentionDays = static_cast<int>(opt<std::int64_t>(o, "observability", "retention_days", 30));
   c.noGatheringIncidentMs = opt<std::int64_t>(o, "observability", "no_gathering_incident_s", 300) * 1000;
   c.socketPath = c.runDir / ("account-" + std::to_string(c.id) + ".sock");
+  c.challenge.imageDir = c.runDir / "challenge";
 }
 
 }  // namespace

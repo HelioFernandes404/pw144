@@ -44,14 +44,17 @@ stand next to the booth and the activity be stopped. `booth.read` reads the last
 
 ```json
 ← {"type":"challenge.solve","challenge_id":"C20261217-121212","attempt":1,"number":3,"pid":782160,
+   "image_path":"/…/runs/account-2/challenge/C20261217-121212-1.ppm",
    "image_rect":[672,421,256,64],"dialog_rect":[640,363,320,340]}
 → {"type":"challenge.answer","challenge_id":"…","attempt":1,"code":"MA32N","model":"opus","latency_ms":2900}
 → {"type":"challenge.error","challenge_id":"…","attempt":1,"model":"opus","error":"…"}
 ```
 
-Rects are Client pixels (the X11 window). `pid` is the Account's Client process: the solver
-captures only the window of that pid (other Accounts' Clients may be open), switching to the
-window's workspace and focusing it when needed, and fails the attempt when it is not on
-screen or is covered by a floating window. Stale answers (other id/attempt) are ignored. The
+With the Payload, the Daemon asks it for the Challenge texture as a PPM file (`captcha` verb);
+`image_path` is that white-box image, read without screen or focus. Without it (Bridge, or if
+the PPM does not appear in time) the solver falls back to a screenshot: rects are Client pixels
+(the X11 window), `pid` is the Account's Client process, and it captures only that window
+(switching to its workspace and focusing when needed), failing when it is not on screen or is
+covered by a floating window. Stale answers (other id/attempt) are ignored. The
 Daemon types the code with `SetItemText` and confirms with `OnCommand("confirmar")` after the
 dialog has been open ≥ 1.5 s; if the dialog stays open 3 s later it asks again (max 4).

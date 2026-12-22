@@ -36,9 +36,25 @@ AUI access: `get_aui_manager` (`0x491bb0`) returns `game(0x10a7bcc)->+0x1c->+0x1
 
 ## Reading the image
 
-The image only exists as a texture; reading it from memory is not mapped yet. Allowed
-exception (AGENTS.md): a screenshot of the dialog region, read by the AI. Keyboard labels come
-from `DlgApi.GetItemText` (`Btn_TeclaNN`), so only the 4-6 char code needs vision.
+White-box path (2026-12-22, decomp/asm; live validation pending):
+
+- `FUN_00a99630` (packet handler, `0xa99630`) decodes the S2C Challenge payload: 4-bit indices
+  interpreted with a fixed 16-colour palette (dark-to-light `0xAARRGGBB`, e.g. `0xff181e24`),
+  into a `width*height` u32 array.
+- `FUN_00a97bd0` (`0xa97bd0`) creates the `A3DTexture` (vtable `0xe893c8`) with `width x height`
+  and format `0x15` (`A8R8G8B8`), copies the rows, stores the wrapper at
+  `CDlgTC144CaptchaMina + 0x2a8` (challenge number at `+0x2ac`) and releases the u32 array.
+  Closing/swapping the dialog (`0xa97b00`) clears `+0x2a8`.
+- `A3DTexture::LockRect` (`0xbd96f0`, thiscall, `RET 0x14`: `mip=0`, `void** pixels`,
+  `int* pitch`, two padding args) returns the pixel buffer and row pitch;
+  `A3DTexture::UnlockRect` (`0xbd9760`) releases it. Pixel dword is `0xAARRGGBB`.
+- The Payload verb `captcha <path> <width> <height>` reads the dialog texture via LockRect,
+  converts to RGB PPM `P6` and writes atomically. The Daemon waits for the PPM and passes
+  `image_path` in `challenge.solve`; the solver converts it to PNG (`magick -resize 300%`) and
+  asks the model. No screenshot, workspace or focus. The screenshot remains only as a fallback
+  for the Bridge or when the PPM times out. Keyboard labels still come from `DlgApi.GetItemText`.
+
+Not mapped: the source packet's 4-bit indices are transient (freed after the texture is filled).
 
 ## Pitfalls
 
@@ -47,6 +63,6 @@ from `DlgApi.GetItemText` (`Btn_TeclaNN`), so only the 4-6 char code needs visio
   another workspace captured the wallpaper, and the models answered with an empty code (four
   punished challenges on 22/12).
 - Opus refused most crops as a CAPTCHA; sonnet read every valid crop. The solver starts with
-  sonnet and alternates on retries.
+  sonnet and stays on sonnet for retries (an explicit --model opus falls back to sonnet).
 - The Bridge must never restart a Route while the dialog is open (it used to clear the
   blocked state).

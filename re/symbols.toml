@@ -327,6 +327,16 @@ gather_tid    = { offset = 0x2c, type = "u32", status = "confirmed" }
 vtable = 0xe7213c
 status = "confirmed"
 note   = "re/notes/challenge-captchamina.md"
+[structs.challenge_dialog.fields]
+image_texture = { offset = 0x2a8, type = "ptr", status = "confirmed", note = "A3DTexture wrapper of Img_Captcha, set by 0xa97bd0; cleared by 0xa97b00 on close/swap; re/notes/challenge-captchamina.md" }
+number        = { offset = 0x2ac, type = "u32", status = "confirmed", note = "challenge number of image_texture; 0xa97bd0 reuses the texture when it matches" }
+
+[structs.challenge_texture]
+vtable = 0xe893c8
+status = "confirmed"
+note   = "A3DTexture (0xbd9160 constructor); texture of the Challenge image; re/notes/challenge-captchamina.md"
+[structs.challenge_texture.fields]
+surface = { offset = 0x0c, type = "ptr", status = "confirmed", note = "D3D surface wrapper; locked/unlocked by 0xbd96f0 / 0xbd9760" }
 
 # ---------------------------------------------------------------- constants
 [constants.matter_flag]
@@ -520,6 +530,30 @@ status  = "confirmed"
 [functions.challenge_on_swap]
 address = 0xa99340
 status  = "confirmed"
+
+[functions.challenge_packet]
+address = 0xa99630
+status  = "confirmed"
+note    = "S2C Challenge packet handler: decodes 4-bit image indices with the built-in 16-colour palette and calls 0xa97bd0; re/notes/challenge-captchamina.md"
+
+[functions.challenge_set_image]
+address = 0xa97bd0
+status  = "confirmed"
+note    = "Creates the A3DTexture from decoded pixels (width x height, D3D fmt 0x15), copies rows and stores it at challenge_dialog.image_texture; cleared on close; re/notes/challenge-captchamina.md"
+
+[functions.a3dtexture_lock_rect]
+address   = 0xbd96f0
+signature = "bool __thiscall A3DTexture::LockRect(int mip, void** data, int* pitch, int pad, int pad); RET 0x14"
+status    = "confirmed"
+found_by  = "asm of 0xa97bd0 and 0xa6baa0 call sites; returns pointer in data and row pitch in pitch"
+note      = "re/notes/challenge-captchamina.md"
+
+[functions.a3dtexture_unlock_rect]
+address   = 0xbd9760
+signature = "bool __thiscall A3DTexture::UnlockRect()"
+status    = "confirmed"
+found_by  = "asm of 0xa6baa0 call site and decomp of 0xbd96f0"
+note      = "re/notes/challenge-captchamina.md"
 
 # ---------------------------------------------------------------- patches applied to Client copies
 [patches.pickup_arity]

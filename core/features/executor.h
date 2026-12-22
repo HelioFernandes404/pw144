@@ -28,6 +28,9 @@ class ActionExecutor {
   virtual void stop() = 0;
   virtual void setItemText(const std::string& dialog, const std::string& item, const std::string& text) = 0;
   virtual void dialogCommand(const std::string& dialog, const std::string& command) = 0;
+  // White-box Challenge image: dump the Challenge texture as PPM to `path` (Payload only).
+  virtual bool supportsChallengeImage() const { return false; }
+  virtual bool challengeImage(const std::string& /*path*/, int /*width*/, int /*height*/) { return false; }
   // Asks the server for the map Mine list of a world rect (C2S 1120). False when unsupported.
   virtual bool requestMapMines(int /*xMin*/, int /*zMin*/, int /*xMax*/, int /*zMax*/) { return false; }
   // Asks the server to revive the dead character in town. False when unsupported.

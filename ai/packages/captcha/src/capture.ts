@@ -137,3 +137,8 @@ export async function captureImage(imageRect: Rect, screenshot: string, out: str
     if (before.address !== target.address) await restoreFocus(before.address, beforeWorkspace);
   }
 }
+
+/** Converts the Payload's PPM Challenge image to the PNG crop the model reads (no screen). */
+export async function convertImage(src: string, out: string): Promise<void> {
+  await run("magick", [src, "-resize", "300%", out], { timeout: 5000 });
+}

@@ -57,6 +57,10 @@ TEST_CASE("payload executor: hello, readiness gate, commands") {
   auto f = p.recv();
   CHECK(f.type == features::kPayloadCommand);
   CHECK(f.body.find("\tsettext\tWin_TC144CaptchaMina\tDEFAULT_Edt_Resposta\tAB 12") != std::string::npos);
+  CHECK(exec.challengeImage("/tmp/challenge.ppm", 256, 64));
+  auto img = p.recv();
+  CHECK(img.type == features::kPayloadCommand);
+  CHECK(img.body.find("\tcaptcha\t/tmp/challenge.ppm\t256\t64") != std::string::npos);
   clock.advance(6000);
   CHECK_FALSE(exec.poll());  // stale
 }

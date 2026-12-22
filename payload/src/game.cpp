@@ -334,6 +334,84 @@ bool dialogVisible(const char* dialog) {
 }
 
 namespace {
+using LockRect = bool(__attribute__((thiscall)) *)(void* tex, int mip, void** data, int* pitch, int pad0, int pad1);
+using UnlockRect = bool(__attribute__((thiscall)) *)(void* tex);
+
+// Wine maps the Unix root at Z:. Core passes an absolute Host path; Windows fopen needs Z:\...
+std::string winePath(const std::string& path) {
+  if (path.empty() || path[0] != '/') return path;
+  std::string out = "Z:";
+  for (char c : path) out += c == '/' ? '\\' : c;
+  return out;
+}
+
+bool writePpm(const std::string& path, int width, int height, const std::vector<unsigned char>& rgb, std::string& error) {
+  const std::string finalPath = winePath(path);
+  const std::string tmpPath = finalPath + ".tmp";
+  FILE* f = std::fopen(tmpPath.c_str(), "wb");
+  if (!f) return (error = "cannot open " + path), false;
+  bool ok = std::fprintf(f, "P6\n%d %d\n255\n", width, height) > 0 && std::fwrite(rgb.data(), 1, rgb.size(), f) == rgb.size();
+  if (std::fclose(f) != 0) ok = false;
+  if (!ok) {
+    std::remove(tmpPath.c_str());
+    return (error = "challenge image write failed"), false;
+  }
+  std::remove(finalPath.c_str());
+  if (std::rename(tmpPath.c_str(), finalPath.c_str()) != 0) {
+    std::remove(tmpPath.c_str());
+    return (error = "challenge image rename failed"), false;
+  }
+  return true;
+}
+
+}  // namespace
+
+bool challengeImage(const char* path, int width, int height, std::string& error) {
+  if (!verified) return (error = "unverified build"), false;
+  if (!path || !*path) return (error = "no image path"), false;
+  if (width < 1 || height < 1 || width > 512 || height > 256) return (error = "bad challenge image size"), false;
+  void* m = auiManager();
+  void* d = m ? dialogByName(m, "Win_TC144CaptchaMina") : nullptr;
+  if (!d || u32(static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(d))) != off::challenge_dialog::vtable)
+    return (error = "no challenge dialog"), false;
+  auto show = slot<IsShow>(d, off::constants::aui_slot::dialog_is_show);
+  if (show && !show(d)) return (error = "challenge dialog hidden"), false;
+  std::uint32_t tex = u32(static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(d)) + off::challenge_dialog::image_texture);
+  if (!tex || u32(tex) != off::challenge_texture::vtable) return (error = "no challenge texture"), false;
+  void* pixels = nullptr;
+  int pitch = 0;
+  auto lock = reinterpret_cast<LockRect>(off::functions::a3dtexture_lock_rect);
+  auto unlock = reinterpret_cast<UnlockRect>(off::functions::a3dtexture_unlock_rect);
+  const bool locked = lock(reinterpret_cast<void*>(tex), 0, &pixels, &pitch, 0, 0);
+  if (!locked || !pixels || pitch < width * 4) {
+    if (locked) unlock(reinterpret_cast<void*>(tex));
+    return (error = "challenge texture lock failed"), false;
+  }
+  std::vector<unsigned char> rgb(static_cast<std::size_t>(width) * height * 3);
+  bool ok = true;
+  for (int y = 0; y < height && ok; ++y) {
+    const std::uint32_t row = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(pixels)) +
+                              static_cast<std::uint32_t>(y) * static_cast<std::uint32_t>(pitch);
+    if (!readable(row, static_cast<std::size_t>(width) * 4)) {
+      error = "challenge pixels unreadable";
+      ok = false;
+      break;
+    }
+    const auto* src = reinterpret_cast<const std::uint32_t*>(reinterpret_cast<const void*>(static_cast<std::uintptr_t>(row)));
+    for (int x = 0; x < width; ++x) {
+      const std::uint32_t p = src[x];  // D3D A8R8G8B8
+      const std::size_t at = (static_cast<std::size_t>(y) * width + x) * 3;
+      rgb[at] = static_cast<unsigned char>((p >> 16) & 0xff);
+      rgb[at + 1] = static_cast<unsigned char>((p >> 8) & 0xff);
+      rgb[at + 2] = static_cast<unsigned char>(p & 0xff);
+    }
+  }
+  unlock(reinterpret_cast<void*>(tex));
+  if (!ok) return false;
+  return writePpm(path, width, height, rgb, error);
+}
+
+namespace {
 int i32(std::uint32_t address) { return static_cast<int>(u32(address)); }
 int u8(std::uint32_t address) { return readable(address, 1) ? *reinterpret_cast<volatile std::uint8_t*>(address) : 0; }
 

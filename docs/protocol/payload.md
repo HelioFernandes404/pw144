@@ -25,6 +25,14 @@ Frames over 1 MiB close the connection.
 - Native calls: [re/notes/native-calls.md](../../re/notes/native-calls.md).
 - The Daemon treats the Payload as dead when no `state` arrives for 5 s.
 
+## `captcha <path> <width> <height>`
+
+White-box Challenge image: locks the `Img_Captcha` `A3DTexture` (A8R8G8B8), copies it and writes a
+PPM `P6` RGB file atomically (`.tmp` then rename) at `<path>`; a Unix absolute path is mapped to
+Wine `Z:\...`. No screen capture or focus change. Errors: `no challenge dialog`, `challenge
+dialog hidden`, `no challenge texture`, `challenge texture lock failed`, `cannot open`. See
+[challenge-captchamina.md](../../re/notes/challenge-captchamina.md).
+
 ## `loginstate [role]`
 
 Read-only; the state frame's result is `login 0` when the in-game UI is up, else `login 1` and, space

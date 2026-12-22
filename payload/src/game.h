@@ -35,6 +35,9 @@ bool setStatusPoints(int vit, int intel, int str, int agi, std::string& error);
 bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error);
 bool dialogCommand(const char* dialog, const char* command, std::string& error);
 bool dialogVisible(const char* dialog);
+// White-box Challenge image capture: read the A3DTexture pixels of Img_Captcha and write a PPM
+// (P6 RGB) file at `path` (a Unix path is mapped to Wine Z:\...). No screen/focus needed.
+bool challengeImage(const char* path, int width, int height, std::string& error);
 // Read-only: which login screen is up (docs/protocol/payload.md, "loginstate"). `role` = the
 // character to look for in the list ("" = none).
 bool loginState(const char* role, std::string& result, std::string& error);

@@ -23,6 +23,8 @@ class PayloadExecutor final : public ActionExecutor {
   void stop() override;
   void setItemText(const std::string& dialog, const std::string& item, const std::string& text) override;
   void dialogCommand(const std::string& dialog, const std::string& command) override;
+  bool supportsChallengeImage() const override { return true; }
+  bool challengeImage(const std::string& path, int width, int height) override;
   bool requestMapMines(int xMin, int zMin, int xMax, int zMax) override;
   bool reviveInTown() override;
   bool raw(const std::string& verbAndArgs) override;

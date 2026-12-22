@@ -1,7 +1,10 @@
 #include "fakes.h"
 #include "features/challenge.h"
 
+#include <unistd.h>
 #include <catch_amalgamated.hpp>
+#include <filesystem>
+#include <fstream>
 
 using namespace tcg;
 
@@ -24,6 +27,7 @@ TEST_CASE("parses the EC.log challenge line") {
       "TC144 captchamina: challenge 3, image 256x64 (fmt) control ok 256x64 at (672,421) shown 1");
   REQUIRE(o);
   CHECK(o->number == 3);
+  CHECK(o->imageSize == std::array<int, 2>{256, 64});
   CHECK(o->imageRect == std::array<int, 4>{672, 421, 256, 64});
 }
 
@@ -86,4 +90,73 @@ TEST_CASE("challenge image logged before the dialog is placed uses the last plac
   c.onLogLines({"TC144 captchamina: challenge 5, image 256x64, control ok 256x64 at (32,58) shown 1"});
   CHECK(c.imageRect()[0] == 331);
   CHECK(c.imageRect()[1] == 399);
+}
+
+namespace {
+struct PpmExecutor : test::FakeExecutor {
+  bool write = true;
+  bool supportsChallengeImage() const override { return true; }
+  bool challengeImage(const std::string& path, int width, int height) override {
+    log.push_back("image " + path + " " + std::to_string(width) + "x" + std::to_string(height));
+    if (write) std::ofstream(path, std::ios::binary) << "P6\n256 64\n255\n";
+    return true;
+  }
+};
+std::filesystem::path tempDir(const char* name) {
+  auto dir = std::filesystem::temp_directory_path() / ("tcg-test-" + std::to_string(::getpid()) + "-" + name);
+  std::filesystem::remove_all(dir);
+  return dir;
+}
+}  // namespace
+
+TEST_CASE("passes the payload Challenge image path to the solver") {
+  auto dir = tempDir("challenge");
+  platform::FakeClock clock;
+  PpmExecutor exec;
+  test::FakeSolver solver;
+  observability::RecordingBus bus;
+  features::ChallengeConfig cfg;
+  cfg.imageDir = dir;
+  features::ChallengeCoordinator c(cfg, exec, solver, bus, clock);
+  c.onLogLines({"TC144 captchamina: challenge 1, image 256x64 control ok 256x64 at (100,200) shown 1"});
+  c.tick(true);
+  clock.advance(800);
+  c.tick(true);
+  CHECK(exec.last().find("image ") == 0);
+  REQUIRE(solver.requests.empty());  // waits for the PPM file to appear
+  clock.advance(20);
+  c.tick(true);
+  REQUIRE(solver.requests.size() == 1);
+  auto req = solver.requests[0];
+  REQUIRE(req.contains("image_path"));
+  CHECK(std::filesystem::exists(req["image_path"].get<std::string>()));
+  c.onAnswer(req["challenge_id"], 1, "AB12C", "sonnet", 10);
+  CHECK(exec.last() == "settext Win_TC144CaptchaMina DEFAULT_Edt_Resposta AB12C");
+  std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("falls back to the screenshot when the payload image does not appear") {
+  auto dir = tempDir("missing");
+  platform::FakeClock clock;
+  PpmExecutor exec;
+  exec.write = false;
+  test::FakeSolver solver;
+  observability::RecordingBus bus;
+  features::ChallengeConfig cfg;
+  cfg.imageDir = dir;
+  cfg.imageTimeoutMs = 100;
+  features::ChallengeCoordinator c(cfg, exec, solver, bus, clock);
+  c.onLogLines({"TC144 captchamina: challenge 1, image 256x64 control ok 256x64 at (100,200) shown 1"});
+  c.tick(true);
+  clock.advance(800);
+  c.tick(true);
+  clock.advance(20);
+  c.tick(true);
+  CHECK(solver.requests.empty());
+  clock.advance(100);
+  c.tick(true);
+  REQUIRE(solver.requests.size() == 1);
+  CHECK_FALSE(solver.requests[0].contains("image_path"));
+  CHECK(solver.requests[0].contains("image_rect"));
+  std::filesystem::remove_all(dir);
 }

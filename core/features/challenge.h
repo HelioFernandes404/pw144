@@ -8,6 +8,7 @@
 #include "platform/clock.h"
 
 #include <array>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -28,6 +29,8 @@ struct ChallengeConfig {
   std::int64_t confirmDelayMs = 400;  // SetItemText, next tick OnCommand
   std::int64_t verifyMs = 3000;       // dialog should close after confirm
   std::int64_t solveTimeoutMs = 60000;
+  std::int64_t imageTimeoutMs = 2000;  // Payload PPM dump; falls back to screenshot after this
+  std::filesystem::path imageDir;      // where the Payload writes the Challenge PPM
   int maxAttempts = 4;
   // Where the image sits once the dialog is placed (Client pixels). The Client sometimes logs
   // the image position before placing the dialog, i.e. at its layout offset (32,58); then the
@@ -39,7 +42,7 @@ inline constexpr int kChallengeImageOffsetX = 32, kChallengeImageOffsetY = 58;
 
 class ChallengeCoordinator {
  public:
-  ChallengeCoordinator(ChallengeConfig config, ActionExecutor& executor, SolverLink& solver, observability::EventBus& bus,
+  ChallengeCoordinator(const ChallengeConfig& config, ActionExecutor& executor, SolverLink& solver, observability::EventBus& bus,
                        const platform::Clock& clock, bool answer = true);
 
   void onLogLines(const std::vector<std::string>& ecLines);
@@ -56,6 +59,7 @@ class ChallengeCoordinator {
   // Parses "TC144 captchamina: challenge N, ... control ok WxH at (X,Y)".
   struct Opened {
     int number = 0;
+    std::array<int, 2> imageSize{};  // packet image w, h (texture pixels)
     std::array<int, 4> imageRect{};  // x, y, w, h in Client pixels
   };
   static std::optional<Opened> parseOpened(const std::string& line);
@@ -63,6 +67,8 @@ class ChallengeCoordinator {
 
  private:
   void request();
+  void sendSolve();
+  bool imageReady() const;
   void close(const std::string& outcome);
 
   ChallengeConfig c_;
@@ -75,13 +81,17 @@ class ChallengeCoordinator {
   bool active_ = false;
   std::string id_;
   int number_ = 0;
+  std::array<int, 2> imageSize_{};
   std::array<int, 4> imageRect_{};
   bool haveRect_ = false;
   std::optional<int> clientPid_;
   std::int64_t openedMs_ = 0;
   int attempt_ = 0;
   bool waitingSolver_ = false;
+  bool waitingImage_ = false;
   std::int64_t requestedMs_ = 0;
+  std::int64_t imageRequestedMs_ = 0;
+  std::string imagePath_;
   std::string code_;
   std::int64_t typedMs_ = 0;
   bool confirmed_ = false;
