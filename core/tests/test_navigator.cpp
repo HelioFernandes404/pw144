@@ -160,7 +160,7 @@ TEST_CASE("navigator: a refused takeoff falls back to walking (once it never lef
   r.clock.advance(1000);
   nav.tick(r.v);
   CHECK(r.bus.named("nav.fly_failed").empty());  // refused may mean "already flying": wait and see
-  r.clock.advance(c.flyTakeoffTimeoutMs + 1);
+  r.clock.advance(c.flight.takeoffTimeoutMs + 1);
   nav.tick(r.v);
   CHECK(r.bus.named("nav.fly_failed").size() == 1);
   CHECK(r.bus.named("nav.fly_landed").empty());
@@ -241,7 +241,7 @@ TEST_CASE("navigator: a far goal walks to the teleporter, greets, transmits, jum
   Rig r;
   auto net = teleNet();
   features::NavConfig c = Rig::cfg(&r);
-  c.teleports = &net;
+  c.teleport.network = &net;
   features::Navigator nav(c, r.exec, r.bus, r.clock);
   nav.go(5100, 0, "test", r.v.position);
   CHECK(nav.wantsTeleportContext());
@@ -279,7 +279,7 @@ TEST_CASE("navigator: near goals walk; a transmit without a jump is sent twice, 
   Rig r;
   auto net = teleNet();
   features::NavConfig c = Rig::cfg(&r);
-  c.teleports = &net;
+  c.teleport.network = &net;
   features::Navigator nav(c, r.exec, r.bus, r.clock);
   nav.go(300, 0, "near", r.v.position);
   nav.setTeleportContext(teleCtx(true));
@@ -303,7 +303,7 @@ TEST_CASE("navigator: the teleporter's NPC never shows up: the far trip stops") 
   Rig r;
   auto net = teleNet();
   features::NavConfig c = Rig::cfg(&r);
-  c.teleports = &net;
+  c.teleport.network = &net;
   features::Navigator nav(c, r.exec, r.bus, r.clock);
   r.v.position = {9, 0, 0};
   nav.go(5100, 0, "far", r.v.position);
@@ -484,7 +484,7 @@ TEST_CASE("navigator: blocked in the cruise (a hill ahead) climbs higher before 
   r.v.position.y = 60;
   r.clock.advance(500);
   nav.tick(r.v);  // cruise
-  r.clock.advance(c.flyProgressMs + 1000);
+  r.clock.advance(c.flight.progressMs + 1000);
   nav.tick(r.v);  // no progress
   CHECK(r.bus.named("nav.fly_failed").empty());
   CHECK(r.exec.last() == "hold 8");

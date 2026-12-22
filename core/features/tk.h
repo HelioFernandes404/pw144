@@ -9,7 +9,8 @@
 // A step that times out is retried once; a second timeout stops TK (step_timeout:<step>).
 #include "features/executor.h"
 #include "features/navigator.h"
-#include "features/questing.h"
+#include "features/npc_service.h"
+#include "features/quest/types.h"
 #include "game/quests.h"
 #include "game/reader.h"
 #include "observability/event_bus.h"
@@ -68,10 +69,7 @@ struct TkConfig {
   int airHops = 2;                       // per step, then the step fails
   std::int64_t airHopTimeoutMs = 2 * 60'000;
   double npcRangeM = 3;  // QuestEngine's empirical NPC service constants
-  std::int64_t settleMs = 1000;
-  std::int64_t helloGapMs = 1500;
-  std::int64_t replyTimeoutMs = 6000;
-  int serviceTries = 2;  // hello + service again after a silent reply
+  NpcServiceConfig service;
   std::int64_t moveReissueMs = 3000;
   std::int64_t travelTimeoutMs = 20 * 60'000;  // one trip to an NPC
   std::int64_t closeTimeoutMs = 90'000;        // a finished step the server should close itself
@@ -148,13 +146,14 @@ class TkEngine {
   enum class Sub { Travel, Approach, AirHop, Hello, Serving, Stand, Hunting, Closing };
   void begin(const TkStep& s, const TkView& v);
   void fail(const std::string& why, const TkView& v);
+  NpcRequest request() const;
   void service(const TkView& v);
   void travel(const TkView& v);
+  void startApproach();
   void approach(const TkView& v);
   void airHop(const TkView& v);
   void huntTick(const TkView& v);
   void cancelNav();
-  void closeDialog();
   std::optional<QuestPoint> nearest(const std::vector<QuestPoint>& pts, const platform::Vec3& from) const;
 
   TkConfig c_;
@@ -166,12 +165,12 @@ class TkEngine {
   std::string stopReason_;
   TkStep step_;
   Sub sub_ = Sub::Travel;
-  int attempt_ = 0, serviceTry_ = 0, airHops_ = 0;
+  NpcService npc_;
+  int attempt_ = 0, airHops_ = 0;
   double approachBest_ = -1;
   std::int64_t approachProgressMs_ = 0;
   QuestPoint dest_{};
-  platform::Vec3 standPos_{};
-  std::int64_t stepMs_ = 0, subMs_ = 0, standMs_ = -1, lastMoveMs_ = 0, sentMs_ = 0, firstReturnMs_ = -1;
+  std::int64_t stepMs_ = 0, subMs_ = 0, lastMoveMs_ = 0, firstReturnMs_ = -1;
   // Hunt
   std::optional<HuntRequest> hunt_;
   std::vector<QuestPoint> huntOrder_;  // spawns of the hunted monsters, nearest first at step start

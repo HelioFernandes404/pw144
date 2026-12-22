@@ -1,0 +1,46 @@
+#include "features/quest/refusals.h"
+
+#include <algorithm>
+#include <string>
+
+namespace tcg::features {
+
+void Refusals::add(std::uint32_t task, std::int64_t baseMs) {
+  int n = std::min(++count_[task], 5);
+  skipUntil_[task] = clock_.monoMs() + std::min<std::int64_t>(baseMs << (n - 1), 24 * 3600'000LL);
+}
+
+bool Refusals::skipped(std::uint32_t task) const {
+  auto it = skipUntil_.find(task);
+  return it != skipUntil_.end() && it->second > clock_.monoMs();
+}
+
+nlohmann::json Refusals::save() const {
+  nlohmann::json j = nlohmann::json::object();
+  auto mono = clock_.monoMs(), wall = clock_.epochMs();
+  for (const auto& [task, until] : skipUntil_)
+    if (until > mono || count_.contains(task)) {  // refusal counts outlive the skip (backoff)
+      auto n = count_.find(task);
+      j[std::to_string(task)] = {{"until", wall + (until - mono)}, {"refusals", n == count_.end() ? 0 : n->second}};
+    }
+  return j;
+}
+
+void Refusals::restore(const nlohmann::json& j) {
+  if (!j.is_object()) return;
+  auto mono = clock_.monoMs(), wall = clock_.epochMs();
+  for (const auto& [k, v] : j.items()) {
+    auto task = static_cast<std::uint32_t>(std::stoul(k));
+    auto until = v.is_object() ? v.value("until", std::int64_t{0}) : v.is_number_integer() ? v.get<std::int64_t>() : 0;
+    if (v.is_object()) count_[task] = v.value("refusals", 0);
+    if (until > wall) skipUntil_[task] = mono + (until - wall);
+  }
+}
+
+nlohmann::json Refusals::history() const {
+  nlohmann::json j = nlohmann::json::object();
+  for (const auto& [task, n] : count_) j[std::to_string(task)] = n;
+  return j;
+}
+
+}  // namespace tcg::features

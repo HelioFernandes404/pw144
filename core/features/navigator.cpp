@@ -14,17 +14,18 @@ double d2(const platform::Vec3& a, float x, float z) { return std::hypot(a.x - x
 }  // namespace
 
 Navigator::Navigator(NavConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
-    : c_(std::move(config)), exec_(executor), bus_(bus), clock_(clock) {}
+    : c_(std::move(config)),
+      exec_(executor),
+      bus_(bus),
+      clock_(clock),
+      teleport_(c_.teleport, executor, bus, clock),
+      flight_(c_.flight, executor, bus, clock) {}
 
 void Navigator::go(float x, float z, const std::string& purpose, const platform::Vec3& from, bool forceFly, double arriveM,
                    double cruiseY, std::int64_t hoverMs, bool landAtEnd) {
-  cruiseY_ = cruiseY;
-  hoverMs_ = hoverMs;
-  landAtEnd_ = landAtEnd;
-  hoverStartMs_ = 0;
   purpose_ = purpose;
   forceFly_ = forceFly;
-  arriveM_ = arriveM > 0 ? arriveM : c_.flyArriveM;
+  flightPlan_ = {purpose, {x, from.y, z}, arriveM, cruiseY, hoverMs, landAtEnd};
   dest_ = {x, from.y, z};
   attempts_.clear();
   signal_.clear();
@@ -37,30 +38,18 @@ void Navigator::go(float x, float z, const std::string& purpose, const platform:
   startMs_ = clock_.monoMs();
   status_ = Status::Moving;
   goal_ = dest_;
-  routeChecked_ = false;
-  route_.clear();
-  hop_ = 0;
-  tstate_ = TState::None;
-  flyState_ = FlyState::None;
+  teleport_.reset();
+  flight_.reset();
   flyDisabled_ = false;
   travelDecided_ = false;
-  blocked_.clear();
   replan(from);
   bus_.emit(ev::NavStarted{purpose_, x, z, static_cast<int>(legs_.size()), legs_.size() > 1 ? "plan" : "straight"});
 }
 
 void Navigator::cancel(bool land) {
-  if (flyState_ != FlyState::None) {
-    // Never leave the character hanging in the air unless asked (a Route that stays up): stop the
-    // cruise and land.
-    exec_.holdInput(-1);
-    exec_.stop();
-    if (land && flyState_ != FlyState::Land) exec_.land();
-  }
+  flight_.cancel(land);
+  teleport_.cancel();
   status_ = Status::Idle;
-  tstate_ = TState::None;
-  flyState_ = FlyState::None;
-  route_.clear();
   legs_.clear();
   detour_.reset();
 }
@@ -115,23 +104,15 @@ void Navigator::fail(const std::string& reason, const platform::Vec3& at) {
   bus_.emit(ev::NavFailed{purpose_, reason, at.x, at.z});
 }
 
-bool Navigator::wantsTeleportContext() const {
-  return c_.teleports && status_ == Status::Moving && (!routeChecked_ || tstate_ != TState::None);
-}
+bool Navigator::wantsTeleportContext() const { return status_ == Status::Moving && teleport_.wantsContext(); }
 
-void Navigator::startHop(const platform::Vec3& from) {
-  const auto& h = route_[hop_];
-  dest_ = {h.x, from.y, h.z};
-  tstate_ = TState::Walk;
-  tstateMs_ = 0;
-  tries_ = 0;
+void Navigator::walkToHop(const platform::Vec3& from) {
+  dest_ = {teleport_.hop().x, from.y, teleport_.hop().z};
   step_ = recoveries_ = detours_ = 0;
   replan(from);
 }
 
-void Navigator::endTeleport(const platform::Vec3& from) {
-  tstate_ = TState::None;
-  route_.clear();
+void Navigator::walkToGoal(const platform::Vec3& from) {
   dest_ = {goal_.x, from.y, goal_.z};
   step_ = 0;
   lastGood_ = from;
@@ -139,329 +120,56 @@ void Navigator::endTeleport(const platform::Vec3& from) {
   replan(from);
 }
 
-void Navigator::teleportFailed(const std::string& reason, const platform::Vec3& from) {
-  const auto& h = route_[hop_];
-  blocked_.insert({h.tid, h.waypoint});
-  bus_.emit(ev::NavTeleportFailed{static_cast<int>(h.tid), static_cast<int>(h.waypoint), reason});
-  if (d2(from, goal_.x, goal_.z) >= c_.teleportMinWalkM) {
-    tstate_ = TState::None;
-    route_.clear();
-    dest_ = {goal_.x, from.y, goal_.z};
-    return fail("teleport_failed", from);  // a long walk is not the fallback: stop and say so
-  }
-  endTeleport(from);  // short enough: walk the rest; routeChecked_ stays set
-}
-
 bool Navigator::teleportTick(const NavView& v) {
   const auto& p = v.position;
-  auto now = clock_.monoMs();
-  if (!routeChecked_) {
-    if (!c_.teleports) {
-      routeChecked_ = true;
-    } else if (tctx_.valid) {
-      routeChecked_ = true;
-      double walk = d2(p, goal_.x, goal_.z);
-      if (walk >= c_.teleportMinWalkM) {
-        auto lim = tctx_.limits;
-        lim.blocked.insert(blocked_.begin(), blocked_.end());
-        auto r = c_.teleports->plan(p.x, p.z, goal_.x, goal_.z, lim, c_.teleportPlan);
-        if (r && r->walkM - r->costM >= c_.teleportMinSaveM) {
-          route_ = r->hops;
-          hop_ = 0;
-          bus_.emit(ev::NavTeleportPlanned{purpose_, static_cast<int>(route_.size()), r->fee, r->walkM, r->costM});
-          startHop(p);
-        }
-      }
-    }
-  }
-  if (tstate_ == TState::None) return false;
-  const auto& h = route_[hop_];
-  if (tstate_ == TState::Walk) {
-    if (d2(p, h.x, h.z) > c_.teleportReachM) return false;  // still walking: the normal tick
-    exec_.stop();
-    tstate_ = TState::Settle;  // the server ignores a hello from a character still moving
-    tstateMs_ = now;
-    return true;
-  }
-  if (tstate_ == TState::Settle) {
-    if (now - tstateMs_ < c_.settleMs) return true;
-    const game::ServiceNpc* npc = nullptr;
-    for (const auto& n : tctx_.npcs)
-      if (n.tid == h.tid && d2(p, n.position.x, n.position.z) < 30) npc = &n;
-    if (!npc) {
-      if (now - tstateMs_ > c_.teleportNpcWaitMs + c_.settleMs) teleportFailed("npc_not_found", p);
-      return true;
-    }
-    if (!exec_.npcHello(npc->id)) {
-      teleportFailed("hello_refused", p);
-      return true;
-    }
-    tstate_ = TState::Hello;
-    tstateMs_ = now;
-    return true;
-  }
-  if (tstate_ == TState::Hello) {
-    if (now - tstateMs_ < c_.helloHoldMs) return true;
-    if (!exec_.transmit(h.index)) {
-      teleportFailed("transmit_refused", p);
-      return true;
-    }
-    tstate_ = TState::Wait;
-    tstateMs_ = now;
-    tfrom_ = p;
-    ++tries_;
-    return true;
-  }
-  // Wait for the jump
-  if (d2(p, tfrom_.x, tfrom_.z) > c_.recallJumpM) {
-    bus_.emit(ev::NavTeleported{static_cast<int>(h.tid), static_cast<int>(h.waypoint), p.x, p.z});
-    if (++hop_ < route_.size()) {
+  if (teleport_.plan(p, goal_, purpose_)) walkToHop(p);
+  switch (teleport_.tick(p)) {
+    case TeleportTrip::Result::Walking: return false;
+    case TeleportTrip::Result::Busy: break;
+    case TeleportTrip::Result::Jumped:
       lastGood_ = p;
       haveY_ = false;
-      startHop(p);
-    } else {
-      endTeleport(p);
-    }
-    return true;
-  }
-  if (now - tstateMs_ > c_.teleportJumpWaitMs) {
-    if (tries_ < c_.transmitAttempts) {
-      tstate_ = TState::Settle;  // greet again and send it once more
-      tstateMs_ = now;
-    } else {
-      teleportFailed("no_jump", p);
-    }
+      walkToHop(p);
+      break;
+    case TeleportTrip::Result::Done: walkToGoal(p); break;
+    case TeleportTrip::Result::Failed:
+      if (d2(p, goal_.x, goal_.z) >= teleport_.minWalkM()) {
+        dest_ = {goal_.x, p.y, goal_.z};
+        fail("teleport_failed", p);  // a long walk is not the fallback: stop and say so
+      } else {
+        walkToGoal(p);  // short enough: walk the rest; no second plan
+      }
+      break;
   }
   return true;
 }
 
 void Navigator::startFlight(const platform::Vec3& from) {
-  auto now = clock_.monoMs();
-  flyState_ = FlyState::Takeoff;
-  flyStateMs_ = now;
-  flyBaseY_ = from.y;
-  flyTargetY_ = cruiseY_ > 0 ? static_cast<float>(cruiseY_) : from.y + static_cast<float>(c_.flyAltitudeM);
-  flyBest_ = static_cast<float>(d2(from, goal_.x, goal_.z));
-  flyProgressMs_ = now;
-  flyIssueMs_ = 0;
-  climbClears_ = 0;
-  cruiseClimbs_ = 0;
-  surfacing_ = false;
-  takeoffTryMs_ = now;
-  exec_.stop();
-  // Refused when already flying (the Takeoff state then sees the air and climbs); a real refusal
-  // ends in takeoff_timeout.
-  exec_.takeoff();
-  bus_.emit(ev::NavFlyStarted{purpose_, goal_.x, goal_.z, flyTargetY_});
+  flightPlan_.goal = {goal_.x, dest_.y, goal_.z};
+  flight_.start(flightPlan_, from);
 }
 
-void Navigator::flightFailed(const std::string& reason, const platform::Vec3& at) {
-  auto now = clock_.monoMs();
-  exec_.holdInput(-1);
-  if (flyState_ == FlyState::Climb || flyState_ == FlyState::Descend || flyState_ == FlyState::Clear ||
-      flyState_ == FlyState::Cruise) {
-    exec_.stop();
-    exec_.land();
-  }
-  flyState_ = FlyState::None;
-  flyDisabled_ = true;
-  bus_.emit(ev::NavFlyFailed{purpose_, reason});
-  // Flight is an optimization: fall back to the normal ground plan from here.
-  if (tstate_ == TState::None) {
-    dest_ = {goal_.x, at.y, goal_.z};
-    lastGood_ = at;
-    haveY_ = false;
-    step_ = recoveries_ = detours_ = 0;
-    signal_.clear();
-    replan(at);
-    progressMs_ = now;
-    lastMoveMs_ = 0;
-  }
+void Navigator::arrived(int recoveries) {
+  status_ = Status::Arrived;
+  bus_.emit(ev::NavArrived{purpose_, static_cast<int>(clock_.monoMs() - startMs_), recoveries});
 }
 
-bool Navigator::flyTick(const NavView& v) {
+void Navigator::flightTick(const NavView& v) {
   const auto& p = v.position;
-  auto now = clock_.monoMs();
-  bool airborne = v.motion && v.motion->env == 2;
-  if (flyState_ == FlyState::Takeoff) {
-    bool inWater = v.motion && v.motion->env == 1;
-    if (!airborne && inWater) {
-      // Submerged: the takeoff is refused until the surface. Swim up, retry the takeoff.
-      if (!surfacing_) {
-        surfacing_ = true;
-        exec_.holdInput(8);
-      }
-      if (now - takeoffTryMs_ >= c_.flyTakeoffRetryMs) {
-        takeoffTryMs_ = now;
-        exec_.takeoff();
-      }
-      if (now - flyStateMs_ > c_.flySurfaceTimeoutMs) {
-        exec_.holdInput(-1);
-        surfacing_ = false;
-        flightFailed("takeoff_in_water", p);
-      }
-      return true;
-    }
-    if (now - flyStateMs_ < c_.flyTakeoffWaitMs) return true;
-    if (!airborne) {
-      if (now - flyStateMs_ > c_.flyTakeoffTimeoutMs + (surfacing_ ? c_.flySurfaceTimeoutMs : 0))
-        flightFailed("takeoff_timeout", p);
-      return true;
-    }
-    surfacing_ = false;
-    if (p.y > flyTargetY_ + static_cast<float>(c_.flyClimbTolM)) {
-      // Already above the cruise height (a Route that never lands, after a high leg): come down.
-      exec_.holdInput(9);
-      flyState_ = FlyState::Descend;
-      flyStateMs_ = now;
-      return true;
-    }
-    exec_.holdInput(8);  // climb
-    flyState_ = FlyState::Climb;
-    flyStateMs_ = now;
-    flyProgressMs_ = now;
-    flyClimbBest_ = p.y;
-    return true;
+  switch (flight_.tick(v)) {
+    case FlightController::Result::Flying: return;
+    case FlightController::Result::Arrived:
+      if (flightPlan_.landAtEnd)
+        bus_.emit(ev::NavFlyLanded{purpose_, static_cast<int>(clock_.monoMs() - startMs_), flight_.cruiseY()});
+      return arrived(recoveries_ + 1);
+    case FlightController::Result::Failed:
+      flyDisabled_ = true;
+      if (teleport_.active()) return;
+      // Flight is an optimization: fall back to the normal ground plan from here.
+      recoveries_ = detours_ = 0;
+      signal_.clear();
+      walkToGoal(p);
   }
-  if (flyState_ == FlyState::Climb) {
-    if (!airborne && now - flyStateMs_ > 1000) {
-      flightFailed("fell_during_climb", p);
-      return true;
-    }
-    if (p.y >= flyTargetY_ - static_cast<float>(c_.flyClimbTolM)) {
-      exec_.holdInput(-1);
-      flyState_ = FlyState::Cruise;
-      flyStateMs_ = now;
-      flyBest_ = static_cast<float>(d2(p, goal_.x, goal_.z));
-      flyProgressMs_ = now;
-      flyIssueMs_ = 0;
-      return true;
-    }
-    if (p.y > flyClimbBest_ + 0.5F) {
-      flyClimbBest_ = p.y;
-      flyProgressMs_ = now;
-    } else if (now - flyProgressMs_ > c_.flyClimbStallMs) {
-      if (climbClears_ >= c_.flyClimbClears) {
-        flightFailed("climb_stalled", p);
-        return true;
-      }
-      // Something above (a roof, a ledge): fly toward the goal for a moment, then climb again.
-      ++climbClears_;
-      exec_.holdInput(-1);
-      issue(goal_.x, goal_.z, now);
-      flyState_ = FlyState::Clear;
-      flyStateMs_ = now;
-      bus_.emit(ev::NavStuck{purpose_, "fly_clear", "climb_stalled", p.x, p.z});
-      return true;
-    }
-    if (now - flyStateMs_ > c_.flyClimbTimeoutMs) flightFailed("climb_timeout", p);
-    return true;
-  }
-  if (flyState_ == FlyState::Descend) {
-    bool down = p.y <= flyTargetY_ + static_cast<float>(c_.flyClimbTolM);
-    if (down || !airborne || now - flyStateMs_ > c_.flyClimbTimeoutMs) {
-      exec_.holdInput(-1);
-      if (!airborne) {
-        flightFailed("landed_early", p);
-        return true;
-      }
-      flyState_ = FlyState::Cruise;
-      flyStateMs_ = now;
-      flyBest_ = static_cast<float>(d2(p, goal_.x, goal_.z));
-      flyProgressMs_ = now;
-      flyIssueMs_ = 0;
-    }
-    return true;
-  }
-  if (flyState_ == FlyState::Clear) {
-    if (!airborne) {
-      flightFailed("fell_during_climb", p);
-      return true;
-    }
-    if (now - flyStateMs_ < c_.flyClearMs) return true;
-    exec_.stop();
-    exec_.holdInput(8);
-    flyState_ = FlyState::Climb;
-    flyStateMs_ = now;
-    flyProgressMs_ = now;
-    flyClimbBest_ = p.y;
-    return true;
-  }
-  if (flyState_ == FlyState::Cruise) {
-    if (!airborne) {
-      flightFailed("landed_early", p);
-      return true;
-    }
-    if (d2(p, goal_.x, goal_.z) <= arriveM_) {
-      if (hoverMs_ > 0) {
-        if (!hoverStartMs_) {
-          hoverStartMs_ = now;
-          exec_.stop();
-        }
-        if (now - hoverStartMs_ < hoverMs_) return true;
-      }
-      exec_.stop();       // CECHPWorkFall would otherwise fight the cruise work
-      if (!landAtEnd_) {  // stay up: the caller goes on from the air
-        status_ = Status::Arrived;
-        bus_.emit(ev::NavArrived{purpose_, static_cast<int>(now - startMs_), recoveries_ + 1});
-        flyState_ = FlyState::None;
-        return true;
-      }
-      exec_.land();
-      flyState_ = FlyState::Land;
-      flyStateMs_ = now;
-      return true;
-    }
-    if (now - flyStateMs_ > c_.flyCruiseTimeoutMs) {
-      flightFailed("cruise_timeout", p);
-      return true;
-    }
-    double d = d2(p, goal_.x, goal_.z);
-    if (d < flyBest_ - c_.flyProgressM) {
-      flyBest_ = static_cast<float>(d);
-      flyProgressMs_ = now;
-    } else if (now - flyProgressMs_ > c_.flyProgressMs) {
-      // Blocked in the cruise: the ground ahead rises above the cruise height (a hill, 2026-12-21).
-      // Climb higher and go on before giving up.
-      if (cruiseClimbs_ < c_.flyCruiseClimbs) {
-        ++cruiseClimbs_;
-        flyTargetY_ = p.y + static_cast<float>(c_.flyCruiseClimbM);
-        exec_.stop();
-        exec_.holdInput(8);
-        flyState_ = FlyState::Climb;
-        flyStateMs_ = now;
-        flyProgressMs_ = now;
-        flyClimbBest_ = p.y;
-        bus_.emit(ev::NavStuck{purpose_, "fly_higher", "no_progress", p.x, p.z});
-        return true;
-      }
-      flightFailed("no_progress", p);
-      return true;
-    }
-    if (now - flyIssueMs_ >= c_.flyReissueMs) {
-      issue(goal_.x, goal_.z, now);
-      flyIssueMs_ = now;
-    }
-    return true;
-  }
-  if (flyState_ == FlyState::Land) {
-    // land clears the flying bit and starts CECHPWorkFall immediately (env becomes 0 at once),
-    // so wait until the character is actually back at ground height.
-    bool down = v.motion && !airborne && (p.y <= v.motion->groundHeight + static_cast<float>(c_.flyLandTolM));
-    if (down || now - flyStateMs_ > c_.flyLandTimeoutMs) {
-      if (!down) {
-        flightFailed("land_timeout", p);
-        return true;
-      }
-      status_ = Status::Arrived;
-      bus_.emit(ev::NavFlyLanded{purpose_, static_cast<int>(now - startMs_), flyTargetY_});
-      bus_.emit(ev::NavArrived{purpose_, static_cast<int>(now - startMs_), recoveries_ + 1});
-      flyState_ = FlyState::None;
-      return true;
-    }
-    return true;
-  }
-  return false;
 }
 
 bool Navigator::takeAdviceRequest() {
@@ -521,69 +229,95 @@ void Navigator::recover(const NavView& v, const std::string& signal) {
   }
 }
 
-Navigator::Status Navigator::tick(const NavView& v) {
-  auto now = clock_.monoMs();
-  if (status_ == Status::Advising && now - adviceAskedMs_ > c_.adviceTimeoutMs) {
-    status_ = Status::Failed;
-    bus_.emit(ev::NavFailed{purpose_, "no_advice", v.position.x, v.position.z});
-  }
-  if (status_ != Status::Moving) return status_;
+bool Navigator::holding(const NavView& v) {
+  if (!holdUntilMs_) return false;
   const auto& p = v.position;
-  if (holdUntilMs_) {
-    if (now < holdUntilMs_) return status_;  // Portal da Cidade is casting: any move cancels it
-    holdUntilMs_ = 0;
-    if (recallFrom_) {
-      bool moved = d2(p, recallFrom_->x, recallFrom_->z) > c_.recallJumpM;
-      recallFrom_.reset();
-      bus_.emit(ev::NavRecall{moved ? "teleported" : "still_here"});
-      if (!moved) {
-        recallReadyMs_ = now + c_.recallCooldownMs;
-        recover(v, signal_);
-        return status_;
-      }
-      recallReadyMs_ = now + c_.recallCooldownMs;
-      step_ = 0;
-      lastGood_ = p;
-      haveY_ = false;
-      replan(p);
-      return status_;
-    }
+  auto now = clock_.monoMs();
+  if (now < holdUntilMs_) return true;  // Portal da Cidade is casting: any move cancels it
+  holdUntilMs_ = 0;
+  if (!recallFrom_) {
     replan(p);  // after an advised wait
+    return false;
   }
-  if (teleportTick(v)) return status_;
-  if (flyState_ != FlyState::None) {
-    flyTick(v);
+  bool moved = d2(p, recallFrom_->x, recallFrom_->z) > c_.recallJumpM;
+  recallFrom_.reset();
+  recallReadyMs_ = now + c_.recallCooldownMs;
+  bus_.emit(ev::NavRecall{moved ? "teleported" : "still_here"});
+  if (!moved) {
+    recover(v, signal_);
+    return true;
+  }
+  step_ = 0;
+  lastGood_ = p;
+  haveY_ = false;
+  replan(p);
+  return true;
+}
+
+Navigator::Status Navigator::tick(const NavView& v) {
+  const auto& p = v.position;
+  if (status_ == Status::Advising && clock_.monoMs() - adviceAskedMs_ > c_.adviceTimeoutMs) {
+    status_ = Status::Failed;
+    bus_.emit(ev::NavFailed{purpose_, "no_advice", p.x, p.z});
+  }
+  if (status_ != Status::Moving || holding(v) || teleportTick(v)) return status_;
+  if (flight_.active()) {
+    flightTick(v);
     return status_;
   }
-  if (!travelDecided_ && routeChecked_ && tstate_ == TState::None) {
+  if (!travelDecided_ && teleport_.planned() && !teleport_.active()) {
     travelDecided_ = true;
     if (c_.allowFly && !flyDisabled_ && (forceFly_ || d2(p, goal_.x, goal_.z) >= c_.flyMinWalkM)) {
       startFlight(p);
-      if (flyState_ != FlyState::None) return status_;
+      return status_;
     }
   }
-  if (tstate_ == TState::None && d2(p, dest_.x, dest_.z) <= c_.arriveM) {
-    status_ = Status::Arrived;
-    bus_.emit(ev::NavArrived{purpose_, static_cast<int>(now - startMs_), recoveries_});
-    return status_;
+  if (!teleport_.active() && d2(p, dest_.x, dest_.z) <= c_.arriveM)
+    arrived(recoveries_);
+  else
+    walk(v);
+  return status_;
+}
+
+// Why the walk went wrong this tick ("": it did not): fell, slide, swim.
+std::string Navigator::stuckSignal(const NavView& v, bool plannedSwim) {
+  float y = v.position.y;
+  bool fell = haveY_ && lastY_ - y > c_.fallDy && !plannedSwim;
+  lastY_ = y;
+  haveY_ = true;
+  if (fell) return "fell";
+  if (v.motion && v.motion->mode == 4 && clock_.monoMs() - progressMs_ > c_.slideMs) return "slide";
+  // In the water off the plan: re-plan from here (swims to a beach).
+  if (v.motion && v.motion->env == 1 && !plannedSwim && signal_ != "swim") return "swim";
+  return "";
+}
+
+bool Navigator::watchProgress(const NavView& v) {
+  const auto& p = v.position;
+  auto now = clock_.monoMs();
+  if (now - progressMs_ < 1 || windowMs_ != progressMs_) windowStart_ = p, windowMs_ = progressMs_;
+  if (double d = legDist(p); d < best_ - c_.progressM) {
+    best_ = d;
+    progressMs_ = now;
+  } else if (now - progressMs_ > c_.progressMs) {
+    if (d2(p, windowStart_.x, windowStart_.z) > c_.movingM && detours_ < c_.maxDetours) {
+      // Walking, just not closer to this leg (the Client paths around something): re-plan, no hazard.
+      ++detours_;
+      replan(p);
+    } else {
+      recover(v, "no_progress");
+      return status_ == Status::Moving && !holdUntilMs_;
+    }
   }
+  return true;
+}
+
+void Navigator::walk(const NavView& v) {
+  const auto& p = v.position;
+  auto now = clock_.monoMs();
   bool plannedSwim = detour_ ? detour_->swim : leg_ < legs_.size() && legs_[leg_].swim;
   if (leg_ > 0 && leg_ <= legs_.size() && legs_[leg_ - 1].swim) plannedSwim = true;
-  bool fell = haveY_ && lastY_ - p.y > c_.fallDy && !plannedSwim;
-  lastY_ = p.y;
-  haveY_ = true;
-  if (fell) {
-    recover(v, "fell");
-    return status_;
-  }
-  if (v.motion && v.motion->mode == 4 && now - progressMs_ > c_.slideMs) {
-    recover(v, "slide");
-    return status_;
-  }
-  if (v.motion && v.motion->env == 1 && !plannedSwim && signal_ != "swim") {
-    recover(v, "swim");  // in the water off the plan: re-plan from here (swims to a beach)
-    return status_;
-  }
+  if (auto signal = stuckSignal(v, plannedSwim); !signal.empty()) return recover(v, signal);
   // Leg reached
   if (legDist(p) <= c_.legReachM) {
     if (detour_) {
@@ -599,20 +333,7 @@ Navigator::Status Navigator::tick(const NavView& v) {
     best_ = legDist(p);
     lastMoveMs_ = 0;
   }
-  if (now - progressMs_ < 1 || windowMs_ != progressMs_) windowStart_ = p, windowMs_ = progressMs_;
-  if (double d = legDist(p); d < best_ - c_.progressM) {
-    best_ = d;
-    progressMs_ = now;
-  } else if (now - progressMs_ > c_.progressMs) {
-    if (d2(p, windowStart_.x, windowStart_.z) > c_.movingM && detours_ < c_.maxDetours) {
-      // Walking, just not closer to this leg (the Client paths around something): re-plan, no hazard.
-      ++detours_;
-      replan(p);
-    } else {
-      recover(v, "no_progress");
-      if (status_ != Status::Moving || holdUntilMs_) return status_;
-    }
-  }
+  if (!watchProgress(v)) return;
   if (now - lastMoveMs_ >= c_.moveReissueMs) {
     if (detour_)
       issue(detour_->x, detour_->z, now);
@@ -621,7 +342,6 @@ Navigator::Status Navigator::tick(const NavView& v) {
     else
       issue(dest_.x, dest_.z, now);
   }
-  return status_;
 }
 
 NavSituation Navigator::situation(const NavView& v) const {

@@ -9,9 +9,10 @@
 // transmit, wait for the jump, then on to the next hop or the goal. A transmit that does not
 // happen is not tried again on that trip: the rest is walked.
 #include "features/executor.h"
+#include "features/flight.h"
+#include "features/teleport_trip.h"
 #include "game/movemap.h"
 #include "game/reader.h"
-#include "game/teleports.h"
 #include "observability/event_bus.h"
 #include "platform/clock.h"
 
@@ -51,56 +52,12 @@ struct NavConfig {
   std::int64_t recallCooldownMs = 30 * 60'000;  // assumed after a cast that did not teleport
   double recallJumpM = 20;                      // moved this far: the recall worked
   int maxAdvicePerTrip = 3;
-  // Teleporters: used when the straight walk is at least teleportMinWalkM and the route saves
-  // at least teleportMinSaveM (walking metres, a transmit counted as plan.hopCostM).
-  const game::TeleportNetwork* teleports = nullptr;
-  game::TeleportPlanConfig teleportPlan;
-  double teleportMinWalkM = 1500, teleportMinSaveM = 800;
-  double teleportReachM = 5;                // close enough to the teleporter to talk
-  std::int64_t teleportNpcWaitMs = 10'000;  // at the teleporter, its NPC not loaded: give up the hop
-  std::int64_t settleMs = 1000;             // stopped at the teleporter before npcHello
-  std::int64_t helloHoldMs = 2500;          // between npcHello and transmit
-  int transmitAttempts = 2;                 // per hop, before giving it up
-  std::int64_t teleportJumpWaitMs = 15'000;
-  // Flight: when no good teleport route exists and the goal is far, take off, climb to
-  // flyAltitudeM above the takeoff ground, cruise, then land.
+  TeleportTripConfig teleport;
+  // Flight: when no good teleport route exists and the goal is at least flyMinWalkM away.
   bool allowFly = false;
   double flyMinWalkM = 1200;
-  double flyAltitudeM = 64;
-  double flyClimbTolM = 1.0;
-  int flyCruiseClimbs = 3;      // blocked in the cruise: climb this many times before failing
-  double flyCruiseClimbM = 30;  // each such climb
-  double flyArriveM = 8;
-  std::int64_t flyTakeoffWaitMs = 1800;  // takeoff animation / CECHPWorkFly before up input
-  std::int64_t flyTakeoffTimeoutMs = 5000;
-  // In water the Client refuses takeoff until the character is at the surface (0x50c880): swim
-  // up and retry the takeoff this often, for at most flySurfaceTimeoutMs.
-  std::int64_t flyTakeoffRetryMs = 1500;
-  std::int64_t flySurfaceTimeoutMs = 20000;
-  std::int64_t flyClimbTimeoutMs = 30'000;
-  std::int64_t flyClimbStallMs = 6000;
-  int flyClimbClears = 2;  // a stalled climb (under a roof, a ledge): fly toward the goal, then climb again
-  std::int64_t flyClearMs = 3000;
-  std::int64_t flyCruiseTimeoutMs = 240'000;
-  std::int64_t flyProgressMs = 20'000;
-  double flyProgressM = 5;
-  std::int64_t flyReissueMs = 3000;
-  std::int64_t flyLandTimeoutMs = 45'000;
-  double flyLandTolM = 2.0;
+  FlightConfig flight;
   std::int64_t adviceTimeoutMs = 90'000;
-};
-
-struct NavView {
-  platform::Vec3 position;
-  std::optional<game::Motion> motion;
-};
-
-// Live facts a teleport needs; the Daemon refreshes them (setTeleportContext) while
-// wantsTeleportContext(). npcs only matter at a teleporter.
-struct TeleportContext {
-  bool valid = false;
-  game::TeleportLimits limits;
-  std::vector<game::ServiceNpc> npcs;
 };
 
 // What the advisor sees (structured facts, never the screen) and may answer.
@@ -125,10 +82,9 @@ class Navigator {
 
   Navigator(NavConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock);
 
-  // forceFly: take off whatever the distance (a short hop over roofs and ledges, e.g. to an NPC).
   // forceFly: fly whatever the distance. arriveM (> 0): end the cruise this close to the goal before
-  // landing (an air hop onto an NPC's deck lands on it, not beside it); default flyArriveM.
-  // cruiseY (> 0): fly at this absolute height instead of flyAltitudeM above the takeoff (an NPC
+  // landing (an air hop onto an NPC's deck lands on it, not beside it); default FlightConfig::arriveM.
+  // cruiseY (> 0): fly at this absolute height instead of altitudeM above the takeoff (an NPC
   // under a roof is reached level with its floor, not dropped onto the roof).
   // hoverMs (> 0): on arrival in the air, hold position this long before landing (a Route
   // evade: wait up there until the monster gives up). landAtEnd false: arrive in the air and stay
@@ -142,7 +98,7 @@ class Navigator {
   const std::string& purpose() const { return purpose_; }
   bool active() const { return status_ == Status::Moving; }
   // In the air on a flight of ours (takeoff to landing): callers let it land instead of cancelling.
-  bool flying() const { return flyState_ != FlyState::None; }
+  bool flying() const { return flight_.active(); }
   const platform::Vec3& destination() const { return dest_; }
 
   // Learned hazards (shared per map; the Daemon persists them).
@@ -161,8 +117,8 @@ class Navigator {
   bool takeAdviceRequest();
   // Teleports: whether the next tick needs the live context, and whether it needs the NPCs.
   bool wantsTeleportContext() const;
-  bool wantsNpcs() const { return tstate_ == TState::Walk || tstate_ == TState::Settle; }
-  void setTeleportContext(TeleportContext ctx) { tctx_ = std::move(ctx); }
+  bool wantsNpcs() const { return teleport_.wantsNpcs(); }
+  void setTeleportContext(TeleportContext ctx) { teleport_.setContext(std::move(ctx)); }
 
  private:
   void replan(const platform::Vec3& from);
@@ -170,15 +126,16 @@ class Navigator {
   void recover(const NavView& v, const std::string& signal);
   void fail(const std::string& reason, const platform::Vec3& at);
   double legDist(const platform::Vec3& p) const;
-  enum class TState { None, Walk, Settle, Hello, Wait };
   bool teleportTick(const NavView& v);  // true: the tick is handled
-  void startHop(const platform::Vec3& from);
-  void endTeleport(const platform::Vec3& from);
-  void teleportFailed(const std::string& reason, const platform::Vec3& from);
-  enum class FlyState { None, Takeoff, Climb, Descend, Clear, Cruise, Land };
-  bool flyTick(const NavView& v);
+  void walkToHop(const platform::Vec3& from);
+  void walkToGoal(const platform::Vec3& from);  // teleports over (or none): the rest by ground
   void startFlight(const platform::Vec3& from);
-  void flightFailed(const std::string& reason, const platform::Vec3& at);
+  void flightTick(const NavView& v);
+  bool holding(const NavView& v);  // true: standing still (a recall casting, an advised wait)
+  std::string stuckSignal(const NavView& v, bool plannedSwim);
+  void walk(const NavView& v);
+  bool watchProgress(const NavView& v);  // false: the recovery took over the tick
+  void arrived(int recoveries);
 
   NavConfig c_;
   ActionExecutor& exec_;
@@ -207,29 +164,11 @@ class Navigator {
   bool advisor_ = false, adviceWanted_ = false;
   int advices_ = 0;
   std::int64_t adviceAskedMs_ = 0;
-  // Teleports
   platform::Vec3 goal_{};  // the trip's real destination while dest_ is a teleporter
-  bool routeChecked_ = false;
-  std::vector<game::TeleportHop> route_;
-  std::size_t hop_ = 0;
-  TState tstate_ = TState::None;
-  std::int64_t tstateMs_ = 0;
-  platform::Vec3 tfrom_{};
-  // Flight
-  FlyState flyState_ = FlyState::None;
+  TeleportTrip teleport_;
+  FlightController flight_;
+  FlightPlan flightPlan_;  // what go() asked for, used if the trip flies
   bool travelDecided_ = false, flyDisabled_ = false, forceFly_ = false;
-  double arriveM_ = 0, cruiseY_ = 0;
-  std::int64_t hoverMs_ = 0, hoverStartMs_ = 0;
-  bool landAtEnd_ = true;
-  std::int64_t takeoffTryMs_ = 0;
-  bool surfacing_ = false;
-  int climbClears_ = 0;
-  int cruiseClimbs_ = 0;
-  std::int64_t flyStateMs_ = 0, flyProgressMs_ = 0, flyIssueMs_ = 0;
-  float flyBaseY_ = 0, flyTargetY_ = 0, flyBest_ = 0, flyClimbBest_ = 0;
-  int tries_ = 0;  // transmits sent on this hop
-  std::set<std::pair<std::uint32_t, std::uint32_t>> blocked_;
-  TeleportContext tctx_;
 };
 
 }  // namespace tcg::features

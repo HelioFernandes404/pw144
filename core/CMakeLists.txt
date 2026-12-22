@@ -65,17 +65,18 @@ target_link_libraries(tcg_observability PUBLIC tcg_platform nlohmann_json)
 
 add_library(tcg_features STATIC
   features/booth.cpp
-  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/route_planner.cpp features/air_path.cpp features/host_monitor.cpp features/hunting_grounds.cpp features/farm.cpp features/questing.cpp features/tk.cpp features/navigator.cpp features/session.cpp features/challenge.cpp config/config.cpp)
+  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/route_planner.cpp features/air_path.cpp features/host_monitor.cpp features/hunting_grounds.cpp features/farm.cpp features/farm/escape.cpp features/farm/hunting_area.cpp features/farm/looter.cpp features/farm/rotation.cpp features/farm/stat_points.cpp features/farm/survival.cpp features/npc_service.cpp features/questing.cpp features/quest/rules.cpp features/quest/refusals.cpp features/quest/hunt_tracker.cpp features/tk.cpp features/navigator.cpp features/flight.cpp features/teleport_trip.cpp features/session.cpp features/challenge.cpp config/config.cpp)
 target_link_libraries(tcg_features PUBLIC tcg_game tcg_observability tomlplusplus)
 
 # ------------------------------------------------------------------ apps
 add_executable(tcgd
   apps/daemon/main.cpp apps/daemon/daemon.cpp apps/daemon/client_control.cpp apps/daemon/daemon_bus.cpp
   apps/daemon/hazard_store.cpp apps/daemon/ai_hub.cpp apps/daemon/world.cpp apps/daemon/control_server.cpp
+  apps/daemon/commands/map.cpp apps/daemon/commands/market.cpp apps/daemon/commands/booth.cpp apps/daemon/commands/debug.cpp
   apps/daemon/gather_activity.cpp apps/daemon/level_kit.cpp apps/daemon/level_activity.cpp apps/daemon/tk_activity.cpp)
 target_link_libraries(tcgd PRIVATE tcg_features)
 
-add_executable(tcg apps/cli/main.cpp)
+add_executable(tcg apps/cli/main.cpp apps/cli/shop_commands.cpp apps/cli/stats_command.cpp apps/cli/client_commands.cpp)
 target_link_libraries(tcg PRIVATE tcg_features)
 
 # ------------------------------------------------------------------ tests

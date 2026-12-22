@@ -238,7 +238,7 @@ struct Rig {
     features::TkConfig c;
     c.npcSpawns = {{14335, {{100, 0, 0}, {5000, 0, 0}}}, {9426, {{200, 0, 0}}}};
     c.mobSpawns = {{7008, {{300, 0, 300}, {600, 0, 0}}}, {7048, {{400, 0, 0}}}};
-    c.settleMs = 0;
+    c.service.settleMs = 0;
     return c;
   }
   explicit Rig(features::TkConfig c = cfg()) : eng(std::move(c), exec, bus, clock) {

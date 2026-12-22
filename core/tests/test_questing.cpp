@@ -40,8 +40,8 @@ struct Rig {
     c.npcSpawns = {
         {24979, {{100, 0, 0}}}, {24977, {{200, 0, 0}}}, {24978, {{50, 0, 0}}}, {24964, {{10, 0, 0}}}, {99999, {{5000, 0, 0}}}};
     c.mobSpawns = {{25102, {{300, 0, 300}, {400, 0, 0}}}};
-    c.settleMs = 0;  // the standing-still wait and the retry have their own test
-    c.serviceTries = 1;
+    c.service.settleMs = 0;  // the standing-still wait and the retry have their own test
+    c.service.tries = 1;
     return c;
   }
   explicit Rig(features::QuestConfig c = cfg()) : eng(std::move(c), exec, bus, clock) {
@@ -131,11 +131,11 @@ TEST_CASE("quest: drop-item objectives count the inventory; zero means one") {
   auto q = killQuest(20126, 24979, 0, 0);
   q.monsters[0].dropItem = 20675;
   std::vector<game::InventoryItem> none, one{{4, 20675, 1}};
-  CHECK_FALSE(features::QuestEngine::complete(q, &none));
-  CHECK(features::QuestEngine::complete(q, &one));
+  CHECK_FALSE(features::questComplete(q, &none));
+  CHECK(features::questComplete(q, &one));
   game::ActiveQuest talk;
   talk.method = 3;
-  CHECK(features::QuestEngine::complete(talk, nullptr));
+  CHECK(features::questComplete(talk, nullptr));
 }
 
 TEST_CASE("quest: a refused accept is skipped and the next task is tried") {
@@ -334,33 +334,31 @@ TEST_CASE("quest kind filters: timed, party, boss, high elite and no-exp tasks a
   auto c = Rig::cfg();
   c.monsterRank = {{1, game::MonsterRank::Boss}, {2, game::MonsterRank::Elite}, {3, game::MonsterRank::Elite}};
   c.monsterLevel = {{1, 12}, {2, 15}, {3, 14}, {77, 32}};
-  platform::FakeClock clock;
-  observability::RecordingBus bus;
-  test::FakeExecutor exec;
-  features::QuestEngine eng(c, exec, bus, clock);
+  bool factsLoaded = false;
+  auto kind = [&](const game::TaskInfo& t) { return features::kindFilter(c, t, 12, factsLoaded); };
   game::TaskInfo t;
   t.method = 1;
   t.monsterCount = 1;
-  CHECK(eng.kindFilter(t, 12).empty());
+  CHECK(kind(t).empty());
   t.timeLimitS = 900;
-  CHECK(eng.kindFilter(t, 12) == "timed");
+  CHECK(kind(t) == "timed");
   t.timeLimitS = 0;
   t.teamMembers = 3;
-  CHECK(eng.kindFilter(t, 12) == "party");
+  CHECK(kind(t) == "party");
   t.teamMembers = 0;
   t.monsterTids = {1};
-  CHECK(eng.kindFilter(t, 12) == "boss");
+  CHECK(kind(t) == "boss");
   t.monsterTids = {2};
-  CHECK(eng.kindFilter(t, 12) == "elite");  // 15 > 12 + 2
+  CHECK(kind(t) == "elite");  // 15 > 12 + 2
   t.monsterTids = {3};
-  CHECK(eng.kindFilter(t, 12).empty());  // 14: within +2
+  CHECK(kind(t).empty());  // 14: within +2
   t.monsterTids.clear();
-  eng.setFactsLoaded();
-  CHECK(eng.kindFilter(t, 12) == "no_exp");
+  factsLoaded = true;
+  CHECK(kind(t) == "no_exp");
   t.exp = 600;
-  CHECK(eng.kindFilter(t, 12).empty());
+  CHECK(kind(t).empty());
   t.monsterTids = {77};  // a normal monster, 20 levels up
-  CHECK(eng.kindFilter(t, 12) == "monster_level");
+  CHECK(kind(t) == "monster_level");
 }
 
 TEST_CASE("quest planner order: accepts the planner's first eligible task instead of the nearest") {
@@ -392,8 +390,8 @@ TEST_CASE("quest planner: an empty plan accepts nothing; a pending plan waits; n
 
 TEST_CASE("quest: talks to the NPC only once standing still, and once more after silence") {
   auto c = Rig::cfg();
-  c.settleMs = 1000;
-  c.serviceTries = 2;
+  c.service.settleMs = 1000;
+  c.service.tries = 2;
   Rig r(c);
   auto hellos = [&] {
     return std::count_if(r.exec.log.begin(), r.exec.log.end(), [](const std::string& l) { return l.starts_with("hello"); });
@@ -639,11 +637,11 @@ TEST_CASE("quest: method 5 (wait) completes after accept time + wait seconds") {
   q.deliverNpc = 14335;
   q.acceptTime = 1000;
   q.waitSeconds = 1200;
-  CHECK_FALSE(features::QuestEngine::complete(q, nullptr, 2199));
-  CHECK(features::QuestEngine::complete(q, nullptr, 2200));
-  CHECK_FALSE(features::QuestEngine::complete(q, nullptr, 0));  // no clock yet
-  q.waitSeconds = 0;                                            // 0x6061e0: no wait time means always ready
-  CHECK(features::QuestEngine::complete(q, nullptr, 0));
+  CHECK_FALSE(features::questComplete(q, nullptr, 2199));
+  CHECK(features::questComplete(q, nullptr, 2200));
+  CHECK_FALSE(features::questComplete(q, nullptr, 0));  // no clock yet
+  q.waitSeconds = 0;                                    // 0x6061e0: no wait time means always ready
+  CHECK(features::questComplete(q, nullptr, 0));
 }
 
 TEST_CASE("quest: TK-like container needs the token, buys it at the NPC shop, then accepts") {
@@ -688,4 +686,20 @@ TEST_CASE("quest: TK-like container needs the token, buys it at the NPC shop, th
   n.v.character->level = 70;
   CHECK(n.eng.candidates(n.v).empty());
   CHECK(n.eng.rejections(n.v)["missing_item"]["count"] == 1);
+}
+
+TEST_CASE("quest eligibility: one verdict per task, shared by the candidates and the rejections") {
+  auto c = Rig::cfg();
+  Rig r(c);
+  auto rejected = r.eng.rejections(r.v);
+  REQUIRE(rejected.contains("candidate"));
+  CHECK(rejected["candidate"]["count"] == r.eng.candidates(r.v).size());
+  const auto* t = r.eng.candidates(r.v).front();
+  CHECK(features::eligibility(c, *t, r.v, false, false, false).candidate());
+  CHECK(features::eligibility(c, *t, r.v, true, false, false).rejected == "skipped");
+  r.v.finished->insert(t->id);
+  CHECK(features::eligibility(c, *t, r.v, false, false, false).rejected == "finished");
+  auto low = r.v;
+  low.character->level = 0;
+  CHECK_FALSE(features::eligibility(c, *t, low, false, false, false).relevant);
 }
