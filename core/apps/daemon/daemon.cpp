@@ -12,6 +12,7 @@
 #include "features/bridge.h"
 #include "features/challenge.h"
 #include "features/host_monitor.h"
+#include "features/login.h"
 #include "features/payload_executor.h"
 #include "features/session.h"
 #include "observability/event_log.h"
@@ -80,12 +81,12 @@ int run(const Options& o, const std::atomic<bool>& stop) {
                                    : payload ? static_cast<features::ActionExecutor&>(*payload)
                                              : static_cast<features::ActionExecutor&>(bridge);
   WineClient wine(acc);
-  if (payload) wine.useNative(payload.get());
   PassiveClient passive(wine);
   features::ClientControl& control = o.observe ? static_cast<features::ClientControl&>(passive) : wine;
 
   // What every mode has: the session, the Challenge, revive/inventory watch.
   features::SessionSupervisor session(acc.session, control, bus, clock, o.observe);
+  features::LoginDriver login(acc.role, exec, bus, clock);
   features::ChallengeCoordinator challenge(acc.challenge, exec, ai.solver(), bus, clock, !o.observe);
   features::HostMonitor hostMonitor({}, exec, bus, clock);
 
@@ -124,6 +125,10 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     auto ecLines = splitLines(ecTail.readNew(), ecCarry);
     world.exec = exec.poll();
     session.tick(ecLines, world.exec.has_value());
+    if (payload) {
+      login.tick(session.state() == features::SessionSupervisor::State::LoggingIn, world.exec);
+      session.setLoginStage(login.stage());
+    }
     challenge.onLogLines(ecLines);
     auto pid = session.pid();
     incidents.setClientPid(pid);

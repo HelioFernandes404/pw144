@@ -39,7 +39,12 @@ fields = [["reason", "string"], ["detail", "string"]]
 [events."session.relogin_failed"]
 component = "session"
 description = "A relogin attempt did not reach the world in time."
-fields = [["attempt", "int"], ["retry_in_s", "int"]]
+fields = [["attempt", "int"], ["retry_in_s", "int"], ["stage", "string"], ["reason", "string"]]
+
+[events."session.login_stage"]
+component = "session"
+description = "The login reached another screen (stage) and what the Daemon does there (action, empty = waits)."
+fields = [["stage", "string"], ["action", "string"], ["login_ms", "int"]]
 
 [events."session.restored"]
 component = "session"

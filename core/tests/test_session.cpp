@@ -70,6 +70,20 @@ TEST_CASE("login timeout backs off 60, 120, 300, 600, 600") {
   CHECK(waits == std::vector<std::int64_t>{60, 120, 300, 600, 600});
 }
 
+TEST_CASE("a refused login retries after the backoff, not at the timeout") {
+  Rig r;
+  r.tick();
+  r.tick({"CECGameSession::OutputLinkSevError(iRetCode=9)"});  // leftover of the previous Client
+  CHECK(r.s->state() == State::LoggingIn);
+  r.tick({"[..] <!> Build version 2457"});
+  r.s->setLoginStage("connecting");
+  r.tick({"CECGameSession::OutputLinkSevError(iRetCode=10)"});
+  CHECK(r.s->state() == State::Backoff);
+  auto e = r.bus.named("session.relogin_failed").back();
+  CHECK(e.fields["stage"] == "connecting");
+  CHECK(e.fields["reason"].get<std::string>().find("iRetCode=10") != std::string::npos);
+}
+
 TEST_CASE("client exit and stale executor are drops") {
   Rig r;
   r.client.pid = 42;

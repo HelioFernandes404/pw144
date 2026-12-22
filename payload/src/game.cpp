@@ -333,6 +333,52 @@ bool dialogVisible(const char* dialog) {
   return f && f(d);
 }
 
+namespace {
+int i32(std::uint32_t address) { return static_cast<int>(u32(address)); }
+int u8(std::uint32_t address) { return readable(address, 1) ? *reinterpret_cast<volatile std::uint8_t*>(address) : 0; }
+
+// Index of the character called `role` (case-insensitive, as the Client compares it); -1 if absent.
+int roleIndex(std::uint32_t ui, int count, const char* role) {
+  wchar_t wanted[64];
+  int n = MultiByteToWideChar(CP_UTF8, 0, role, -1, wanted, 64) - 1;  // without the terminator
+  if (n <= 0) return -1;
+  std::uint32_t roles = u32(ui + off::login_ui::roles);
+  for (int i = 0; roles && i < count; ++i) {
+    std::uint32_t r = roles + static_cast<std::uint32_t>(i) * off::constants::login::role_stride;
+    std::uint32_t begin = u32(r + off::login_role::name_begin), end = u32(r + off::login_role::name_end);
+    if (end < begin || (end - begin) / 2 != static_cast<std::uint32_t>(n) || !readable(begin, end - begin)) continue;
+    if (_wcsnicmp(reinterpret_cast<const wchar_t*>(begin), wanted, static_cast<std::size_t>(n)) == 0) return i;
+  }
+  return -1;
+}
+}  // namespace
+
+bool loginState(const char* role, std::string& result, std::string& error) {
+  if (!verified) return (error = "unverified build"), false;
+  std::uint32_t game = u32(off::globals::game);
+  std::uint32_t run = game ? u32(game + off::game::player_manager) : 0;
+  std::uint32_t holder = run ? u32(run + off::player_manager::ui_holder) : 0;
+  std::uint32_t ui = holder ? u32(holder + off::ui_holder::manager) : 0;
+  if (!ui) return (error = "no UI manager"), false;
+  if (u32(holder + off::ui_holder::kind) != 0) return (result = "login 0"), true;  // in-game UI
+
+  namespace dl = off::login_dialogs;
+  auto list = reinterpret_cast<std::uint32_t>(dialogByName(reinterpret_cast<void*>(ui), "Win_LoginServerList"));
+  std::uint32_t box = list ? u32(list + dl::server_listbox) : 0;
+  std::uint32_t select = u32(ui + off::login_ui::select_dialog);
+  int roles = i32(ui + off::login_ui::role_count);
+  if (roles < 0 || roles > 64) roles = 0;
+  char buf[160];
+  std::snprintf(
+      buf, sizeof buf, "login 1 %d %d %d %d %d %d %d %d %d %d %d %d %d %d", dialogVisible("Win_LoginServerList") ? 1 : 0,
+      box ? i32(box + dl::listbox_cur) : -1, box ? i32(box + dl::listbox_count) : 0, i32(off::globals::login_selected_server),
+      dialogVisible("Win_Login") ? 1 : 0, dialogVisible("Win_LoginWait") ? 1 : 0, dialogVisible("Win_PwdHint") ? 1 : 0,
+      dialogVisible("Win_Manage") ? 1 : 0, u8(ui + off::login_ui::roles_ready), roles, i32(ui + off::login_ui::selected_role),
+      u8(ui + off::login_ui::entering), roleIndex(ui, roles, role), select ? i32(select + dl::select_page) : 0);
+  result = buf;
+  return true;
+}
+
 bool requestMapMines(int xMin, int zMin, int xMax, int zMax, std::string& error) {
   if (!verified || !host()) return (error = "not in world"), false;
   if (!(u32(kServerFeatures) & 0x40)) return (error = "server has no map Mines feature"), false;

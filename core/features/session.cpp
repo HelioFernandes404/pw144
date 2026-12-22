@@ -12,6 +12,10 @@ bool isDisconnectMarker(const std::string& l) {
   return l.find("OnLinkBroken") != std::string::npos || l.find("EVENT_DISCONNECT") != std::string::npos;
 }
 
+bool isClientStartMarker(const std::string& l) { return l.find("Build version") != std::string::npos; }
+
+bool isLoginErrorMarker(const std::string& l) { return l.find("OutputLinkSevError") != std::string::npos; }
+
 SessionSupervisor::SessionSupervisor(SessionConfig config, ClientControl& control, observability::EventBus& bus,
                                      const platform::Clock& clock, bool observeOnly)
     : c_(std::move(config)), control_(control), bus_(bus), clock_(clock), observe_(observeOnly) {
@@ -39,13 +43,22 @@ void SessionSupervisor::startLogin() {
   control_.closeClient();
   ++attempts_;
   pid_.reset();
-  sawInWorld_ = false;
+  sawInWorld_ = sawClientStart_ = false;
+  loginStage_.clear();
   control_.launch();
   auto now = clock_.monoMs();
   loginStartMs_ = now;
   nextClickMs_ = now + c_.firstChooseClickMs;
   state_ = State::LoggingIn;
   bus_.emit(ev::ClientLaunched{attempts_, ""});
+}
+
+void SessionSupervisor::loginFailed(const std::string& reason) {
+  control_.closeClient();
+  int wait = c_.backoffS[std::min<std::size_t>(static_cast<std::size_t>(std::max(attempts_ - 1, 0)), c_.backoffS.size() - 1)];
+  retryAtMs_ = clock_.monoMs() + std::int64_t{wait} * 1000;
+  state_ = State::Backoff;
+  bus_.emit(ev::SessionReloginFailed{attempts_, wait, loginStage_, reason});
 }
 
 void SessionSupervisor::dropped(const std::string& reason, const std::string& detail) {
@@ -69,8 +82,11 @@ void SessionSupervisor::tick(const std::vector<std::string>& ecLines, bool execu
   auto now = clock_.monoMs();
   if (executorAlive) lastExecutorMs_ = now;
   bool inWorldLine = false, dropLine = false;
-  std::string dropDetail;
+  std::string dropDetail, loginError;
   for (auto& l : ecLines) {
+    if (isClientStartMarker(l)) sawClientStart_ = true;
+    // Before this Client's own first lines, an error is a leftover of the previous one.
+    if (sawClientStart_ && isLoginErrorMarker(l)) loginError = l.substr(0, 200);
     if (isDisconnectMarker(l)) {
       dropLine = true;
       dropDetail = l.substr(0, 200);
@@ -110,18 +126,15 @@ void SessionSupervisor::tick(const std::vector<std::string>& ecLines, bool execu
         attempts_ = 0;
         break;
       }
+      if (!loginError.empty()) {  // the Client stays on an error box: retry now, not at the timeout
+        loginFailed(loginError);
+        break;
+      }
       if (now >= nextClickMs_) {
         control_.clickChoose();  // autologin sometimes clicks too early
         nextClickMs_ = now + c_.chooseClickEveryMs;
       }
-      if (now - loginStartMs_ > c_.loginTimeoutMs) {
-        control_.closeClient();
-        int wait =
-            c_.backoffS[std::min<std::size_t>(static_cast<std::size_t>(std::max(attempts_ - 1, 0)), c_.backoffS.size() - 1)];
-        retryAtMs_ = now + std::int64_t{wait} * 1000;
-        state_ = State::Backoff;
-        bus_.emit(ev::SessionReloginFailed{attempts_, wait});
-      }
+      if (now - loginStartMs_ > c_.loginTimeoutMs) loginFailed("timeout");
       break;
     }
     case State::InWorld: {
@@ -148,6 +161,7 @@ nlohmann::json SessionSupervisor::status() const {
   nlohmann::json j = {{"state", stateName(state_)}, {"ready", ready()}, {"attempts", attempts_}};
   if (pid_) j["pid"] = *pid_;
   if (state_ == State::InWorld) j["in_world_s"] = (now - inWorldMs_) / 1000;
+  if (state_ == State::LoggingIn && !loginStage_.empty()) j["login_stage"] = loginStage_;
   if (state_ == State::Backoff) j["retry_in_s"] = (retryAtMs_ - now) / 1000;
   if (downSinceMs_) j["down_s"] = (now - downSinceMs_) / 1000;
   if (!lastDropReason_.empty()) j["last_drop"] = lastDropReason_;

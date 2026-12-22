@@ -870,6 +870,16 @@ The Client reached the game world after a login. Component: `session`.
 | `attempt` | int |
 | `login_ms` | int |
 
+## `session.login_stage`
+
+The login reached another screen (stage) and what the Daemon does there (action, empty = waits). Component: `session`.
+
+| Field | Type |
+|---|---|
+| `stage` | string |
+| `action` | string |
+| `login_ms` | int |
+
 ## `session.relogin_failed`
 
 A relogin attempt did not reach the world in time. Component: `session`.
@@ -878,6 +888,8 @@ A relogin attempt did not reach the world in time. Component: `session`.
 |---|---|
 | `attempt` | int |
 | `retry_in_s` | int |
+| `stage` | string |
+| `reason` | string |
 
 ## `session.restored`
 

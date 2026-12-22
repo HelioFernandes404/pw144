@@ -1,6 +1,7 @@
 #pragma once
 // Session supervisor: keeps the Account in the world 24h. Launches the Client (native
-// autologin), clicks "Escolher" on the server list, detects in-world / disconnect markers in
+// autologin; the login screens are driven by features/login.h, or by clicking "Escolher" when
+// the executor is the Bridge), detects in-world / disconnect markers in
 // EC.log (re/notes/session-markers.md) and relogs with backoff forever (60/120/300/600 s).
 #include "observability/event_bus.h"
 #include "platform/clock.h"
@@ -47,9 +48,12 @@ class SessionSupervisor {
   nlohmann::json status() const;
   // External request (CLI) to relog now.
   void requestRelog(const std::string& reason);
+  // Which login screen is up (features/login.h), for status and failure reports.
+  void setLoginStage(const std::string& stage) { loginStage_ = stage; }
 
  private:
   void startLogin();
+  void loginFailed(const std::string& reason);
   void dropped(const std::string& reason, const std::string& detail);
 
   SessionConfig c_;
@@ -62,11 +66,14 @@ class SessionSupervisor {
   int attempts_ = 0;
   std::int64_t loginStartMs_ = 0, nextClickMs_ = 0, retryAtMs_ = 0, inWorldMs_ = 0, downSinceMs_ = 0;
   std::int64_t lastExecutorMs_ = 0;
-  bool sawInWorld_ = false;
+  bool sawInWorld_ = false, sawClientStart_ = false;
+  std::string loginStage_;
   std::string lastDropReason_;
 };
 
 bool isInWorldMarker(const std::string& line);
 bool isDisconnectMarker(const std::string& line);
+bool isClientStartMarker(const std::string& line);
+bool isLoginErrorMarker(const std::string& line);  // the server refused or dropped the login
 
 }  // namespace tcg::features

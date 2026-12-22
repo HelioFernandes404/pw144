@@ -24,3 +24,11 @@ Frames over 1 MiB close the connection.
   one per window message, so `SetItemText` and `OnCommand` never share a frame.
 - Native calls: [re/notes/native-calls.md](../../re/notes/native-calls.md).
 - The Daemon treats the Payload as dead when no `state` arrives for 5 s.
+
+## `loginstate [role]`
+
+Read-only; the state frame's result is `login 0` when the in-game UI is up, else `login 1` and, space
+separated: server list visible, its selected line, its line count, saved server index, login page
+visible, "connecting" visible, password hint visible, character list visible, roles received, role
+count, selected role, entering the world, index of `role` (-1 absent), first role of the page.
+`features::LoginDriver` turns it into dialog commands ([login-dialogs.md](../../re/notes/login-dialogs.md)).

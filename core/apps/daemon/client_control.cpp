@@ -70,13 +70,8 @@ void WineClient::closeClient() {
 }
 
 void WineClient::clickChoose() {
-  if (native_) {
-    native_->dialogCommand("Win_LoginServerList", "confirm");
-    // "Lembre-se: troque sua senha" (CDlgPwdHint) on the character list blocks the autologin's
-    // Enter; its IDCANCEL/IDOK both just close it (command map 0x43f9b0; re/notes/login-dialogs.md).
-    native_->dialogCommand("Win_PwdHint", "IDCANCEL");
-  } else
-    platform::clickWindow(c_.windowClass, c_.chooseX, c_.chooseY);
+  if (c_.executor == config::AccountConfig::Executor::Payload) return;
+  platform::clickWindow(c_.windowClass, c_.chooseX, c_.chooseY);
 }
 
 }  // namespace tcg::daemon

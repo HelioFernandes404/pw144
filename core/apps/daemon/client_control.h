@@ -12,13 +12,11 @@ class WineClient final : public features::ClientControl {
   int launch() override;
   std::optional<int> clientPid() override;
   void closeClient() override;
-  // Payload: the server list's own "confirm" command (works on a hidden workspace). Bridge: the
-  // Lua Bridge is not loaded before login, so the pre-existing synthetic click remains.
+  // Bridge only: the Lua Bridge is not loaded before login, so the pre-existing synthetic click
+  // remains. With the Payload, features::LoginDriver drives the login screens instead.
   void clickChoose() override;
-  void useNative(features::ActionExecutor* exec) { native_ = exec; }
 
  private:
-  features::ActionExecutor* native_ = nullptr;
   const config::AccountConfig& c_;
   int launcher_ = 0;
 };

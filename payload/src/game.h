@@ -35,6 +35,9 @@ bool setStatusPoints(int vit, int intel, int str, int agi, std::string& error);
 bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error);
 bool dialogCommand(const char* dialog, const char* command, std::string& error);
 bool dialogVisible(const char* dialog);
+// Read-only: which login screen is up (docs/protocol/payload.md, "loginstate"). `role` = the
+// character to look for in the list ("" = none).
+bool loginState(const char* role, std::string& result, std::string& error);
 // Native jump (ECMSG 0x121, as the space bar posts it) and a downward ground/water probe at (x, y, z).
 bool jump(std::string& error);
 // Takeoff / land: the Client's own flight toggle (host_cmd_fly: use-item of equip slot 12); the

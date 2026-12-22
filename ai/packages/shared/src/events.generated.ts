@@ -617,10 +617,19 @@ export interface SessionInWorld {
   login_ms: number;
 }
 
+/** The login reached another screen (stage) and what the Daemon does there (action, empty = waits). */
+export interface SessionLoginStage {
+  stage: string;
+  action: string;
+  login_ms: number;
+}
+
 /** A relogin attempt did not reach the world in time. */
 export interface SessionReloginFailed {
   attempt: number;
   retry_in_s: number;
+  stage: string;
+  reason: string;
 }
 
 /** Back in the world after a disconnect. */
@@ -771,6 +780,7 @@ export interface EventMap {
   "route.waypoint_skipped": RouteWaypointSkipped;
   "session.disconnected": SessionDisconnected;
   "session.in_world": SessionInWorld;
+  "session.login_stage": SessionLoginStage;
   "session.relogin_failed": SessionReloginFailed;
   "session.restored": SessionRestored;
   "solver.connected": SolverConnected;
@@ -870,6 +880,7 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "route.waypoint_skipped": "gathering",
   "session.disconnected": "session",
   "session.in_world": "session",
+  "session.login_stage": "session",
   "session.relogin_failed": "session",
   "session.restored": "session",
   "solver.connected": "challenge",

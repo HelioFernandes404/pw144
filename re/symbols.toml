@@ -119,6 +119,7 @@ camera = { offset = 0xac, type = "ptr", status = "confirmed" }
 [structs.player_manager]
 status = "confirmed"
 [structs.player_manager.fields]
+ui_holder = { offset = 0x10, type = "ptr", status = "confirmed", note = "active UI manager holder; re/notes/login-dialogs.md" }
 world = { offset = 0x14, type = "ptr", status = "confirmed" }
 host  = { offset = 0x28, type = "ptr", status = "confirmed" }
 
@@ -610,6 +611,51 @@ address   = 0x50b650
 signature = "bool __thiscall CECHostPlayer::CanDo(int what /*0 sit, 2 melee, 8 skill, 9 item, 0x12 select*/)"
 status    = "confirmed"
 found_by  = "callers 0x57bc10 / 0x5107e0; live: CanDo(0) true before a successful sit"
+
+# Login screens (re/notes/login-dialogs.md): asm/decomp of 0x76e8f0, 0x805bb0, 0x805d30, 0x7718b0.
+[globals.login_selected_server]
+address = 0x0108b480
+type    = "i32"
+status  = "confirmed"
+note    = "server list singleton (0x811e40) +0x10: index of the current server, -1 none; re/notes/login-dialogs.md"
+
+[structs.ui_holder]
+status = "confirmed"
+note   = "game run +0x10; owns the active AUIManager; re/notes/login-dialogs.md"
+[structs.ui_holder.fields]
+manager = { offset = 0x08, type = "ptr", status = "confirmed", note = "what get_aui_manager returns" }
+kind    = { offset = 0x0c, type = "u32", status = "confirmed", note = "0 = login UI (CECLoginUIMan), 1 = in-game UI" }
+
+[structs.login_ui]
+status = "confirmed"
+note   = "CECLoginUIMan; re/notes/login-dialogs.md"
+[structs.login_ui.fields]
+selected_role = { offset = 0x1140, type = "i32", status = "confirmed", note = "index in the role list, -1 none" }
+roles         = { offset = 0x1144, type = "ptr", status = "confirmed", note = "array of login_role" }
+role_count    = { offset = 0x1150, type = "i32", status = "confirmed" }
+select_dialog = { offset = 0x13fc, type = "ptr", status = "confirmed", note = "Win_Select (CDlgSelect)" }
+roles_ready   = { offset = 0x140c, type = "u8", status = "confirmed", note = "set when the last role arrived (0x8c3980)" }
+entering      = { offset = 0x140d, type = "u8", status = "confirmed", note = "set by enter-world 0x7712a0, cleared by 0x80a3c0" }
+
+[structs.login_role]
+status = "confirmed"
+note   = "0xac bytes each; re/notes/login-dialogs.md"
+[structs.login_role.fields]
+name_begin = { offset = 0x18, type = "ptr", status = "confirmed", note = "UTF-16, not terminated" }
+name_end   = { offset = 0x1c, type = "ptr", status = "confirmed" }
+
+[structs.login_dialogs]
+status = "confirmed"
+note   = "fields of two dialogs; re/notes/login-dialogs.md"
+[structs.login_dialogs.fields]
+server_listbox = { offset = 0x254, type = "ptr", status = "confirmed", note = "in Win_LoginServerList" }
+select_page    = { offset = 0x250, type = "i32", status = "confirmed", note = "in Win_Select: first role index of the page" }
+listbox_cur    = { offset = 0x14c, type = "i32", status = "confirmed", note = "in a list box: selected line" }
+listbox_count  = { offset = 0x188, type = "i32", status = "confirmed", note = "in a list box" }
+
+[constants.login]
+status      = "confirmed"
+role_stride = 0xac
 
 [constants.aui_slot]
 status           = "confirmed"

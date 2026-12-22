@@ -169,6 +169,12 @@ void runOne() {
     lock();
     gLastResult = r;
     unlock();
+  } else if (verb == "loginstate") {
+    std::string r;
+    ok = tcg::payload::loginState(arg(2), r, error);
+    lock();
+    gLastResult = r;
+    unlock();
   } else if (verb == "stop")
     ok = tcg::payload::stopMove(error);
   else if (verb == "settext" && f.size() >= 4)
