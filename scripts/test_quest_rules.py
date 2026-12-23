@@ -77,6 +77,14 @@ class Lessons(Case):
         self.assertTrue(c.said("LESSON failed"))
 
 
+class Land(Case):
+    def test_on_top_of_an_npc_it_has_landed(self):
+        c = self.char(pos=(100.0, 0.0))
+        c.y, c.env = c.ground + 280, 2
+        c.do_land = lambda *w: c.__dict__.update(y=c.ground + 2.3, env=0)  # helioep at 470,568, 2026-12-23
+        self.assertLess(self.took(c.q.land), 5)
+
+
 class Pvp(Case):
     def mode(self, level, args=("--pvp",), answers=True):
         c, flag = self.char(args=args), [0]
@@ -235,6 +243,51 @@ class Stone(Case):
         self.assertEqual(c.q.easiest([(-300, 0), (420, 0)]), (420, 0))
         c.take(STONE, 10)
         self.assertEqual(c.q.easiest([(-300, 0), (420, 0)]), (-300, 0))
+
+
+class Wings(Case):
+    """Trips compared in seconds, the climb to a plateau counted (user, 2026-12-23)."""
+
+    def flyer(self, *waypoints, **has):
+        self.w.waypoints = list(waypoints)
+        c = Char(self.w, wings=True)
+        for k, v in has.items():
+            setattr(c, k, v)
+        c.give(STONE, 20)
+        return c
+
+    def test_a_stone_when_it_saves_30_s(self):
+        c = self.flyer(("Vila", 400, 0))
+        self.assertFalse(c.q.stone((300, 0)))  # 80 s; by stone 12 + 40
+        self.assertTrue(c.q.stone((400, 0)))  # 100 s; by stone 12
+        self.assertEqual(c.bag(STONE), 19)
+
+    def test_the_climb_counts(self):
+        c = self.flyer(("Vale", 150, 0), ("Platô", 0, 200))
+        c.q.GROUND.update({(150.0, 0.0): 200, (0.0, 200.0): 450, (150.0, 100.0): 450})
+        self.assertTrue(c.q.stone((150.0, 100.0)))  # the valley is nearer, but 250 m below it
+        self.assertEqual((c.x, c.z), (0, 200))
+
+    def test_hands_in_to_the_npc_beside_a_waypoint(self):
+        c = self.flyer(("Vila", 2000, 0))
+        c.q.SPAWNS[TAKER] = [(-600.0, 0.0), (2010.0, 0.0)]
+        c.q.GROUND.update({(-600.0, 0.0): 200, (2010.0, 0.0): 200})
+        self.w.npc(TAKER, 2010, 0)
+        done = []
+        c.do_taskreturn = lambda *w: done.append(c.x)
+        c.q.at_npc(TAKER, lambda: bool(done), "taskreturn", 1, 0)
+        self.assertGreater(done[0], 1900)
+
+
+    def test_a_monster_never_selected_is_alive(self):
+        c = self.flyer()
+        at, f = 0x20000000, sim.SYM["structs"]["npc"]["fields"]
+        put = lambda k, v: self.w.poke(at + f[k]["offset"], sim.struct.pack("<I", v))
+        c.q.OBJECT[7] = at
+        put("id", 7)
+        self.assertGreater(c.q.air_foe(7)[1], 0)  # the server has not said its HP yet
+        put("max_hp", 6130)
+        self.assertEqual(c.q.air_foe(7)[1], 0)
 
 
 class NoWay(Case):
@@ -828,6 +881,10 @@ class Together(Case):
 
 
 MUTANTS = (  # what breaks, where in the source, by what, the test that must fail
+    ("the climb is forgotten", "CLIMB_S * climb", "0", Wings, "test_the_climb_counts"),
+    ("the nearest NPC, whatever the stones", "p = easiest(SPAWNS[tid])", "pass", Wings, "test_hands_in_to_the_npc_beside_a_waypoint"),
+    ("HP not told yet is dead", 'if u32(obj + off("npc", "max_hp")) else UNKNOWN_HP', "", Wings, "test_a_monster_never_selected_is_alive"),
+    ("landed only below 2 m", 's["motion"]["env"] == 0 or s["position"][1] < s["motion"]["ground"] + 2', 's["position"][1] < s["motion"]["ground"] + 2', Land, "test_on_top_of_an_npc_it_has_landed"),
     ("clear_foes hunts the attackers' own kind", "here=True, monsters=NOTHING)", "here=True, monsters=sorted(foes))", ClearFoes, "test_kills_the_attacker_and_leaves_its_quiet_kin"),
     ("the same, in the whole quest", "here=True, monsters=NOTHING)", "here=True, monsters=sorted(foes))", Together, "test_count_done_quiet_kin_near_stone_wanted_partner_at_the_npc"),
     ("a stone must save 300 m", "STONE_SAVES = 150", "STONE_SAVES = 300", Stone, "test_only_when_it_saves_150_m"),

@@ -50,3 +50,9 @@ text = "O cultivo 3 libera Carícia do Vento 129, Maestria de Metal 11, Explosã
 source = "game-data"
 date = 2026-12-23
 ref = "re/data/skill-learning.jsonl"
+
+[caca-aerea]
+names = ["LP", "LEP"]
+text = "A LP mata lobos voadores de nível 40 em cerca de 16 s cada, parada no ar, sem poção e sem risco de grupo: as 10 da missão 2186 levaram 4 min."
+source = "live"
+date = 2026-12-23

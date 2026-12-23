@@ -10,7 +10,7 @@ skipped and reported. Talks straight to the Daemon's socket, so rebuilding tcg o
 not break a run. It never spends gold, teleports only with --stones, and spends attribute points only with --points; it flies long trips.
 Stop: touch runs/account-N/quest-run.stop    Log: runs/account-N/quest-run.log (also stdout)
 """
-import subprocess, argparse, json, math, socket, struct, sys, time, tomllib
+import subprocess, argparse, functools, json, math, socket, struct, sys, time, tomllib
 import fcntl
 import os
 import threading
@@ -618,7 +618,8 @@ def land():
     payload("land")
     s = state()
     up = s["position"][1] - s["motion"]["ground"]
-    wait(lambda s: s["position"][1] < s["motion"]["ground"] + 2, max(15, up / 3))
+    # on top of an NPC it stands 2.3 m over the ground, and waited out the whole time limit (helioep at 470,568, 2026-12-23)
+    wait(lambda s: s["motion"]["env"] == 0 or s["position"][1] < s["motion"]["ground"] + 2, max(15, up / 3))
     time.sleep(1)
 
 
@@ -926,6 +927,34 @@ STONE, STONE_SAVES, STONES_KEPT = 33916, 500, 10  # item; metres of flight one m
 if a.walk:
     STONE_SAVES = 150  # 31 s of riding at 4.8 m/s, against 6-20 s for the stone and about 5 to mount again (user, 2026-12-23)
 STONE_FAILS = [0]
+# With wings trips are compared in seconds. Measured on 129 trips of helioep (2026-12-22 and 23): flying or by the Daemon 20 s + 1 s
+# for each 5 m; up to a plateau 250 m higher 45 s more; a stone 6 s and as much to land, stop and load. At least 30 s must be saved.
+TRIP_S, TRIP_MPS, CLIMB_S, STONE_S, STONE_SAVES_S = 20, 5.0, 0.18, 12, 30
+
+
+@functools.lru_cache(None)
+def height(p):
+    """The ground at a known place, or the middle one of the three known heights nearest to it; None: nothing known within 60 m."""
+    if p in GROUND:
+        return GROUND[p]
+    near = sorted((math.dist(p, g), h) for g, h in GROUND.items() if abs(g[0] - p[0]) < 60 and abs(g[1] - p[1]) < 60)[:3]
+    return sorted(h for _, h in near)[len(near) // 2] if near else None
+
+
+def trip_s(q, p, y=None):
+    """Seconds from q (at height y) to p with wings."""
+    d, up = math.dist(q, p), height(p)
+    y = height(q) if y is None else y
+    climb = max(0, up - y) if up is not None and y is not None else 0
+    return d / TRIP_MPS if d <= 90 and climb <= 25 else TRIP_S + d / TRIP_MPS + CLIMB_S * climb
+
+
+def by_wings(p, at, known, y=None):
+    """(seconds to p, the waypoint of a stone or None), whichever is quicker."""
+    direct = trip_s(at, p, y)
+    w = min(known, key=lambda w: trip_s(w[2], p), default=None)
+    left = STONE_S + trip_s(w[2], p) if w else math.inf
+    return (left, w) if left + STONE_SAVES_S <= direct else (direct, None)
 
 
 def main_slot(tid):
@@ -946,6 +975,10 @@ def easiest(pts):
     """The point with the shortest trip from here, by stone or not."""
     at = here(state())
     n = min(pts, key=lambda p: math.dist(p, at))
+    if not a.walk and len(pts) > 1:
+        known = ways() if a.stones and STONE_FAILS[0] < 4 and bag(STONE) > STONES_KEPT else []
+        y = state()["position"][1]
+        return min(pts, key=lambda p: by_wings(p, at, known, y)[0])
     if not a.stones or STONE_FAILS[0] >= 4 or math.dist(n, at) < STONE_SAVES or bag(STONE) <= STONES_KEPT:
         return n
     to = [w[2] for w in ways()]
@@ -962,18 +995,27 @@ def close_window():
 def stone(p, stuck=False):
     """One Teleport stone to the activated waypoint nearest to p, when it shortens the trip enough."""
     at = here(state())
-    saves = 0 if stuck else STONE_SAVES
+    saves = 0 if stuck or not a.walk else STONE_SAVES
     if not a.stones or STONE_FAILS[0] >= 4 or math.dist(at, p) < saves:
+        return False
+    y = state()["position"][1]
+    if not a.walk and not stuck and trip_s(at, p, y) < STONE_S + STONE_SAVES_S:
         return False
     known = ways()
     if not known:
         return False
-    name, index, q = min(known, key=lambda w: math.dist(w[2], p))
+    if a.walk or stuck:
+        name, index, q = min(known, key=lambda w: math.dist(w[2], p))
+    else:
+        took, w = by_wings(p, at, known, y)
+        if not w:
+            return False
+        name, index, q = w
     left = math.dist(q, p)
     have, slot = bag(STONE), main_slot(STONE)
     if stuck and left > 60 and left > math.dist(at, p) - 20:
         return False
-    if (not stuck and math.dist(at, p) - left < saves) or have <= STONES_KEPT or slot is None:
+    if (a.walk and not stuck and math.dist(at, p) - left < saves) or have <= STONES_KEPT or slot is None:
         return False
     if state()["motion"]["env"] == 2:
         land()
@@ -981,7 +1023,7 @@ def stone(p, stuck=False):
     dismount()
     payload("stop")
     time.sleep(1.2)
-    log("stone to", name, "-", round(math.dist(at, p)), "m becomes", round(left), "m;", have, "stones")
+    log("stone to", name, "-", round(math.dist(at, p)), "m becomes", round(left), "m;", have, "stones", "" if a.walk or stuck else f"({trip_s(at, p, y):.0f} s becomes {took:.0f} s)")
     hp = raw_state().get("vitals", {}).get("hp", 0)
     for n in range(8):  # refused in combat: it goes once the character is out of it; 5 minutes on foot otherwise (2026-12-23)
         now_hp = raw_state().get("vitals", {}).get("hp", 0)
@@ -995,7 +1037,7 @@ def stone(p, stuck=False):
         while time.time() < until:
             time.sleep(1)
             now = raw_state().get("position")
-            if now and math.dist((now[0], now[2]), q) < (40 if stuck else 250):
+            if now and math.dist((now[0], now[2]), q) < (40 if stuck else min(250, math.dist(at, q) / 2)):  # not where it still stands
                 time.sleep(4)  # the place loads
                 STONE_FAILS[0] = 0
                 J.note("stone", to=name)
@@ -1110,6 +1152,8 @@ def at_npc(tid, done, *verb, gate=None, tries=4):
         raise Skip(f"NPC {tid} has no known place")
     for attempt in range(tries):
         p = min(SPAWNS[tid], key=lambda q: math.dist(q, here(state())))
+        if attempt == 0 and not a.walk:
+            p = easiest(SPAWNS[tid])  # the NPC beside a waypoint may be quicker than the nearest one
         if attempt == 0 or math.dist(p, here(state())) > 90:
             reach(p, 3)
         found = sorted(npcs({tid}), key=lambda n: math.dist(n[1:], here(state())))
@@ -1261,12 +1305,16 @@ AIR_BOSS = set()  # 4359 (Lobo-rei de Hades) was tried once, 2026-12-23: the fli
 AIR = {"potion": 0.0, "mana": 0.0, "guard": 0.0, "cast": 0.0, "ready": {}}
 
 
+UNKNOWN_HP = 1 << 30  # read as dead, 12 wolves around it were left alone for 5 minutes (helioep at 357,455, 2026-12-23)
+
+
 def air_foe(n):
     """(position, HP) of a monster seen by `npcs`; None when it is gone."""
     obj = OBJECT.get(n, 0)
     if not obj or u32(obj + off("npc", "id")) != n:
         return None
-    return struct.unpack("<3f", read(obj + off("world_object", "position"), 12)), struct.unpack("<i", read(obj + off("npc", "cur_hp"), 4))[0]
+    hp = u32(obj + off("npc", "cur_hp")) if u32(obj + off("npc", "max_hp")) else UNKNOWN_HP  # both 0 until its first select
+    return struct.unpack("<3f", read(obj + off("world_object", "position"), 12)), hp
 
 
 def air_care(s):
@@ -2525,7 +2573,8 @@ def main():
                 time.sleep(20)
                 continue
             idle = False
-            t, c = min(fits, key=lambda x: (last.get(x[0], 0), x[0] not in running))
+            # with wings the order of the queue is the route (scripts/quest-plan): what is begun does not jump it
+            t, c = min(fits, key=lambda x: (last.get(x[0], 0), a.walk and x[0] not in running))
         except Died:
             drop_all()  # the trip to a lesson may still run
             continue

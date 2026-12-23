@@ -232,7 +232,8 @@ class Runner:
 class Char:
     """One character, its Daemon, and the runner that plays it (`c.q.<function>`)."""
 
-    def __init__(self, world, account=1, partner=0, args=(), pos=(0.0, 0.0)):
+    def __init__(self, world, account=1, partner=0, args=(), pos=(0.0, 0.0), wings=False):
+        self.wings = wings  # flies (class 7); its flights are not simulated
         self.w, self.account, self.clock = world, account, world.clock
         self.x, self.z, self.y, self.ground, self.env = *pos, 200.0, 200.0, 0
         self.hp = self.max_hp = 1000.0
@@ -259,7 +260,7 @@ class Char:
             CODE[src] = compile(src[:src.rindex("\nmain()")] + "\n", str(HERE / "quest-run"), "exec")
         run = self.w.root / f"runs/account-{self.account}"
         (run / "coord_data.txt").write_text("".join(f"{t} world {x} 200 {z}\n" for t, (x, z) in self.w.npcs.items()))
-        argv = ["quest-run", "--account", str(self.account), "--cls", "4", "--walk", "--fast", "--stones", "--points", *map(str, args)]
+        argv = ["quest-run", "--account", str(self.account), *(("--cls", "7", "--ride") if self.wings else ("--cls", "4", "--walk", "--fast")), "--stones", "--points", *map(str, args)]
         q = {"__file__": str(self.w.root / "scripts/quest-run"), "__name__": "quest_run", "print": lambda *a, **k: None}
         clock = types.SimpleNamespace(time=self.clock.time, sleep=self.clock.sleep, localtime=time.localtime,
                                       strftime=lambda f, t=None: time.strftime(f, t or time.localtime(self.clock.now)))

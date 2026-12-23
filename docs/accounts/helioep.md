@@ -2,20 +2,17 @@
 
 Class 7 (LP). Rules: `tcg know lp`, `tcg know compras`. Its logs and builds are in `/home/helio/pw144-b`.
 
-## State, 2026-12-23 15:50
-- Client, Daemon and keep-daemon of account 4 are closed (user asked). Accounts 1, 2, 3 were not touched.
-- Level 51, cultivation 3 done. Cultivation 4: only 990 is left, accepted, at step 991.
-  991: take item 3277 (in the task pack) to NPC 3272 at 337,904. 992: back to NPC 3288 at 470,568.
-- Last position 329,974, open field. It died at 330,958 at 15:44, riding from Vila da Avalanche (325,973) to 337,904;
-  the killer is unknown. Suggestion: fly that stretch.
-- Gold 298,559. Seen in the bag: 84 potions 1801, and 1805 and 1809 (100 each before the boss fight, not recounted).
+## State, 2026-12-23 19:46
+- Playing, from front B (`b/up-lp`). Level 51, about 9,000 exp from 52. Cultivation 4 quests handed in (990 at 19:24), 2186 too.
+- Queue: 1597 (only to hand in), then 1486, 1492, 1487: quiet targets, chosen with `scripts/quest-plan 4 --cls 7`.
+- Waiting for the user: the reward stone of 1341 (72,000 exp, opens 1342), and gold for potions (650 left of the 20,000).
+- 1518, 1519 and 22409 are left out until there are strong potions: they killed it.
 
 ## Resume (only when the user asks)
     cd /home/helio/pw144-b
     setsid nohup scripts/keep-daemon 4 $PWD/build/keep/walk/tcgd $PWD/config/accounts/4.toml >> runs/account-4/keep-daemon.out 2>&1 < /dev/null &
     # once in the world:
     setsid nohup scripts/quest-run --account 4 --cls 7 --points --ride --stones --queue runs/account-4/quest-queue.txt >> runs/account-4/quest-run.out 2>&1 < /dev/null &
-- The queue already ends in 990.
 - Rules in `tcg know rules/compras`: gold needs the user's ok each time (skill lessons are released); the user picks the gear.
 
 ## Known limits
