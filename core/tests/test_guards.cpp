@@ -47,9 +47,7 @@ TEST_CASE("guards: the way back is not a home, and who still stands there is kno
   see(g, 30, 0, 0);
   see(g, 3, kSelf, 1000);
   see(g, 5, game::Monster::kNoTarget, 10'000);  // gave up
-  CHECK(g.standing({0, 0}, 10'000));
   see(g, 5, kSelf, 11'000);
   CHECK(g.home({0, 0}, 11'000) == Guards::Home::Far);
   see(g, 29, game::Monster::kNoTarget, 20'000);
-  CHECK_FALSE(g.standing({0, 0}, 20'000));
 }

@@ -148,6 +148,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     if (t.ready) hostMonitor.tick(world.vitals, world.inventory);
     if (hostMonitor.takeRelogRequest()) session.requestRelog("still dead after revive attempts");
     activity->tick(world, t);
+    if (activity->takeRelogRequest()) session.requestRelog("stuck on the Route");
 
     if (clock.monoMs() >= nextSnapshotMs) {
       auto s = status();

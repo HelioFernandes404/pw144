@@ -150,7 +150,7 @@ fields = [["on", "bool"], ["reason", "string"], ["left_m", "float"], ["charge_s"
 
 [events."route.evade"]
 component = "gathering"
-description = "Attacked on the ground during a Route: the character flies up, hovers until the monster gives up (hover_s), then lands and goes back to the Mine. reason: hit, cancelled (the hit ended the gather), low_hp, targeted (left before the hit) or guarded (back from the wait, the monster still stands there). home: where its attackers live, near or far from the Mine, or unknown. back: it waits up there and tries the Mine again; false: given up. next_s: expected seconds of the best other Mine then (999: none), weighed against the wait."
+description = "Attacked on the ground during a Route: the character flies up, hovers until the monster gives up (hover_s), then lands and goes back to the Mine. reason: hit, cancelled (the hit ended the gather), low_hp or targeted (left before the hit). home: where its attackers live, near or far from the Mine, or unknown. back: it goes back to the same Mine (only without watch_monsters); false: given up. next_s: expected seconds of the best other Mine then (999: none)."
 fields = [["session_id", "string"], ["tid", "uint"], ["name", "string"], ["hp", "int"], ["lost", "int"],
           ["evades", "int"], ["reason", "string"], ["home", "string"], ["back", "bool"], ["next_s", "float"]]
 
@@ -160,10 +160,10 @@ description = "A hit during a gather and what it did: cancelled it or not. tid: 
 fields = [["tid", "uint"], ["lost", "int"], ["cancelled", "bool"], ["distance_m", "float"], ["home", "string"],
           ["attackers", "int"], ["kind", "string"]]
 
-[events."route.reset"]
+[events."route.stuck"]
 component = "gathering"
-description = "End of a second try of a Mine after waiting up there for its monster to go home."
-fields = [["session_id", "string"], ["tid", "uint"], ["monster", "uint"], ["gathered", "bool"]]
+description = "On its way, yet in the same place for 30 s: the Daemon logs in again (at most every 10 min). held: the Client still had it in a gather it left."
+fields = [["session_id", "string"], ["x", "float"], ["z", "float"], ["still_s", "int"], ["held", "bool"], ["phase", "string"]]
 
 [events."route.fallback"]
 component = "gathering"

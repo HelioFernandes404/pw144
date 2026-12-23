@@ -19,6 +19,7 @@ class GatherActivity final : public Activity {
   std::optional<nlohmann::json> handle(const Command& c, const World& world) override;
   void describe(nlohmann::json& status) const override;
   bool drivesCharacter() const override { return wanted_; }
+  bool takeRelogRequest() override { return gathering_.takeRelogRequest(); }
   void shutdown() override { gathering_.stop(); }
 
  private:

@@ -8,7 +8,7 @@ runs/account-N/route.db) for queries of your own, and prints a summary. Tables:
   visits      one try of a Mine (event route.visit; source 'old' = rebuilt from logs without it, fewer columns)
   candidates  the nearest Mines at each decision, the chosen one included (chosen = 1), with their state
   evades      each time it left a Mine to its monsters; back = 1: it waited to try again, outcome = how that visit ended
-  mob_hits    each hit during a gather, by the kind that had the character as target; resets: the second tries
+  mob_hits    each hit during a gather, by the kind that had the character as target
   rivals      each Mine left to another player
   attacks     each burst of hits; attack_monsters: the monsters near it (suspects, not proven attackers)
 Seconds of a visit that held a Challenge, or a wait for a respawn (available = 0), are left out of rates.
@@ -31,7 +31,6 @@ create table attacks(id integer primary key, ts real, decision_id text, place te
   monsters_read int, monsters_near int);
 create table evades(ts real, tid int, reason text, home text, back int, lost int, outcome text);
 create table mob_hits(ts real, tid int, lost int, cancelled int, distance_m real, home text, attackers int, kind text);
-create table resets(ts real, tid int, monster int, gathered int);
 create table rivals(ts real, tid int, x real, z real, kind text, player_m real, player_s real, our_m real, our_s real);
 create table attack_monsters(attack_id int, tid int, level int, distance_m real, above_m real);
 """
@@ -102,8 +101,6 @@ def load(db, run_dir, since):
             put("evades", (e["t"], e["tid"], e.get("reason"), e.get("home"), e.get("back"), e["lost"], None))
         elif name == "route.mob_hit":
             put("mob_hits", [e["t"]] + [e[k] for k in ("tid", "lost", "cancelled", "distance_m", "home", "attackers", "kind")])
-        elif name == "route.reset":
-            put("resets", (e["t"], e["tid"], e["monster"], e["gathered"]))
         elif name == "route.rival":
             put("rivals", [e["t"]] + [e[k] for k in ("tid", "x", "z", "kind", "player_m", "player_s", "our_m", "our_s")])
         elif name == "route.visit":
@@ -172,13 +169,11 @@ def report(db):
     table("Hit during the visit, and still", ["hits", "ticks", "outcome", "reason", "visits", "avg_s"],
           q("select min(hits,3), min(ticks,3), outcome, reason, count(*), avg(total_s) from visits where source='visit' "
             f"and {clean} and hits+coalesce(ticks,0)>0 group by 1,2,3,4 order by 5 desc limit 14"))
-    table("Left to its monsters (back = 1: waited, then tried once more)", ["reason", "home", "back", "times", "gathered", "avg_lost"],
+    table("Left to its monsters (back = 1: tried once more, until 2026-12-23)", ["reason", "home", "back", "times", "gathered", "avg_lost"],
           q("select reason, home, back, count(*), sum(outcome='gathered'), avg(lost) from evades group by 1,2,3 order by 4 desc"))
     table("Hits during a gather (attackers = 1: learned)", ["monster", "name", "kind", "hits", "cancelled", "avg_lost", "near_home"],
           q("select tid, mob(tid), (select kind from mob_hits k where k.tid=m.tid order by ts desc limit 1), count(*), sum(cancelled), "
             "avg(lost), sum(home='near') from mob_hits m where attackers=1 group by tid order by 4 desc"))
-    table("Second tries after the wait", ["monster", "name", "times", "gathered"],
-          q("select monster, mob(monster), count(*), sum(gathered) from resets group by 1 order by 3 desc"))
     table("Mines left to other players", ["kind", "times", "player_m", "our_m"],
           q("select kind, count(*), avg(player_m), avg(our_m) from rivals group by 1"))
     table("Expected against real seconds (gathered)", ["expected_s", "visits", "avg_expected", "avg_real"],

@@ -791,7 +791,7 @@ Why this Mine: where the character was ([x, y, z]), the chosen Mine with its exp
 
 ## `route.evade`
 
-Attacked on the ground during a Route: the character flies up, hovers until the monster gives up (hover_s), then lands and goes back to the Mine. reason: hit, cancelled (the hit ended the gather), low_hp, targeted (left before the hit) or guarded (back from the wait, the monster still stands there). home: where its attackers live, near or far from the Mine, or unknown. back: it waits up there and tries the Mine again; false: given up. next_s: expected seconds of the best other Mine then (999: none), weighed against the wait. Component: `gathering`.
+Attacked on the ground during a Route: the character flies up, hovers until the monster gives up (hover_s), then lands and goes back to the Mine. reason: hit, cancelled (the hit ended the gather), low_hp or targeted (left before the hit). home: where its attackers live, near or far from the Mine, or unknown. back: it goes back to the same Mine (only without watch_monsters); false: given up. next_s: expected seconds of the best other Mine then (999: none). Component: `gathering`.
 
 | Field | Type |
 |---|---|
@@ -903,17 +903,6 @@ Left the Mine because of a player who attacked before: struck = attacked now, cl
 | `reason` | string |
 | `phase` | string |
 
-## `route.reset`
-
-End of a second try of a Mine after waiting up there for its monster to go home. Component: `gathering`.
-
-| Field | Type |
-|---|---|
-| `session_id` | string |
-| `tid` | uint |
-| `monster` | uint |
-| `gathered` | bool |
-
 ## `route.risk_avoided`
 
 The Route Memory changed the Mine choice: the Mine chosen (tid, x, z) and the one that would have been chosen without it (passed_*). seconds = travel and gathering, extra_s = seconds expected lost to attacks per Mine at that place, passed_visits = faded visits behind its risk. Component: `gathering`.
@@ -985,6 +974,19 @@ A Route Session began (the Route started or resumed after a stop). Component: `g
 | `session_id` | string |
 | `area_vertices` | int |
 | `waypoints` | int |
+
+## `route.stuck`
+
+On its way, yet in the same place for 30 s: the Daemon logs in again (at most every 10 min). held: the Client still had it in a gather it left. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `x` | float |
+| `z` | float |
+| `still_s` | int |
+| `held` | bool |
+| `phase` | string |
 
 ## `route.target_chosen`
 

@@ -25,9 +25,11 @@ struct SimExecutor : test::FakeExecutor {
   std::uint32_t gathering = 0;
   int hold = -1;
   int moves = 0;
+  bool letGo = false;  // the server was told to end the gather
   void moveTo(const platform::Vec3& d) override { go(d); }
   bool flyTo(const platform::Vec3& d) override { return go(d), true; }
-  void stop() override { ++moves, goal.reset(), gathering = 0; }
+  void stop() override { ++moves, goal.reset(), gathering = 0; }  // a gather that runs goes on, as live
+  bool cancelGather() override { return letGo = true; }
   bool holdInput(int sub) override { return hold = sub, true; }
   void gather(std::uint32_t id) override { ++moves, goal.reset(), gathering = id; }
 
@@ -127,13 +129,15 @@ struct World {
     constexpr double kStep = 7.5 * kTickMs / 1000;
     if (barMs) {
       auto it = std::find_if(mines.begin(), mines.end(), [&](auto& m) { return m.mine.id == barMine; });
-      if (exec.gathering != barMine || it->backMs) return endBar();  // another order, or somebody was faster
+      if (std::exchange(exec.letGo, false) || it->backMs) return endBar();  // told to, or somebody was faster
       if (clock.monoMs() - barMs < 8000) return;
       it->backMs = clock.monoMs() + 60'000;
       exec.gathering = 0;
       return endBar();
     }
+    exec.letGo = false;
     if (exec.hold == 8) at.y += float(kStep);
+    if (exec.hold == 9) at.y = std::max(kGround + 1, at.y - float(kStep));
     if (exec.gathering) {
       auto it = std::find_if(mines.begin(), mines.end(), [&](auto& m) { return m.mine.id == exec.gathering; });
       if (it == mines.end() || it->backMs) return void(exec.gathering = 0);  // the Client drops the order
@@ -209,7 +213,8 @@ struct World {
 
   void note(std::size_t fromEvent) {
     auto s = std::to_string(trace.size()) + " " + GatheringEngine::phaseName(engine->phase()) + (paused ? " paused" : "") +
-             (barMs ? " bar" : "") + " hp " + std::to_string(shownHp) + " orders " + std::to_string(exec.moves);
+             (barMs ? " bar" : "") + " at " + std::to_string(int(at.x)) + "," + std::to_string(int(at.y)) + "," +
+             std::to_string(int(at.z)) + " hp " + std::to_string(shownHp) + " orders " + std::to_string(exec.moves);
     for (auto k = fromEvent; k < bus.entries.size(); ++k)
       s += " | " + bus.entries[k].name + " " + bus.entries[k].fields.value("reason", "");
     trace.push_back(s);
@@ -241,15 +246,13 @@ struct World {
 
 // Runs one world and returns what broke, empty when all held.
 struct Totals {
-  int gathered = 0, waits = 0, rivals = 0, givenUp = 0, low = 0, attacks = 0;
+  int gathered = 0, rivals = 0, givenUp = 0, low = 0, attacks = 0;
 };
 
 std::string run(World& w, int ticks, Totals& total) {
   std::int64_t aliveMs = 0;
   std::size_t events = 0;
   int moves = 0;
-  std::map<std::string, int> waitsOf;
-  std::string attempt;
   int cancelledBefore = 0;
   for (int i = 0; i < ticks; ++i) {
     bool running = w.barMs != 0;
@@ -260,15 +263,16 @@ std::string run(World& w, int ticks, Totals& total) {
     w.note(before);
     for (auto k = before; k < w.bus.entries.size(); ++k) {
       const auto& e = w.bus.entries[k];
-      if (e.name == "gathering.started") attempt = e.fields["attempt_id"], cancelledBefore = w.cancelled;
+      if (e.name == "gathering.started") cancelledBefore = w.cancelled;
       if (e.name == "route.rival") ++total.rivals;
       if (e.name == "route.player_attack") ++total.attacks;
+      if (e.name == "route.stuck") return "stuck until a new login";
       if (e.name == "route.player_avoided") fled = true;
       if (e.name != "route.evade") continue;
-      ++(e.fields["back"] == true ? total.waits : total.givenUp);
-      if (e.fields["back"] == true && ++waitsOf[attempt] > 1) return "a second wait for one Mine";
+      if (e.fields["back"] == true) return "back to a Mine left to its monsters";
+      ++total.givenUp;
     }
-    // One try, one more after a wait; a hit hidden by healing or a pause may cost another.
+    // One try; a hit hidden by healing or a pause may cost another.
     if (w.cancelled - cancelledBefore > 3) return "the same Mine again and again under a monster that cancels";
     bool low = w.hitNow && (w.shownHp <= 1500 || w.shownHp < w.shownLost * 1.5) && !w.paused;
     total.low += low;
@@ -307,9 +311,8 @@ TEST_CASE("the Route's rules hold together in worlds drawn at random") {
     FAIL(broken);
   }
   // The worlds do reach what they are here for.
-  CAPTURE(total.gathered, total.waits, total.rivals, total.givenUp, total.low, total.attacks);
+  CAPTURE(total.gathered, total.rivals, total.givenUp, total.low, total.attacks);
   CHECK(total.gathered > 500);
-  CHECK(total.waits > 15);
   CHECK(total.rivals > 50);
   CHECK(total.givenUp > 60);
   CHECK(total.low > 50);

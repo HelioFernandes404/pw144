@@ -15,10 +15,11 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
   random worlds test the engine. Fixed on the way: HP lost during a Challenge taken for a hit, a descent at low HP after it, a hit after the
   gather's end taken for a cancel, the patrol going straight back to a Mine it had left, an unreadable Mine table taken for a gathered Mine,
   neighbours of a guarded Mine preferred to a wait, no end to `hit_on_the_way` on one Mine.
-- `[route] watch_monsters` (off by default): leaves before the hit when a monster at the Mine targets the character, waits
-  up there once for a lured one to go home, gives the Mine up at once when it lives there; `route.evade` has home, back. The mob book
-  (`runs/account-N/mob-book.json`) learns which kinds cancel a gather: hits of the others are borne to the end. It waits only
-  when no other Mine is quicker than that; events `route.mob_hit`, `route.reset`.
+- `[route] watch_monsters` (off by default): leaves before the hit when a monster at the Mine targets the character, and
+  gives the Mine up; `route.evade` has home. The mob book (`runs/account-N/mob-book.json`) learns which kinds cancel a gather: hits of the
+  others are borne to the end; event `route.mob_hit`.
+- Route: a gather left while it runs is ended on the server first (Payload verb `cancelgather`), so the climb no longer stalls; 30 s in the
+  same place with somewhere to go: a new login (`route.stuck`).
 - `[route] yield_to_players` (off by default): a Mine another player stands at, or reaches first, is left to them at
   once, and Mines near a recent loss weigh less for 3 min; event `route.rival`.
 - `[route] evade_hp`: a hit gives the Mine up only when it cancels the gather or leaves the HP at or under this part;

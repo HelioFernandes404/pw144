@@ -47,6 +47,8 @@ class ActionExecutor {
   virtual bool holdInput(int /*sub*/) { return false; }
   // In flight: a straight 3D line to the point, height included (moveTo keeps the current height).
   virtual bool flyTo(const platform::Vec3& /*destination*/) { return false; }
+  // Ends the gather under way (C2S 0x2a, re/notes/action-manager.md): stop() ends only a walk.
+  virtual bool cancelGather() { return false; }
   // Accelerated flight on or off (re/notes/flight-accel.md); burns the flyer's charge while on.
   virtual bool rushFly(bool /*on*/) { return false; }
   virtual bool useItem(int /*slot*/) { return false; }

@@ -924,28 +924,64 @@ struct GuardRig : Rig {
 };
 }  // namespace
 
-TEST_CASE("watch_monsters: a lured monster is waited out once, up there, and the Mine tried again") {
+TEST_CASE("watch_monsters: a Mine left to a lured monster is not tried again") {
   GuardRig r(110);
   r.attack();
   r.step();
   REQUIRE(r.bus.named("route.evade").size() == 1);  // before any hit
   CHECK(r.evade(0)["reason"] == "targeted");
   CHECK(r.evade(0)["home"] == "far");
-  CHECK(r.evade(0)["back"] == true);
-  REQUIRE(r.engine->phase() == Phase::Evading);
+  CHECK(r.evade(0)["back"] == false);
+  CHECK(r.bus.named("gathering.failed").back().fields["reason"] == "attacked");
   r.mob.target = game::Monster::kNoTarget;
   r.mob.position.x = 110;
+  auto orders = std::count(r.exec.log.begin(), r.exec.log.end(), "gather 7");
   r.waitUp();
-  r.step(2);
-  CHECK(r.exec.last() == "gather 7");
-  CHECK(r.engine->phase() == Phase::Gathering);
-  r.attack();  // again: enough
+  r.step(200);
+  CHECK(std::count(r.exec.log.begin(), r.exec.log.end(), "gather 7") == orders);
+}
+
+TEST_CASE("left with the gather running: the Client is told to end it before any flight") {
+  GuardRig r(80, features::MobBook::Kind::Harmless, true);
+  r.action.kind = game::ActionKind::Gathering;
   r.step();
-  REQUIRE(r.bus.named("route.evade").size() == 2);
-  CHECK(r.evade(1)["back"] == false);
-  CHECK(r.bus.named("gathering.failed").back().fields["reason"] == "attacked");
-  CHECK(r.book.records().at(7069).resets == 1);
-  CHECK(r.book.records().at(7069).resetGathered == 0);
+  r.hp = 1400;
+  r.exec.log.clear();
+  r.step(4);
+  CHECK(std::count(r.exec.log.begin(), r.exec.log.end(), "cancelgather") == 2);  // every half second
+  CHECK(std::count(r.exec.log.begin(), r.exec.log.end(), "takeoff") == 0);
+  r.action.kind = game::ActionKind::Idle;
+  r.exec.log.clear();
+  r.step(3);
+  CHECK(std::count(r.exec.log.begin(), r.exec.log.end(), "cancelgather") == 0);
+  CHECK(std::count(r.exec.log.begin(), r.exec.log.end(), "takeoff") == 1);
+}
+
+TEST_CASE("a gather of its own, and the one just finished, are never cancelled") {
+  GuardRig r(300, features::MobBook::Kind::Cancels, true);
+  r.action.kind = game::ActionKind::Gathering;
+  r.step(20);
+  r.remove(7);
+  r.host.position = {69, 200, 0};
+  r.step(3);
+  CHECK(r.bus.named("gathering.gathered").size() == 1);
+  CHECK(std::count(r.exec.log.begin(), r.exec.log.end(), "cancelgather") == 0);
+}
+
+TEST_CASE("held in the same place for 30 s: asks once for a new login") {
+  GuardRig r(80, features::MobBook::Kind::Harmless, true);
+  r.action.kind = game::ActionKind::Gathering;
+  r.step();
+  r.hp = 1400;
+  r.step(100);  // 25 s
+  CHECK_FALSE(r.engine->takeRelogRequest());
+  r.step(30);
+  CHECK(r.engine->takeRelogRequest());
+  CHECK_FALSE(r.engine->takeRelogRequest());
+  REQUIRE(r.bus.named("route.stuck").size() == 1);
+  CHECK(r.bus.named("route.stuck")[0].fields["held"] == true);
+  r.step(200);  // not again so soon
+  CHECK(r.bus.named("route.stuck").size() == 1);
 }
 
 TEST_CASE("watch_monsters: the Mine is given up at once when the monster lives beside it") {
@@ -957,17 +993,6 @@ TEST_CASE("watch_monsters: the Mine is given up at once when the monster lives b
   CHECK(r.evade(0)["back"] == false);
   CHECK(r.bus.named("gathering.failed").size() == 1);
   CHECK(r.engine->phase() != Phase::Evading);
-}
-
-TEST_CASE("watch_monsters: back from the wait, it leaves when the monster still stands there") {
-  GuardRig r(110);
-  r.attack();
-  r.step();
-  r.mob.target = game::Monster::kNoTarget;  // stays at 72
-  r.waitUp();
-  REQUIRE(r.bus.named("route.evade").size() == 2);
-  CHECK(r.evade(1)["reason"] == "guarded");
-  CHECK(r.bus.named("gathering.failed").size() == 1);
 }
 
 TEST_CASE("watch_monsters: with the gather running, a target or a hit that does not cancel it is borne") {
@@ -982,7 +1007,7 @@ TEST_CASE("watch_monsters: with the gather running, a target or a hit that does 
   CHECK(r.engine->phase() == Phase::Gathering);
 }
 
-TEST_CASE("watch_monsters: at 30% HP there is no waiting for a second try") {
+TEST_CASE("watch_monsters: at 30% HP it leaves a gather that runs") {
   GuardRig r(110);
   r.attack();
   r.action.kind = game::ActionKind::Gathering;
@@ -1030,34 +1055,6 @@ TEST_CASE("mob book: an unknown kind is tried, and three cancelled gathers teach
   CHECK(r.evade(0)["reason"] == "cancelled");
   CHECK(r.book.records().at(7069).cancels == 1);
   CHECK(r.book.kind(7069) == features::MobBook::Kind::Unknown);
-}
-
-TEST_CASE("mob book: it does not wait for a lured monster when another Mine is quicker") {
-  GuardRig r(110, features::MobBook::Kind::Cancels, true);
-  r.attack();
-  r.step();
-  CHECK(r.evade(0)["home"] == "far");
-  CHECK(r.evade(0)["back"] == false);
-  CHECK(r.evade(0)["next_s"] < 45);
-}
-
-TEST_CASE("mob book: a second try that gathers the Mine counts for the reset") {
-  GuardRig r(110);
-  r.attack();
-  r.step();
-  r.mob.target = game::Monster::kNoTarget;
-  r.mob.position.x = 110;
-  r.waitUp();
-  r.step(2);
-  r.action.kind = game::ActionKind::Gathering;
-  r.step();
-  r.remove(7);
-  r.host.position = {69, 200, 0};
-  r.step();
-  CHECK(r.bus.named("gathering.gathered").size() == 1);
-  REQUIRE(r.bus.named("route.reset").size() == 1);
-  CHECK(r.bus.named("route.reset")[0].fields["gathered"] == true);
-  CHECK(r.book.records().at(7069).resetGathered == 1);
 }
 
 TEST_CASE("watch_monsters: with no other Mine to fly to, it rises out of reach all the same") {

@@ -28,6 +28,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace tcg::features {
@@ -115,10 +116,9 @@ struct RouteConfig {
   double gatherOnlyS = 10;     // with heights the way down is counted apart
   // Count what each place cost before (attacks) in the Mine choice. memory set by the Daemon.
   bool useMemory = false;
-  // Read the monsters (Guards): leave before the hit when one targets us on the way down, wait up there
-  // once for a lured one to go home, and give the Mine up at once when it lives there. Instead of evadeMax.
+  // Read the monsters (Guards): leave before the hit when one that cancels gathers targets us on the way down.
+  // The Mine is given up at once: waiting up there and trying again won 7 of 11, too few (user, 2026-12-23).
   bool watchMonsters = false;
-  double resetS = 37;  // up, waiting and down again (live: 22 + 15 s); a neighbour Mine quicker than this is better
   // Leave a Mine to the player who stands at it or gets there first, and prefer places without them.
   bool yieldToPlayers = false;
   // Leave when another player attacks, and keep away from that one for a while (Hostiles).
@@ -167,6 +167,8 @@ class GatheringEngine {
   int gathered() const { return totalGathered_; }
   int failed() const { return totalFailed_; }
   const RouteConfig& config() const { return c_; }
+  // True once after the character got stuck for good: the Daemon logs in again.
+  bool takeRelogRequest() { return std::exchange(relog_, false); }
   void setNavigator(Navigator* nav) { c_.nav = nav; }
   void setMobBook(MobBook* book) { book_ = book; }
   void setMemory(const RouteMemory* memory);  // nullptr: every place costs the same
@@ -211,7 +213,6 @@ class GatheringEngine {
       progressMs = actionEndMs = hitMs = 0;
       hitJudged = true;
     }
-    std::vector<std::uint32_t> resetBy = {};  // the kinds it waited out here
   };
 
   // Why this Mine and not a nearer one, for the analysis (route.decision).
@@ -249,15 +250,14 @@ class GatheringEngine {
   bool mustRise(const platform::Vec3& at, Point2 to) const;
   bool handleHit(const WorldView& view);
   void hitInFlight();
-  // What decideAtMine needs to know of the monsters and the other Mines.
-  AtMine lookAtMine(const game::HostState& host, const Target& t, bool driven) const;
+  // What decideAtMine needs to know of the monsters.
+  AtMine lookAtMine(const Target& t) const;
   // Before the gather runs, or after a hit cancelled it: carries decideAtMine out. true: it left.
   bool leaveMine(const game::HostState& host, const std::vector<game::Mine>& mines);
   // The worst kind among those that target us at the Mine (one that cancels is enough).
   MobBook::Kind attackersKind(const Target& t, std::int64_t withinMs) const;
   // What the last hit did to the gather, into the book.
   void judgeHit(bool cancelled);
-  void judgeReset(bool gathered);
   double nextMineSeconds(const game::HostState& host) const;  // the best other Mine; 1e9 without one
   void giveUpMine();
   bool descendToMine(const game::HostState& host, const std::vector<game::Mine>& mines, const MapCandidate& m);
@@ -288,10 +288,14 @@ class GatheringEngine {
     if (c_.yieldToPlayers) rivals_.lostAt({x, z}, clock_.monoMs());
   }
   void reportPassed(const Plan& p, const Plan::Passed& passed);
-  void evading(const game::HostState& host, const std::vector<game::Mine>& mines);
-  // Before going down to the Mine (first time, after a wait or a pause): too hurt, or the monster it waited
-  // for still there. true: given up.
-  bool stillGuarded();
+  void evading(const game::HostState& host);
+  // Before going down to the Mine (first time, or after a pause): too hurt. true: given up.
+  bool tooHurtToDescend();
+  // The Client still holds the character in a gather it has left: no flight moves it until the server is told
+  // (climb_stalled, 119 of 127 right after an attack). true: wait for it.
+  bool heldByGather(const game::ActionState& action);
+  // On its way, yet in the same place for 30 s: only a new login frees it (2026-12-23 19:29).
+  void watchStuck(const platform::Vec3& at);
   const std::vector<game::Mine>* minesFor(const WorldView& view);
   Phase idlePhase() const { return hide_ ? Phase::Hiding : patrolMode_ ? Phase::Patrolling : Phase::Planning; }
 
@@ -341,7 +345,12 @@ class GatheringEngine {
   MobBook* book_ = &ownBook_;
   std::int64_t guardsNotedMs_ = -1'000'000;
   const std::vector<MapCandidate>* list_ = nullptr;  // this tick's; not to be used outside one
-  int evades_ = 0;                                   // on the current Mine
+  std::int64_t heldMs_ = 0, letGoMs_ = 0;            // held by a gather it left, since; last order to end it
+  std::int64_t gatheredMs_ = -1'000'000;
+  platform::Vec3 stuckAt_{};
+  std::int64_t stuckForMs_ = 0, stuckTickMs_ = 0, relogMs_ = -1'000'000;
+  bool relog_ = false;
+  int evades_ = 0;  // on the current Mine
   Phase evadeFrom_ = Phase::Planning;
   std::optional<Plan> plan_;
   std::int64_t planMs_ = 0;

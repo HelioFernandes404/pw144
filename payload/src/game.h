@@ -65,6 +65,7 @@ bool boothSell(std::uint32_t crc, const std::vector<BoothSellEntry>& items, std:
 // Buy one kind of item from the open player booth.
 bool boothBuy(std::uint32_t crc, std::uint32_t tid, int boothSlot, std::uint32_t count, std::string& error);
 // Put count element stones of a pack slot into the flyer worn.
+bool cancelGather(std::string& error);
 bool flyFuel(int packSlot, std::uint32_t count, std::string& error);
 
 }  // namespace tcg::payload

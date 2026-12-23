@@ -30,8 +30,6 @@ class Guards {
   std::vector<Attacker> attackers(Point2 mine, std::int64_t nowMs, std::int64_t withinMs = 0) const;
   // Of those that had it as target in the last seconds; one that lives near decides.
   Home home(Point2 mine, std::int64_t nowMs) const;
-  // One that attacked lately still stands with the Mine in reach.
-  bool standing(Point2 mine, std::int64_t nowMs) const;
 
   // One, anywhere in view, had the character as target in the last withinMs.
   bool anyAttacks(std::int64_t nowMs, std::int64_t withinMs) const;

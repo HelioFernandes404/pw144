@@ -305,6 +305,11 @@ bool flyFuel(int packSlot, std::uint32_t count, std::string& error) {
   return sendRaw(p.data(), static_cast<int>(p.size()), error);
 }
 
+bool cancelGather(std::string& error) {
+  auto p = buildCancelAction();
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
 bool npcHello(std::uint32_t npcId, std::string& error) {
   auto p = buildNpcHello(npcId);
   return sendRaw(p.data(), static_cast<int>(p.size()), error);

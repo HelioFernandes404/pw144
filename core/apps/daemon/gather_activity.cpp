@@ -99,9 +99,7 @@ void GatherActivity::startMobBook() {
   }
   gathering_.setMobBook(&mobs_);
   s_.bus.addHook([this, path](std::string_view name, const json&) {
-    if (name != ev::RouteMobHit::kName && name != ev::RouteReset::kName && name != ev::GatheringGathered::kName &&
-        name != ev::GatheringFailed::kName)
-      return;
+    if (name != ev::RouteMobHit::kName && name != ev::GatheringGathered::kName && name != ev::GatheringFailed::kName) return;
     try {
       platform::atomicWrite(path, mobs_.dump());
     } catch (const std::exception& e) {

@@ -639,6 +639,12 @@ signature = "bool __thiscall GNET session send(ecx = u32(game+0x20), const void*
 status    = "confirmed"
 found_by  = "callers 0x5107e0 / 0x5c8460; called directly live: C2S 0x16 {0,0,0,24} -> AGI 17 -> 41, points 24 -> 0"
 
+[functions.c2s_cancel_action]
+address   = 0x4e5550
+signature = "void __thiscall GameSession::CmdCancelAction() // C2S 0x2a, 2 bytes, behind cooldown entry 0x2a"
+status    = "hypothesis"
+found_by  = "asm: 0x4f0840 calls it when the gather work (id 0xb) runs (+0x28); effect of the Payload's cancelgather not seen live yet (re/notes/action-manager.md)"
+
 [functions.host_cmd_fly]
 address   = 0x4e3340
 signature = "bool __thiscall CECHostPlayer::CmdFly(int unused /*RET 4; callers push a dummy*/)"

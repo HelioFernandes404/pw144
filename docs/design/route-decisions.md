@@ -8,9 +8,12 @@ One order of priority, decided in one pure function: `decideAtMine` (`core/featu
 1. Hit with HP at `evade_hp` or less, or under 1.5 times that hit: leave.
 2. Our gather runs: go on, whatever is around.
 3. Another player has the Mine, or gets there first: go to the next.
-4. A hit cancelled the gather, or a monster known to cancel gathers targets us: wait above once, when it was lured from
-   afar and no other Mine is quicker; else give the Mine up for 10 min.
+4. A hit cancelled the gather, or a monster known to cancel gathers targets us: give the Mine up for 10 min. No second try after a
+   wait: it won 7 of 11, under the 80% it had to (user, 2026-12-23).
 5. Otherwise gather. Unknown monsters are tried: the mob book learns from it.
+
+Leaving while the gather still runs: the server is told to end it (C2S 0x2a) and the flight starts when the Client lets go, 1.5 s at most;
+before, the Client held the character and the climb stalled. In the same place for 30 s with somewhere to go: a new login (`route.stuck`).
 
 Before going, the choice of the Mine counts the seconds its monsters are expected to cost (`MobBook::guardedSeconds`: a kind that
 cancels lives within 16 m, by how the visits there ended). It is never forbidden, only dearer.

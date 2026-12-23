@@ -21,8 +21,6 @@ TEST_CASE("mob book: written and read again, it is the same; anything else is re
   MobBook b;
   b.hit(7069, {339, true, 12.5, true, true});
   b.hit(7069, {801, true, 4, false, false});
-  b.reset(7069, true);
-  b.reset(7069, false);
   MobBook c;
   REQUIRE(c.parse(b.dump()));
   const auto& r = c.records().at(7069);
@@ -32,19 +30,15 @@ TEST_CASE("mob book: written and read again, it is the same; anything else is re
   CHECK(r.farthestM == 12.5);
   CHECK(r.homes == 1);
   CHECK(r.livesThere == 1);
-  CHECK(r.resets == 2);
-  CHECK(r.resetGathered == 1);
   CHECK(c.dump() == b.dump());
   CHECK_FALSE(c.parse("{\"version\": 1, \"mobs\": {\"x\": {}}}"));
   CHECK(c.records().empty());
   CHECK_FALSE(c.parse("half a fi"));
-}
-
-TEST_CASE("mob book: the chance of a reset starts at 80% and follows what happened") {
-  MobBook b;
-  CHECK(b.resetChance() == 0.8);
-  for (int i = 0; i < 10; ++i) b.reset(1, false);
-  CHECK(b.resetChance() < 0.3);
+  // A book of 2026-12-23, with the second tries of then.
+  REQUIRE(
+      c.parse(R"({"version": 1, "mobs": {"7069": {"kind": "cancels", "cancels": 3, "borne": 0, "lost_sum": 900, "lost_max": 300,
+    "farthest_m": 5.0, "homes": 0, "lives_there": 0, "resets": 2, "reset_gathered": 1}}})"));
+  CHECK(c.kind(7069) == Kind::Cancels);
 }
 
 TEST_CASE("mob book: a Mine beside a canceller costs more, by what became of its visits") {

@@ -560,7 +560,7 @@ export interface RouteDecision {
   nearest: unknown;
 }
 
-/** Attacked on the ground during a Route: the character flies up, hovers until the monster gives up (hover_s), then lands and goes back to the Mine. reason: hit, cancelled (the hit ended the gather), low_hp, targeted (left before the hit) or guarded (back from the wait, the monster still stands there). home: where its attackers live, near or far from the Mine, or unknown. back: it waits up there and tries the Mine again; false: given up. next_s: expected seconds of the best other Mine then (999: none), weighed against the wait. */
+/** Attacked on the ground during a Route: the character flies up, hovers until the monster gives up (hover_s), then lands and goes back to the Mine. reason: hit, cancelled (the hit ended the gather), low_hp or targeted (left before the hit). home: where its attackers live, near or far from the Mine, or unknown. back: it goes back to the same Mine (only without watch_monsters); false: given up. next_s: expected seconds of the best other Mine then (999: none). */
 export interface RouteEvade {
   session_id: string;
   tid: number;
@@ -647,14 +647,6 @@ export interface RoutePlayerAvoided {
   phase: string;
 }
 
-/** End of a second try of a Mine after waiting up there for its monster to go home. */
-export interface RouteReset {
-  session_id: string;
-  tid: number;
-  monster: number;
-  gathered: boolean;
-}
-
 /** The Route Memory changed the Mine choice: the Mine chosen (tid, x, z) and the one that would have been chosen without it (passed_*). seconds = travel and gathering, extra_s = seconds expected lost to attacks per Mine at that place, passed_visits = faded visits behind its risk. */
 export interface RouteRiskAvoided {
   session_id: string;
@@ -710,6 +702,16 @@ export interface RouteSessionStarted {
   session_id: string;
   area_vertices: number;
   waypoints: number;
+}
+
+/** On its way, yet in the same place for 30 s: the Daemon logs in again (at most every 10 min). held: the Client still had it in a gather it left. */
+export interface RouteStuck {
+  session_id: string;
+  x: number;
+  z: number;
+  still_s: number;
+  held: boolean;
+  phase: string;
 }
 
 /** The planner chose the next Mine from the server's map list (remaining_s 0 = available now). */
@@ -944,12 +946,12 @@ export interface EventMap {
   "route.mob_hit": RouteMobHit;
   "route.player_attack": RoutePlayerAttack;
   "route.player_avoided": RoutePlayerAvoided;
-  "route.reset": RouteReset;
   "route.risk_avoided": RouteRiskAvoided;
   "route.rival": RouteRival;
   "route.rush": RouteRush;
   "route.session_ended": RouteSessionEnded;
   "route.session_started": RouteSessionStarted;
+  "route.stuck": RouteStuck;
   "route.target_chosen": RouteTargetChosen;
   "route.visit": RouteVisit;
   "route.waypoint_reached": RouteWaypointReached;
@@ -1058,12 +1060,12 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "route.mob_hit": "gathering",
   "route.player_attack": "gathering",
   "route.player_avoided": "gathering",
-  "route.reset": "gathering",
   "route.risk_avoided": "gathering",
   "route.rival": "gathering",
   "route.rush": "gathering",
   "route.session_ended": "gathering",
   "route.session_started": "gathering",
+  "route.stuck": "gathering",
   "route.target_chosen": "gathering",
   "route.visit": "gathering",
   "route.waypoint_reached": "gathering",

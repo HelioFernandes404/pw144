@@ -11,7 +11,6 @@ using nlohmann::json;
 namespace {
 constexpr int kEnoughHits = 3;
 constexpr double kVisitS = 37, kMostS = 150;  // a visit; the most a Mine is held against its monsters
-constexpr double kPriorResets = 5, kPriorGathered = 4;
 }  // namespace
 
 const char* MobBook::kindName(Kind k) { return k == Kind::Harmless ? "harmless" : k == Kind::Cancels ? "cancels" : "unknown"; }
@@ -25,12 +24,6 @@ void MobBook::hit(std::uint32_t tid, const Hit& h) {
   if (!h.homeKnown) return;
   ++r.homes;
   if (h.livesThere) ++r.livesThere;
-}
-
-void MobBook::reset(std::uint32_t tid, bool gathered) {
-  auto& r = records_[tid];
-  ++r.resets;
-  if (gathered) ++r.resetGathered;
 }
 
 MobBook::Kind MobBook::kind(std::uint32_t tid) const {
@@ -56,25 +49,12 @@ double MobBook::guardedSeconds(const MapKey& mine) const {
   return std::min(kVisitS * lost / (1 - lost), kMostS);
 }
 
-double MobBook::resetChance() const {
-  double all = kPriorResets, good = kPriorGathered;
-  for (const auto& [tid, r] : records_) all += r.resets, good += r.resetGathered;
-  return good / all;
-}
-
 std::string MobBook::dump() const {
   json mobs = json::object();
   for (const auto& [tid, r] : records_)
-    mobs[std::to_string(tid)] = {{"kind", kindName(kind(tid))},
-                                 {"cancels", r.cancels},
-                                 {"borne", r.borne},
-                                 {"lost_sum", r.lostSum},
-                                 {"lost_max", r.lostMax},
-                                 {"farthest_m", r.farthestM},
-                                 {"homes", r.homes},
-                                 {"lives_there", r.livesThere},
-                                 {"resets", r.resets},
-                                 {"reset_gathered", r.resetGathered}};
+    mobs[std::to_string(tid)] = {
+        {"kind", kindName(kind(tid))}, {"cancels", r.cancels},      {"borne", r.borne}, {"lost_sum", r.lostSum},
+        {"lost_max", r.lostMax},       {"farthest_m", r.farthestM}, {"homes", r.homes}, {"lives_there", r.livesThere}};
   json mines = json::array();
   for (const auto& [m, p] : places_)
     mines.push_back({{"x", m.x}, {"z", m.z}, {"tid", m.tid}, {"guards", p.guards}, {"tries", p.tries}, {"lost", p.lost}});
@@ -89,10 +69,9 @@ bool MobBook::parse(std::string_view text) {
     if (j.at("version") != 1) return false;
     std::map<std::uint32_t, Record> read;
     for (const auto& [tid, m] : j.at("mobs").items())
-      read[static_cast<std::uint32_t>(std::stoul(tid))] =
-          Record{m.at("cancels").get<int>(),     m.at("borne").get<int>(),         m.at("lost_sum").get<int>(),
-                 m.at("lost_max").get<int>(),    m.at("farthest_m").get<double>(), m.at("homes").get<int>(),
-                 m.at("lives_there").get<int>(), m.at("resets").get<int>(),        m.at("reset_gathered").get<int>()};
+      read[static_cast<std::uint32_t>(std::stoul(tid))] = Record{
+          m.at("cancels").get<int>(),       m.at("borne").get<int>(), m.at("lost_sum").get<int>(),   m.at("lost_max").get<int>(),
+          m.at("farthest_m").get<double>(), m.at("homes").get<int>(), m.at("lives_there").get<int>()};
     std::map<MapKey, Place> places;
     if (j.contains("mines"))  // absent in the first books
       for (const auto& m : j["mines"])

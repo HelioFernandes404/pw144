@@ -25,16 +25,12 @@ class MobBook {
     int cancels = 0, borne = 0;  // hits during a gather
     int lostSum = 0, lostMax = 0;
     double farthestM = 0;
-    int homes = 0, livesThere = 0;      // hits by one whose home was known; of those, home in reach of the Mine
-    int resets = 0, resetGathered = 0;  // waited out, and the Mine gathered then
+    int homes = 0, livesThere = 0;  // hits by one whose home was known; of those, home in reach of the Mine
     int hits() const { return cancels + borne; }
   };
 
   void hit(std::uint32_t tid, const Hit& h);
-  void reset(std::uint32_t tid, bool gathered);
   Kind kind(std::uint32_t tid) const;
-  // Of all the resets, how many ended in a gather; starts near the 80% it is worth.
-  double resetChance() const;
 
   // The Mines with monsters living beside them, and how their visits ended.
   struct Place {

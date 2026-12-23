@@ -4,6 +4,7 @@
 
 using tcg::payload::buildBoothBuy;
 using tcg::payload::buildBoothSell;
+using tcg::payload::buildCancelAction;
 using tcg::payload::buildFlyFuel;
 using tcg::payload::buildNpcHello;
 using tcg::payload::buildRushFly;
@@ -70,5 +71,6 @@ TEST_CASE("NPC service 0x13: buy from a player booth") {
 }
 
 TEST_CASE("C2S 0x2b: stones into the flyer worn") {
+  CHECK(buildCancelAction() == std::array<unsigned char, 2>{0x2a, 0});
   CHECK(buildFlyFuel(17, 1) == std::array<unsigned char, 7>{0x2b, 0, 17, 1, 0, 0, 0});
 }

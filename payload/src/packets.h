@@ -93,6 +93,9 @@ inline std::vector<unsigned char> buildBoothBuy(std::uint32_t crc, std::uint32_t
   return buildBoothDeal(0x13, crc, {{tid, boothSlot, 0, count}});
 }
 
+// C2S 0x2a: ends the action under way, a gather among them (0x4e5550; re/notes/action-manager.md).
+inline std::array<unsigned char, 2> buildCancelAction() { return {0x2a, 0}; }
+
 // C2S 0x2b: count element stones of a pack slot into the flyer worn (0x65c417; re/notes/flight-accel.md).
 inline std::array<unsigned char, 7> buildFlyFuel(std::uint8_t packSlot, std::uint32_t count) {
   std::array<unsigned char, 7> b{0x2b, 0, packSlot};
