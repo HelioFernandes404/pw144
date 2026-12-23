@@ -121,3 +121,11 @@ TEST_CASE("config: Route trails (with optional heights) and avoid zones") {
   CHECK(c.route.air.avoid.size() == 1);
   CHECK_THROWS(config::loadAccount(write(std::string(kBase) + "avoid = [[[1, 1], [2, 1]]]\n"), "/r"));
 }
+
+TEST_CASE("config: rush_min_m is off by default and needs a Route that stays in the air") {
+  CHECK(config::loadAccount(write(kBase), "/r").route.rushMinM == 0);
+  const std::string air = std::string(kBase) + "fly_min_m = 30\nstay_airborne = true\n";
+  CHECK(config::loadAccount(write(air + "rush_min_m = 200\n"), "/r").route.rushMinM == 200);
+  CHECK_THROWS(config::loadAccount(write(air + "rush_min_m = 20\n"), "/r"));
+  CHECK_THROWS(config::loadAccount(write(std::string(kBase) + "rush_min_m = 200\n"), "/r"));
+}

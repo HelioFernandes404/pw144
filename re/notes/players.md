@@ -37,3 +37,9 @@ Live (2026-12-23): in both cases with players recorded, the Mine that vanished h
 
 Live (2026-12-23, 14:55:45 to 14:55:53 and once more with tid 3082): the work list of a player 1 m from a Mine of tid 3092 held type 4, mode 1,
 tid 3092 while it gathered. So the list at `+0x14`/`+0x20` and the fields `+0x18`, `+0x1c` read right; not used by code yet.
+
+## Who has us as target (runtime, death dump of 2026-12-23 16:58:35)
+
+`else_player+0x59c` holds the id of the player's selected target, at the same offset as in the host. In the dump the player beside the
+dead character had its id there; none of the 5 monsters within 60 m had it (`npc+0x1fc`). About 5,000 HP were lost in 11 s, `flyto`
+answered "cannot move now" meanwhile. A selection alone is no attack: `Hostiles` also wants HP lost with no monster after us.

@@ -68,7 +68,8 @@ struct World {
   std::vector<SimMob> mobs;
   std::vector<game::OtherPlayer> players;
   bool paused = false;
-  int harsh = 1;  // times the damage
+  int harsh = 1;        // times the damage
+  bool hunter = false;  // the player attacks
   bool hitNow = false;
   bool noList = false, noTable = false;  // unreadable for a while
   std::vector<std::string> trace;        // each tick, for a failure
@@ -79,7 +80,7 @@ struct World {
     cfg.waypoints = {{-100, 0, -100}, {100, 0, 100}};
     cfg.flyMinM = 30, cfg.stayAirborne = true, cfg.flyClearanceM = 25;
     cfg.evadeHoverMs = 15'000, cfg.evadeMax = 0, cfg.evadeHp = 0.3;
-    cfg.yieldToPlayers = cfg.watchMonsters = true;
+    cfg.yieldToPlayers = cfg.watchMonsters = cfg.fleePlayers = true;
     cfg.ground = [](float, float) { return std::optional(kGround); };
     nc.allowFly = true;
     nav = std::make_unique<features::Navigator>(nc, exec, bus, clock);
@@ -87,6 +88,7 @@ struct World {
     engine->setNavigator(nav.get());
     engine->setMobBook(&book);
     harsh = chance(0.3) ? 4 : 1;
+    hunter = chance(0.3);
     int count = chance(0.5) ? pick(1, 2) : pick(3, 7);
     for (int i = 0; i < count; ++i) {
       platform::Vec3 p{float(pick(-200, 200)), kGround, float(pick(-200, 200))};
@@ -165,6 +167,8 @@ struct World {
     if (players.empty()) return;
     if (chance(0.01)) return players.clear();
     auto& p = players.front();
+    p.target = hunter && dist(p.position, at) < 25 ? kSelf : 0;
+    if (p.target && chance(0.1)) hurt(pick(600, 1100), true);
     SimMine* near = nullptr;
     for (auto& m : mines)
       if (!m.backMs && (!near || dist(p.position, m.mine.position) < dist(p.position, near->mine.position))) near = &m;
@@ -236,7 +240,7 @@ struct World {
 
 // Runs one world and returns what broke, empty when all held.
 struct Totals {
-  int gathered = 0, waits = 0, rivals = 0, givenUp = 0, low = 0;
+  int gathered = 0, waits = 0, rivals = 0, givenUp = 0, low = 0, attacks = 0;
 };
 
 std::string run(World& w, int ticks, Totals& total) {
@@ -250,12 +254,15 @@ std::string run(World& w, int ticks, Totals& total) {
     bool running = w.barMs != 0;
     auto before = w.bus.entries.size();
     int movesBefore = w.exec.moves;
+    bool fled = false;
     w.step();
     w.note(before);
     for (auto k = before; k < w.bus.entries.size(); ++k) {
       const auto& e = w.bus.entries[k];
       if (e.name == "gathering.started") attempt = e.fields["attempt_id"], cancelledBefore = w.cancelled;
       if (e.name == "route.rival") ++total.rivals;
+      if (e.name == "route.player_attack") ++total.attacks;
+      if (e.name == "route.player_avoided") fled = true;
       if (e.name != "route.evade") continue;
       ++(e.fields["back"] == true ? total.waits : total.givenUp);
       if (e.fields["back"] == true && ++waitsOf[attempt] > 1) return "a second wait for one Mine";
@@ -264,7 +271,7 @@ std::string run(World& w, int ticks, Totals& total) {
     if (w.cancelled - cancelledBefore > 3) return "the same Mine again and again under a monster that cancels";
     bool low = w.hitNow && (w.shownHp <= 1500 || w.shownHp < w.shownLost * 1.5) && !w.paused;
     total.low += low;
-    if (running && w.barMs && !low && !w.paused && w.exec.moves != movesBefore) return "a running gather was disturbed";
+    if (running && w.barMs && !low && !fled && !w.paused && w.exec.moves != movesBefore) return "a running gather was disturbed";
     if (low && w.engine->phase() == Phase::Gathering) return "too hurt, still down at the Mine";
     // It always does something: an event or an order, but for what a gather or a wait takes.
     if (w.paused || w.bus.entries.size() != events || w.exec.moves != moves || w.shownHp < 4000) aliveMs = w.clock.monoMs();
@@ -273,7 +280,9 @@ std::string run(World& w, int ticks, Totals& total) {
     if (quietMs < 5000) continue;
     // With every Mine that stands given up for a while (or gone), there is nothing to do but look on.
     auto free = std::count_if(w.mines.begin(), w.mines.end(), [](auto& m) { return !m.backMs; });
-    if (free <= w.engine->status()["excluded"].get<int>())
+    auto s = w.engine->status();
+    // Nor with a hostile about: this world is hardly wider than the 300 m kept from them.
+    if (free <= s["excluded"].get<int>() || s["hostiles"].get<int>() > 0)
       aliveMs = w.clock.monoMs();
     else if (quietMs >= 60'000)
       return "nothing decided for a minute";
@@ -297,10 +306,11 @@ TEST_CASE("the Route's rules hold together in worlds drawn at random") {
     FAIL(broken);
   }
   // The worlds do reach what they are here for.
-  CAPTURE(total.gathered, total.waits, total.rivals, total.givenUp, total.low);
+  CAPTURE(total.gathered, total.waits, total.rivals, total.givenUp, total.low, total.attacks);
   CHECK(total.gathered > 500);
   CHECK(total.waits > 15);
   CHECK(total.rivals > 50);
   CHECK(total.givenUp > 60);
   CHECK(total.low > 50);
+  CHECK(total.attacks > 20);
 }

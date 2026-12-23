@@ -46,6 +46,7 @@ GatherActivity::GatherActivity(const Services& s)
       nav_(routeNavConfig(s.acc), s.exec, s.bus, s.clock),
       gathering_(s.acc.route, s.exec, s.bus, s.clock),
       telemetry_(s.bus, s.clock),
+      rush_(s.acc.route.rushMinM, s.exec, s.bus, s.clock),
       wanted_(s.autoStart),
       lastGatherMs_(s.clock.monoMs()) {
   nav_.setHazards(loadHazards(hazardsPath(s.acc)));
@@ -100,6 +101,21 @@ void GatherActivity::startMobBook() {
       std::cerr << "mob book not written: " << e.what() << "\n";
     }
   });
+}
+
+void GatherActivity::rush(const World& w, bool blocked) {
+  using Phase = features::GatheringEngine::Phase;
+  auto phase = gathering_.phase();
+  if (!w.host() || !rushFly_) return;
+  bool stopped = phase == Phase::Stopped;
+  if (stopped && !rush_.ours()) return;  // switched on by hand: the user's own business
+  const auto& at = w.host()->position;
+  const char* idle = stopped                     ? "stopped"
+                     : blocked                   ? "paused"
+                     : phase == Phase::Evading   ? "evading"
+                     : phase == Phase::Gathering ? "gathering"
+                                                 : "near";
+  rush_.tick({rushFly_, at, blocked ? 0 : gathering_.wayLeftM(at), idle});
 }
 
 void GatherActivity::startMemory() {
@@ -160,11 +176,14 @@ void GatherActivity::tick(const World& w, const TickState& t) {
   bool close = gathering_.phase() == Phase::Approaching || gathering_.phase() == Phase::Gathering;
   if (w.host() && (close || s_.clock.monoMs() - aroundMs_ >= 250)) {
     aroundMs_ = s_.clock.monoMs();
-    if (s_.acc.route.yieldToPlayers) view.players = w.reader().players(*w.host());
+    if (s_.acc.route.yieldToPlayers || s_.acc.route.fleePlayers) view.players = w.reader().players(*w.host());
     if (s_.acc.route.watchMonsters) view.monsters = w.reader().monsters(*w.host());
     view.selfId = w.character ? w.character->id : 0;
   }
+  rushFly_ = s_.acc.route.rushMinM > 0 && w.host() ? w.reader().rushFly(*w.host()) : std::nullopt;
+  if (rushFly_) view.flySpeedMps = rushFly_->speedMps;
   gathering_.tick(view);
+  rush(w, blocked);
   telemetry_.flush();
   if (blocked || gathering_.phase() == features::GatheringEngine::Phase::Stopped)
     lastGatherMs_ = s_.clock.monoMs();
@@ -219,6 +238,7 @@ void GatherActivity::describe(json& j) const {
   j["gathering"] = gathering_.status();
   j["map_mines"] = mapCount_ ? json(*mapCount_) : json(-1);
   j["nav"] = navStatus(nav_);
+  if (rushFly_) j["rush"] = {{"on", rushFly_->on}, {"charge_s", rushFly_->chargeMs / 1000}, {"max_s", rushFly_->chargeMaxS}};
   if (s_.acc.route.useMemory) {
     auto t = memory_.totals(s_.clock.epochMs());
     j["route_memory"] = {{"cells", t.cells}, {"gathers", t.gathers}, {"attacks", t.attacks}};

@@ -5,6 +5,8 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 ## [Unreleased]
 
 ### Added
+- Route: leaves and avoids a player who attacks (`flee_players`, events `route.player_attack`, `route.player_avoided`).
+- Route: accelerated flight on long legs (`rush_min_m`, off by default; Payload verb `rush`, event `route.rush`).
 - Route: a Mine with a monster that cancels gathers living within 16 m costs more in the choice, by how its visits ended; it also leaves when HP
   is under 1.5 times the last hit. `route-report` names the monsters. Fixed: a cancel whose hit was read later (HP comes once a second) was missed.
 - Route: the order of priority at a Mine is one pure function (`docs/design/route-decisions.md`), tested in every situation, and

@@ -33,6 +33,8 @@ class Guards {
   // One that attacked lately still stands with the Mine in reach.
   bool standing(Point2 mine, std::int64_t nowMs) const;
 
+  // One, anywhere in view, had the character as target in the last withinMs.
+  bool anyAttacks(std::int64_t nowMs, std::int64_t withinMs) const;
   // The kinds seen at home in reach of the Mine.
   std::set<std::uint32_t> living(Point2 mine) const;
 

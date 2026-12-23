@@ -1,5 +1,6 @@
 #include "features/guards.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace tcg::features {
@@ -51,6 +52,11 @@ Guards::Home Guards::home(Point2 mine, std::int64_t nowMs) const {
     h = Home::Far;
   }
   return h;
+}
+
+bool Guards::anyAttacks(std::int64_t nowMs, std::int64_t withinMs) const {
+  return std::any_of(tracks_.begin(), tracks_.end(),
+                     [&](const auto& t) { return t.second.attackMs && nowMs - t.second.attackMs <= withinMs; });
 }
 
 std::set<std::uint32_t> Guards::living(Point2 mine) const {

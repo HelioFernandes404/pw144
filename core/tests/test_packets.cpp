@@ -4,6 +4,7 @@
 
 using tcg::payload::buildBoothSell;
 using tcg::payload::buildNpcHello;
+using tcg::payload::buildRushFly;
 using tcg::payload::buildStatusPoints;
 using tcg::payload::buildTaskAccept;
 using tcg::payload::buildTaskReturn;
@@ -53,4 +54,9 @@ TEST_CASE("C2S booth sell (service 0x15) layout, as 0x507ef0 builds it") {
   CHECK(b[42] == 4);
   CHECK(b[44] == 13);
   CHECK(b[46] == 1);
+}
+
+TEST_CASE("C2S 0x5a accelerated flight: on and off") {
+  CHECK(buildRushFly(true) == std::array<unsigned char, 6>{0x5a, 0, 1, 0, 0, 0});
+  CHECK(buildRushFly(false) == std::array<unsigned char, 6>{0x5a, 0, 0, 0, 0, 0});
 }

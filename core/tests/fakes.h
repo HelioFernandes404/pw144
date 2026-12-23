@@ -38,6 +38,7 @@ struct FakeExecutor : features::ActionExecutor {
            (log.push_back("flyto " + std::to_string(int(d.x)) + " " + std::to_string(int(d.y)) + " " + std::to_string(int(d.z))),
             true);
   }
+  bool rushFly(bool on) override { return fly && (log.push_back(on ? "rush on" : "rush off"), true); }
   bool useItem(int slot) override { return combat && (log.push_back("useitem " + std::to_string(slot)), true); }
   bool sit(bool down) override { return combat && (log.push_back(down ? "sit" : "stand"), true); }
   bool addStatusPoints(int vit, int intel, int str, int agi) override {

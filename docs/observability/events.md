@@ -854,6 +854,32 @@ A hit during a gather and what it did: cancelled it or not. tid: the monster kin
 | `attackers` | int |
 | `kind` | string |
 
+## `route.player_attack`
+
+Another player attacked the character: HP lost with it as their target and no monster after it. It leaves, and keeps 300 m from where that player was last seen for 15 min; never fights back. player: their id. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `player` | uint |
+| `distance_m` | float |
+| `hp` | int |
+| `lost` | int |
+| `x` | float |
+| `z` | float |
+
+## `route.player_avoided`
+
+Left the Mine because of a player who attacked before: struck = attacked now, close = they came near, place = the Mine ahead is where they were. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `player` | uint |
+| `distance_m` | float |
+| `reason` | string |
+| `phase` | string |
+
 ## `route.reset`
 
 End of a second try of a Mine after waiting up there for its monster to go home. Component: `gathering`.
@@ -902,6 +928,18 @@ A Mine left to another player: standing at it, or arriving before us. player_m: 
 | `player_s` | float |
 | `our_m` | float |
 | `our_s` | float |
+
+## `route.rush`
+
+Accelerated flight switched on or off by the Route, as confirmed in memory, or not: refused = the state did not follow. reason: far (on), near, still, gathering, paused, evading, stopped, no_charge or server (it ended by itself), by_hand, refused. left_m: metres to the Mine; charge_s: what the flyer has left; used_s: charge burnt since it was switched on. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `on` | bool |
+| `reason` | string |
+| `left_m` | float |
+| `charge_s` | float |
+| `used_s` | float |
 
 ## `route.session_ended`
 

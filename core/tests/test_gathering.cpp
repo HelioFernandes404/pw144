@@ -1180,3 +1180,100 @@ TEST_CASE("watch_monsters: a Mine with a canceller beside it comes after a farth
   REQUIRE(r.bus.named("route.target_chosen").size() == 1);
   CHECK(r.bus.named("route.target_chosen")[0].fields["x"] == 110);
 }
+
+namespace {
+struct HuntedRig : Rig {
+  static constexpr std::uint32_t kSelf = 522864;
+  features::NavConfig nc;
+  std::unique_ptr<features::Navigator> nav;
+  features::MobBook book;
+  game::Monster mob;
+  std::vector<game::OtherPlayer> players;
+  explicit HuntedRig(bool other = true) {
+    cfg.evadeHp = 0.3;
+    cfg.watchMonsters = cfg.fleePlayers = true;
+    lowFlightRig(*this);
+    nc.allowFly = true;
+    nav = std::make_unique<features::Navigator>(nc, exec, bus, clock);
+    engine->setNavigator(nav.get());
+    engine->setMobBook(&book);
+    if (other) {
+      map->push_back({-190, 180, 3079, game::findMine(3079), 0});  // over 300 m away
+      map->push_back({110, 0, 3079, game::findMine(3079), 0});     // too near to the attacker
+    }
+    engine->start();
+    mob.id = 5, mob.tid = 7069, mob.position = {150, 200, 0};
+    step(4);
+    host.position = {69, 203, 0};
+    action.kind = game::ActionKind::Gathering;
+    step(2);
+    REQUIRE(engine->phase() == Phase::Gathering);
+  }
+  void step(int n = 1) {
+    for (int i = 0; i < n; ++i) {
+      clock.advance(250);
+      engine->tick({host, action, mines, map, motion, hp, maxHp, players, std::vector<game::Monster>{mob}, kSelf});
+    }
+  }
+};
+}  // namespace
+
+TEST_CASE("flee_players: attacked by a player it leaves the running gather for a Mine far from them") {
+  HuntedRig r;
+  r.players = {{333968, {70, 203, 0}, HuntedRig::kSelf}};
+  r.step(2);
+  CHECK(r.bus.named("route.player_attack").empty());  // selected, not attacked
+  r.hp = 4000;
+  r.step();
+  REQUIRE(r.bus.named("route.player_attack").size() == 1);
+  CHECK(r.bus.named("route.player_attack")[0].fields["player"] == 333968);
+  CHECK(r.bus.named("gathering.failed")[0].fields["reason"] == "player");
+  r.action.kind = game::ActionKind::Idle;
+  r.step(2);
+  CHECK(r.bus.named("route.target_chosen").back().fields["x"] == -190);
+  CHECK(r.bus.named("route.evade").empty());
+  CHECK(r.book.records().empty());  // no monster to blame
+
+  auto deaths = r.engine->status()["dangers"].get<int>();
+  r.engine->died(r.host.position);
+  CHECK(r.engine->status()["dangers"].get<int>() == deaths);
+}
+
+TEST_CASE("flee_players: a monster's hit with a player looking on is the monster's") {
+  HuntedRig r;
+  r.players = {{333968, {70, 203, 0}, HuntedRig::kSelf}};
+  r.mob.target = HuntedRig::kSelf;
+  r.mob.position = {72, 200, 0};
+  r.step();
+  r.hp = 4000;
+  r.step();
+  CHECK(r.bus.named("route.player_attack").empty());
+}
+
+TEST_CASE("flee_players: one who attacked before comes near: it leaves before the hit") {
+  HuntedRig r;
+  r.players = {{333968, {70, 203, 0}, HuntedRig::kSelf}};
+  r.hp = 4000;
+  r.step();
+  REQUIRE(r.bus.named("route.player_avoided").size() == 1);
+  r.players.clear();
+  r.action.kind = game::ActionKind::Idle;
+  // Down at the far Mine.
+  r.host.position = {-189, 203, 180};
+  r.mines.push_back({8, 3079, {-190, 200, 180}, game::findMine(3079)});
+  r.hp = 5000;
+  r.step(80);
+  REQUIRE(r.engine->phase() == Phase::Gathering);
+  r.players = {{333968, {-150, 203, 180}, 0}};
+  r.step();
+  REQUIRE(r.bus.named("route.player_avoided").size() == 2);
+  CHECK(r.bus.named("route.player_avoided")[1].fields["reason"] == "close");
+}
+
+TEST_CASE("flee_players: with no Mine far enough it rises out of the way") {
+  HuntedRig r(false);
+  r.players = {{333968, {70, 203, 0}, HuntedRig::kSelf}};
+  r.hp = 4000;
+  r.step();
+  CHECK(r.engine->phase() == Phase::Evading);
+}

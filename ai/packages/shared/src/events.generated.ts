@@ -610,6 +610,26 @@ export interface RouteMobHit {
   kind: string;
 }
 
+/** Another player attacked the character: HP lost with it as their target and no monster after it. It leaves, and keeps 300 m from where that player was last seen for 15 min; never fights back. player: their id. */
+export interface RoutePlayerAttack {
+  session_id: string;
+  player: number;
+  distance_m: number;
+  hp: number;
+  lost: number;
+  x: number;
+  z: number;
+}
+
+/** Left the Mine because of a player who attacked before: struck = attacked now, close = they came near, place = the Mine ahead is where they were. */
+export interface RoutePlayerAvoided {
+  session_id: string;
+  player: number;
+  distance_m: number;
+  reason: string;
+  phase: string;
+}
+
 /** End of a second try of a Mine after waiting up there for its monster to go home. */
 export interface RouteReset {
   session_id: string;
@@ -648,6 +668,15 @@ export interface RouteRival {
   player_s: number;
   our_m: number;
   our_s: number;
+}
+
+/** Accelerated flight switched on or off by the Route, as confirmed in memory, or not: refused = the state did not follow. reason: far (on), near, still, gathering, paused, evading, stopped, no_charge or server (it ended by itself), by_hand, refused. left_m: metres to the Mine; charge_s: what the flyer has left; used_s: charge burnt since it was switched on. */
+export interface RouteRush {
+  on: boolean;
+  reason: string;
+  left_m: number;
+  charge_s: number;
+  used_s: number;
 }
 
 /** A Route Session ended. */
@@ -894,9 +923,12 @@ export interface EventMap {
   "route.memory_loaded": RouteMemoryLoaded;
   "route.mine_gone": RouteMineGone;
   "route.mob_hit": RouteMobHit;
+  "route.player_attack": RoutePlayerAttack;
+  "route.player_avoided": RoutePlayerAvoided;
   "route.reset": RouteReset;
   "route.risk_avoided": RouteRiskAvoided;
   "route.rival": RouteRival;
+  "route.rush": RouteRush;
   "route.session_ended": RouteSessionEnded;
   "route.session_started": RouteSessionStarted;
   "route.target_chosen": RouteTargetChosen;
@@ -1003,9 +1035,12 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "route.memory_loaded": "gathering",
   "route.mine_gone": "gathering",
   "route.mob_hit": "gathering",
+  "route.player_attack": "gathering",
+  "route.player_avoided": "gathering",
   "route.reset": "gathering",
   "route.risk_avoided": "gathering",
   "route.rival": "gathering",
+  "route.rush": "gathering",
   "route.session_ended": "gathering",
   "route.session_started": "gathering",
   "route.target_chosen": "gathering",

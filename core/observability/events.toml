@@ -123,6 +123,21 @@ description = "A Mine left to another player: standing at it, or arriving before
 fields = [["session_id", "string"], ["tid", "uint"], ["x", "float"], ["z", "float"], ["kind", "string"],
           ["player", "uint"], ["player_m", "float"], ["player_s", "float"], ["our_m", "float"], ["our_s", "float"]]
 
+[events."route.player_attack"]
+component = "gathering"
+description = "Another player attacked the character: HP lost with it as their target and no monster after it. It leaves, and keeps 300 m from where that player was last seen for 15 min; never fights back. player: their id."
+fields = [["session_id", "string"], ["player", "uint"], ["distance_m", "float"], ["hp", "int"], ["lost", "int"], ["x", "float"], ["z", "float"]]
+
+[events."route.player_avoided"]
+component = "gathering"
+description = "Left the Mine because of a player who attacked before: struck = attacked now, close = they came near, place = the Mine ahead is where they were."
+fields = [["session_id", "string"], ["player", "uint"], ["distance_m", "float"], ["reason", "string"], ["phase", "string"]]
+
+[events."route.rush"]
+component = "gathering"
+description = "Accelerated flight switched on or off by the Route, as confirmed in memory, or not: refused = the state did not follow. reason: far (on), near, still, gathering, paused, evading, stopped, no_charge or server (it ended by itself), by_hand, refused. left_m: metres to the Mine; charge_s: what the flyer has left; used_s: charge burnt since it was switched on."
+fields = [["on", "bool"], ["reason", "string"], ["left_m", "float"], ["charge_s", "float"], ["used_s", "float"]]
+
 [events."route.evade"]
 component = "gathering"
 description = "Attacked on the ground during a Route: the character flies up, hovers until the monster gives up (hover_s), then lands and goes back to the Mine. reason: hit, cancelled (the hit ended the gather), low_hp, targeted (left before the hit) or guarded (back from the wait, the monster still stands there). home: where its attackers live, near or far from the Mine, or unknown. back: it waits up there and tries the Mine again; false: given up. next_s: expected seconds of the best other Mine then (999: none), weighed against the wait."

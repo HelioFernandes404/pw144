@@ -243,12 +243,14 @@ TEST_CASE("GameReader lists other players") {
   w.mem.put<std::uint32_t>(kP, offsets::else_player::vtable);
   w.mem.put<std::uint32_t>(kP + offsets::else_player::id, 0x70fb0);
   w.mem.put<float>(kP + offsets::world_object::position, 2600.f);
+  w.mem.put<std::uint32_t>(kP + offsets::else_player::selected_target, 522864);
   game::GameReader r(w.mem);
   auto ps = r.players(*r.host());
   REQUIRE(ps);
   REQUIRE(ps->size() == 1);
   CHECK((*ps)[0].id == 0x70fb0);
   CHECK((*ps)[0].position.x == 2600.f);
+  CHECK((*ps)[0].target == 522864);
 }
 
 TEST_CASE("mapRequestRect keeps a small rect and windows a wide one around the character") {
@@ -295,4 +297,33 @@ TEST_CASE("otherBooth reads the open booth's sale and wanted lists (re/notes/boo
   CHECK(b->buying[1].tid == 803);
   CHECK(b->buying[1].count == 100);
   CHECK(b->buying[1].price == 7075);
+}
+
+TEST_CASE("GameReader reads the accelerated flight and the flyer's charge") {
+  using test::WorldFixture;
+  WorldFixture w;
+  constexpr std::uint32_t kPack = 0x2300000, kItems = 0x2301000, kFlyer = 0x2400000;
+  w.zero(kPack, 0x100);
+  w.zero(kItems, 0x100);
+  w.zero(kFlyer, 0x100);
+  w.mem.put<std::uint32_t>(WorldFixture::kHost + offsets::host::state, 0x10);
+  w.mem.put<std::uint8_t>(WorldFixture::kHost + offsets::host::rush_fly, 1);
+  w.mem.put<float>(WorldFixture::kHost + offsets::host::fly_speed, 9.5F);
+  w.mem.put<std::int32_t>(WorldFixture::kHost + offsets::host::rush_cooldown, 19850);
+  w.mem.put<std::uint32_t>(WorldFixture::kHost + offsets::host::equip_pack, kPack);
+  w.mem.put<std::uint32_t>(kPack, 0xdf0444);
+  w.mem.put<std::uint32_t>(kPack + 0x0c, kItems);
+  w.mem.put<std::int32_t>(kPack + 0x10, 30);
+  game::GameReader r(w.mem);
+  CHECK_FALSE(r.rushFly(*r.host()));  // no flyer worn
+  w.mem.put<std::uint32_t>(kItems + 4 * 12, kFlyer);
+  w.mem.put<std::int32_t>(kFlyer + offsets::item::fly_charge_ms, 47833);
+  w.mem.put<std::int32_t>(kFlyer + offsets::item::fly_charge_max, 600);
+  auto s = r.rushFly(*r.host());
+  REQUIRE(s);
+  CHECK((s->flying && s->on));
+  CHECK(s->speedMps == 9.5F);
+  CHECK(s->cooldownMs == 19850);
+  CHECK(s->chargeMs == 47833);
+  CHECK(s->chargeMaxS == 600);
 }

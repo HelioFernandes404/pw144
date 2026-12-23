@@ -23,6 +23,8 @@ bool castSkill(int skill, std::string& error);
 bool useItem(int slot, std::string& error);
 // C2S 0x16: spend attribute points (validated against host unspent points first).
 bool sit(bool down, std::string& error);
+// Accelerated flight on or off (C2S 0x5a), only while flying and not already so.
+bool rushFly(bool on, std::string& error);
 bool reviveInTown(std::string& error);
 // Quests (re/notes/quests.md): NPC hello, then accept / return a task at that NPC.
 bool npcHello(std::uint32_t npcId, std::string& error);

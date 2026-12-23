@@ -23,6 +23,9 @@ inline bool buildStatusPoints(int vit, int intel, int str, int agi, int unspent,
   return true;
 }
 
+// C2S 0x5a accelerated flight {u16 0x5a, i32 on} (0x57c066; re/notes/flight-accel.md).
+inline std::array<unsigned char, 6> buildRushFly(bool on) { return {0x5a, 0, static_cast<unsigned char>(on ? 1 : 0), 0, 0, 0}; }
+
 // C2S 0x23 NPC hello {u16 0x23, u32 npc id} (0x51ef00; re/notes/quests.md). Opens the NPC
 // service session the accept/return services below need.
 inline std::array<unsigned char, 6> buildNpcHello(std::uint32_t npcId) {

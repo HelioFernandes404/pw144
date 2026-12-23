@@ -104,6 +104,8 @@ void runOne() {
     ok = tcg::payload::setStatusPoints(std::atoi(arg(2)), std::atoi(arg(3)), std::atoi(arg(4)), std::atoi(arg(5)), error);
   else if (verb == "sit" || verb == "stand")
     ok = tcg::payload::sit(verb == "sit", error);
+  else if (verb == "rush" && f.size() >= 3)
+    ok = tcg::payload::rushFly(std::atoi(arg(2)) != 0, error);
   else if (verb == "pickup" && f.size() >= 3)
     ok = tcg::payload::pickup(static_cast<int>(std::strtoul(arg(2), nullptr, 0)), error);
   else if (verb == "market" && f.size() >= 4) {

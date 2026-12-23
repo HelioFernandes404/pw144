@@ -243,11 +243,11 @@ void readRouteShapes(const toml::table& r, AccountConfig& c) {
 
 void readRoute(const toml::table& doc, AccountConfig& c) {
   auto& r = section(doc, "route", true);
-  onlyKeys(
-      r, "route",
-      {"radius_m",       "categories",     "weights",         "mines",         "area",          "waypoints",   "map_refresh_s",
-       "fly_min_m",      "fly_altitude_m", "fly_clearance_m", "evade_hover_s", "evade_retries", "evade_hp",    "yield_to_players",
-       "watch_monsters", "stay_airborne",  "trails",          "avoid",         "dangers",       "route_memory"});
+  onlyKeys(r, "route",
+           {"radius_m",      "categories",       "weights",        "mines",           "area",          "waypoints",
+            "map_refresh_s", "fly_min_m",        "fly_altitude_m", "fly_clearance_m", "evade_hover_s", "evade_retries",
+            "evade_hp",      "yield_to_players", "watch_monsters", "stay_airborne",   "trails",        "avoid",
+            "dangers",       "route_memory",     "rush_min_m",     "flee_players"});
   c.route.flyMinM = opt<double>(r, "route", "fly_min_m", c.route.flyMinM);
   if (c.route.flyMinM != 0 && (c.route.flyMinM < 10 || c.route.flyMinM > 5000)) bad("route", "fly_min_m must be 0 or 10..5000");
   c.route.flyAltitudeM = opt<double>(r, "route", "fly_altitude_m", c.route.flyAltitudeM);
@@ -273,6 +273,12 @@ void readRoute(const toml::table& doc, AccountConfig& c) {
   c.route.yieldToPlayers = opt<bool>(r, "route", "yield_to_players", c.route.yieldToPlayers);
   c.route.watchMonsters = opt<bool>(r, "route", "watch_monsters", c.route.watchMonsters);
   if (c.route.watchMonsters && c.route.evadeHoverMs <= 0) bad("route", "watch_monsters needs evade_hover_s");
+  c.route.fleePlayers = opt<bool>(r, "route", "flee_players", c.route.fleePlayers);
+  if (c.route.fleePlayers && !c.route.watchMonsters) bad("route", "flee_players needs watch_monsters");
+  c.route.rushMinM = opt<double>(r, "route", "rush_min_m", c.route.rushMinM);
+  if (c.route.rushMinM != 0 && (c.route.rushMinM < 50 || c.route.rushMinM > 5000))
+    bad("route", "rush_min_m must be 0 (off) or 50..5000");
+  if (c.route.rushMinM > 0 && !c.route.stayAirborne) bad("route", "rush_min_m needs stay_airborne");
   c.route.useMemory = opt<bool>(r, "route", "route_memory", c.route.useMemory);
   if (c.route.useMemory && !r["area"]) bad("route", "route_memory needs an area (Mines of the map list)");
   readRouteMines(r, c);

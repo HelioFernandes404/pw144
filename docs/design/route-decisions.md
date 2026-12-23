@@ -2,6 +2,8 @@
 
 One order of priority, decided in one pure function: `decideAtMine` (`core/features/at_mine.h`).
 
+0. Another player attacks (HP lost, they have us as target, no monster does), or one who did in the last 15 min comes within 50 m:
+   leave, and choose no Mine within 300 m of where they were last seen. Never fight back (`Hostiles`, `flee_players`).
 1. Hit with HP at `evade_hp` or less, or under 1.5 times that hit: leave.
 2. Our gather runs: go on, whatever is around.
 3. Another player has the Mine, or gets there first: go to the next.
@@ -17,3 +19,9 @@ A new rule goes into that function, not into the engine, and needs numbers from 
 Tests: `test_at_mine.cpp` goes through every situation; `test_route_combinations.cpp` flies the engine through random
 worlds and checks what must always hold. A longer hunt: `TCG_ROUTE_WORLDS=1000 TCG_ROUTE_SEED=5000 tcg_tests "the Route's*"`;
 `TCG_ROUTE_TRACE=1` shows more ticks of a failure.
+
+## Accelerated flight
+
+`RushFlight` (`rush_min_m`, 0 = off): on with that many metres or more to the Mine and 5 s of charge or more, off 25 m before it and
+when hovering, gathering, evading, paused or stopped, always as confirmed in memory. The server allows it on again 20 s after the last
+time. The flyer burns charge standing still too. Facts: `re/notes/flight-accel.md`; use: `route.rush`.

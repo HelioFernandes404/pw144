@@ -26,6 +26,14 @@ struct Motion {
   float groundHeight = 0;
 };
 
+// Accelerated flight (re/notes/flight-accel.md).
+struct RushFly {
+  bool flying = false, on = false;
+  float speedMps = 0;
+  int cooldownMs = 0;                // until it can be switched on again
+  int chargeMs = 0, chargeMaxS = 0;  // of the flyer worn
+};
+
 enum class ActionKind { Idle, Moving, Gathering, Busy };
 
 struct ActionState {
@@ -43,6 +51,7 @@ struct Mine {
 struct OtherPlayer {
   std::uint32_t id = 0;
   Vec3 position;
+  std::uint32_t target = 0;  // id of what it has selected
 };
 
 struct GroundItem {
@@ -114,6 +123,7 @@ class GameReader {
 
   std::optional<HostState> host() const;
   std::optional<Motion> motion(const HostState& h) const;
+  std::optional<RushFly> rushFly(const HostState& h) const;  // nullopt: no flyer worn, or unreadable
   std::optional<ActionState> action(const HostState& host) const;
   // nullopt when the table is unreadable or changed mid-walk.
   std::optional<std::vector<Mine>> mines(const HostState& host) const;

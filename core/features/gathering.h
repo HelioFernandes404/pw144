@@ -14,6 +14,7 @@
 #include "features/damage_ticks.h"
 #include "features/executor.h"
 #include "features/guards.h"
+#include "features/hostiles.h"
 #include "features/mob_book.h"
 #include "features/navigator.h"
 #include "features/rivals.h"
@@ -120,6 +121,9 @@ struct RouteConfig {
   double resetS = 37;  // up, waiting and down again (live: 22 + 15 s); a neighbour Mine quicker than this is better
   // Leave a Mine to the player who stands at it or gets there first, and prefer places without them.
   bool yieldToPlayers = false;
+  // Leave when another player attacks, and keep away from that one for a while (Hostiles).
+  bool fleePlayers = false;
+  double rushMinM = 0;  // accelerated flight on legs from this long on (RushFlight); 0 = never
   const RouteMemory* memory = nullptr;
   Navigator* nav = nullptr;
 };
@@ -136,6 +140,7 @@ struct WorldView {
   std::optional<std::vector<game::OtherPlayer>> players = {};  // nullopt: not read this tick
   std::optional<std::vector<game::Monster>> monsters = {};     // same
   std::uint32_t selfId = 0;                                    // the character, as monsters' target; 0 unknown
+  float flySpeedMps = 0;                                       // now, accelerated or not; 0: not read
 };
 
 class GatheringEngine {
@@ -155,6 +160,8 @@ class GatheringEngine {
   void tick(const WorldView& view);
 
   Phase phase() const { return phase_; }
+  // Metres to the Mine it flies to, until the gather begins; 0 otherwise.
+  double wayLeftM(const platform::Vec3& from) const;
   static const char* phaseName(Phase p);
   nlohmann::json status() const;
   int gathered() const { return totalGathered_; }
@@ -264,7 +271,11 @@ class GatheringEngine {
                                        bool arriving) const;
   // Another player has the Mine: it is left to them. arriving: also who only gets there first.
   bool yieldMine(const game::HostState& host, const std::vector<game::Mine>& mines, const MapCandidate& m, bool arriving);
-  void noteGuards();  // which monsters live beside which Mines, into the book
+  // A player attacks, or one who did comes near: away from here. true: the tick is over.
+  bool fleePlayers(const WorldView& view);
+  void leaveToHostile(const game::HostState& host);
+  void riseHere(const game::HostState& host);  // straight up over the spot, hover, come down
+  void noteGuards();                           // which monsters live beside which Mines, into the book
   // At evade_hp or less, or the next hit like this one could kill.
   bool tooHurt(int hp, int maxHp, int lost) const;
   void lostToPlayer(double x, double z) {
@@ -293,6 +304,7 @@ class GatheringEngine {
   int totalGathered_ = 0, totalFailed_ = 0;
 
   std::optional<game::Motion> motion_;
+  float flySpeedMps_ = 0;
   double hostY_ = 0;
   std::int64_t lastHitMs_ = -1'000'000;
   bool recovering_ = false;  // HP too low to go down
@@ -308,6 +320,7 @@ class GatheringEngine {
   std::optional<int> lastHp_;
   DamageTicks ticks_;
   Rivals rivals_;
+  Hostiles hostiles_;
   Guards guards_;
   MobBook ownBook_;
   MobBook* book_ = &ownBook_;
