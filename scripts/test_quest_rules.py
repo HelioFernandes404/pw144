@@ -1,0 +1,868 @@
+"""The user's rules for scripts/quest-run, alone and together, in the offline world of quest_sim.py: `python3 -B scripts/test_quest_rules.py`.
+Mark a bug found and not fixed yet with `expectedFailure`. `Mutants` breaks a rule in the source
+and checks that its test notices."""
+import fcntl
+import sys
+import unittest
+
+sys.dont_write_bytecode = True
+import quest_sim as sim  # noqa: E402
+from quest_sim import Char, World, step  # noqa: E402
+
+WOLF, BEAR, GIVER, TAKER, STONE = 500, 501, 10, 11, 33916
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        self.w = World()
+        self.addCleanup(self.w.close)
+        self.w.npc(GIVER, 100, 0)
+        self.w.npc(TAKER, 200, 0)
+
+    def char(self, account=1, partner=0, args=(), pos=(0.0, 0.0), **has):
+        c = Char(self.w, account, partner, args, pos)
+        for k, v in has.items():
+            setattr(c, k, v)
+        return c
+
+    def two(self, *args, **has):
+        """Both runners, a little apart, started on the same quests."""
+        a, b = self.char(1, 3, args, **has), self.char(3, 1, args, pos=(20.0, 20.0), **has)
+        for c in (a, b):
+            c.finished = [19000]  # the box quest
+        return a, b
+
+    def mains(self, *chars, until, limit=3600):
+        self.w.clock.run(*[(c, c.q.main) for c in chars], until=until, limit=limit)
+        self.assertEqual(self.w.clock.over, "until", "\n".join(f"--- {c.account}\n" + "\n".join(c.lines[-15:]) for c in chars))
+
+    def took(self, fn):
+        t = self.w.clock.now
+        fn()
+        return self.w.clock.now - t
+
+    def waits(self, c):
+        """Seconds of every wait for the partner that was logged."""
+        return [int(x.split("after ")[1].split()[0]) for x in c.said("wait over")]
+
+    def attack(self, c, n=1, tid=WOLF, **kw):
+        out = self.w.pack_of(tid, n, c.x + 2, c.z, **kw)
+        for m in out:
+            m.on = c
+        return out
+
+
+class Lessons(Case):
+    def lesson(self, ends, near=4):
+        """The Daemon's lesson of skill 104 with trainer 10; `ends`: the state its job is in from the start."""
+        c, have = self.char(pos=(100.0 - near, 0.0)), {104: 2}
+        q = c.q
+        q.lessons = lambda: [104] if have[104] < 3 else []
+        q.skill_levels = lambda: dict(have)
+        q.cli = lambda *w: {"what": {"trainer": {"npc": GIVER, "distance_m": 270}}} if "--dry-run" in w else {"job": {}}
+        ask = c.ask
+        q.D.ask = lambda what, *x, **kw: {"job": {"state": ends}} if what == "job.status" else ask(what, *x, **kw)
+        q.at_npc = lambda npc, done, verb, i: have.update({i: have[i] + 1})
+        return c, have
+
+    def test_a_trip_that_fails_beside_the_trainer_still_learns_at_once(self):
+        c, have = self.lesson("failed")
+        self.assertLess(self.took(c.q.study_by_daemon), 15)
+        self.assertEqual(have[104], 3)
+
+    def test_a_trip_that_fails_far_away_is_given_up_at_once(self):
+        c, have = self.lesson("failed", near=90)
+        self.assertLess(self.took(c.q.study_by_daemon), 15)
+        self.assertEqual(have[104], 2)
+        self.assertTrue(c.said("LESSON failed"))
+
+
+class Pvp(Case):
+    def mode(self, level, args=("--pvp",), answers=True):
+        c, flag = self.char(args=args), [0]
+        q = c.q
+        q.state = lambda: {"character": {"level": level}}
+        q.raw_state = lambda: {"pointers": {"host": 0}}
+        q.read = lambda at, n: bytes([flag[0]])
+        sent = []
+        q.payload = lambda *v: (sent.append(v), flag.__setitem__(0, int(answers)))
+        q.pvp()
+        q.pvp()
+        return sent
+
+    def test_goes_on_at_30_and_is_asked_once(self):
+        self.assertEqual(self.mode(30), [("pvp", 1)])
+
+    def test_not_before_30_nor_without_the_option(self):
+        self.assertEqual(self.mode(29), [])
+        self.assertEqual(self.mode(30, args=()), [])
+
+    def test_a_server_that_does_not_answer_is_not_asked_all_the_time(self):
+        self.assertEqual(len(self.mode(30, answers=False)), 1)
+
+
+class SellOld(Case):
+    def shop(self, pays=True, away=0, args=("--sell-old",), price=30):
+        c, bag, gold, asked = self.char(args=args), [(12839, 4, 1, 90), (2258, 7, 1, price)], [100], []
+        q = c.q
+        q.buyers, q.old_items, q.off = lambda: {GIVER}, lambda: list(bag), lambda *x: 0
+        q.SPAWNS[GIVER] = [(c.x + away, c.z)]
+        q.raw_state, q.u32 = lambda: {"pointers": {"host": 0}}, lambda at: gold[0]
+        q.state = lambda: {"position": [c.x, 0, c.z]}
+        q.close_window = lambda: None
+
+        def at_npc(npc, done, *verb, tries=4, gate=None):
+            gate()
+            asked.append(verb)
+            gold[0] += bag.pop(0)[3] if pays else bag.pop(0)[3] * 0
+        q.at_npc = at_npc
+        q.sell_old()
+        return asked, bag
+
+    def test_sells_all_one_by_one(self):
+        self.assertEqual(self.shop(), ([("npcsell", 12839, 4, 1, 90), ("npcsell", 2258, 7, 1, 30)], []))
+
+    def test_gear_worth_nothing_goes_too(self):
+        self.assertEqual(self.shop(price=0)[1], [])
+
+    def test_no_gold_for_the_first_keeps_the_rest(self):
+        asked, bag = self.shop(pays=False)
+        self.assertEqual((len(asked), len(bag)), (1, 1))
+
+    def test_not_far_away_nor_without_the_option(self):
+        self.assertEqual(self.shop(away=500)[0], [])
+        self.assertEqual(self.shop(args=())[0], [])
+
+
+class ClearFoes(Case):
+    def test_kills_the_attacker_and_leaves_its_quiet_kin(self):
+        c = self.char()
+        foe, quiet = self.attack(c), self.w.pack_of(WOLF, 3, 10, 10)
+        self.assertTrue(c.q.clear_foes())
+        self.assertFalse(foe[0].alive)
+        self.assertTrue(all(m.alive and m.on is None for m in quiet))
+        self.assertTrue(all(o.get("here") and WOLF not in o["monsters"] and o["monsters"] for o in c.orders("farm.start")))
+        self.assertIsNone(c.farm)
+
+    def test_a_second_attacker_of_another_kind_is_fought_too(self):
+        c = self.char()
+        foes = self.attack(c) + self.attack(c, tid=BEAR)
+        c.q.clear_foes()
+        self.assertFalse(any(m.alive for m in foes))
+
+    def test_gives_up_after_its_time(self):
+        c = self.char()
+        self.attack(c, respawn=0.1)
+        c.fight = lambda now: None  # out of its reach
+        self.assertTrue(40 < self.took(c.q.clear_foes) < 50)
+        self.assertIsNone(c.farm)
+        self.assertTrue(20 < self.took(lambda: c.q.clear_foes(20)) < 23)
+
+    def test_nothing_to_do(self):
+        c = self.char()
+        self.assertFalse(c.q.clear_foes())
+        self.attack(c)
+        c.env = 2
+        self.assertFalse(c.q.clear_foes())
+        c.env, c.q.a.walk = 0, False
+        self.assertFalse(c.q.clear_foes())
+        self.assertEqual(c.orders("farm.start"), [])
+
+    def test_death_in_it_does_not_leave_auto_farm_on(self):
+        """With Auto Farm on the Daemon refuses every trip and drops every order. (Here the monsters show it as their target
+        for one more second after its death.)"""
+        self.w.quest(7, GIVER, step(8, 3, TAKER))
+        c = self.char(args=(7,), lag=1.0, hp=30.0, finished=[19000])
+        self.attack(c, dmg=8)
+        self.mains(c, until=lambda: 7 in c.finished, limit=900)
+
+
+class Stone(Case):
+    def stones(self, **has):
+        self.w.waypoints = [("Vila", 400, 0)]
+        c = self.char(**has)
+        c.give(STONE, 20)
+        return c
+
+    def test_only_when_it_saves_150_m(self):
+        c = self.stones()
+        self.assertFalse(c.q.stone((270, 0)))  # 270 -> 130: 140 saved
+        self.assertEqual(c.verbs("stone"), [])
+        self.assertTrue(c.q.stone((280, 0)))  # 280 -> 120: 160 saved
+        self.assertEqual((c.x, c.bag(STONE)), (400, 19))
+
+    def test_not_when_the_waypoint_is_no_closer(self):
+        c = self.stones()
+        self.assertFalse(c.q.stone((-600, 0)))
+        self.assertFalse(c.q.stone((200, 0)))
+
+    def test_ten_are_kept(self):
+        c = self.stones()
+        c.take(STONE, 10)
+        self.assertFalse(c.q.stone((500, 0)))
+        c.give(STONE)
+        self.assertTrue(c.q.stone((500, 0)))
+        self.assertEqual(c.bag(STONE), 10)
+
+    def test_dismounts_first(self):
+        c = self.stones(riding=True)
+        self.assertTrue(c.q.stone((500, 0)))
+        self.assertEqual(len(c.verbs("stone")), 1)
+
+    def test_refused_in_combat_clears_the_foes_and_tries_again(self):
+        c = self.stones()
+        real, late = c.do_stone, []
+
+        def ambush(*w):  # they come during the first cast
+            if not late:
+                late.extend(self.attack(c, 2))
+            real(*w)
+        c.do_stone = ambush
+        self.assertTrue(c.q.stone((500, 0)))
+        self.assertFalse(any(m.alive for m in late))
+        self.assertEqual(len(c.verbs("stone")), 2)
+
+    def test_four_failures_stop_its_use(self):
+        c = self.stones(stone_ok=False)
+        for _ in range(4):
+            self.assertFalse(c.q.stone((500, 0)))
+        n = len(c.verbs("stone"))
+        self.assertFalse(c.q.stone((500, 0)))
+        self.assertEqual((len(c.verbs("stone")), c.q.STONE_FAILS), (n, [4]))
+
+    def test_easiest_counts_the_stone(self):
+        c = self.stones()
+        self.assertEqual(c.q.easiest([(-300, 0), (420, 0)]), (420, 0))
+        c.take(STONE, 10)
+        self.assertEqual(c.q.easiest([(-300, 0), (420, 0)]), (-300, 0))
+
+
+class NoWay(Case):
+    def test_to_and_fro_ends_the_trip_early(self):
+        c = self.char(args=("--ride", "--walk"), stuck=True)
+        x0 = c.x
+        self.w.clock.hooks.append(lambda dt: setattr(c, "x", x0 + (12 if int(self.w.clock.now / 5) % 2 else 0)))
+        self.assertLess(self.took(lambda: self.assertFalse(c.q.ride((600.0, 0.0), again=True))), 90)
+        self.assertTrue(c.q.no_way((600.0, 0.0)))
+        self.assertFalse(c.q.no_way((900.0, 0.0)))
+
+    def test_the_partner_learns_of_it_and_takes_the_same_ground(self):
+        a, b = self.two("7")
+        pts = [(300.0, 0.0), (700.0, 0.0)]
+        self.assertEqual(a.q.common_ground(8, pts), pts[0])
+        b.x = 720.0
+        self.assertEqual(b.q.common_ground(8, pts), pts[0])
+        a.q.lose(pts[0])
+        self.assertTrue(b.q.no_way(pts[0]))
+        self.assertEqual(b.q.common_ground(8, pts[1:]), pts[1])
+
+    def test_a_bad_line_in_the_file_is_passed_over(self):
+        c = self.char()
+        f = c.q.ROOT / "runs/shared/no-way.txt"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("  \n # words\n540 613\nx y z\n430 550 3 # good\n")
+        self.assertTrue(c.q.no_way((300.0, 0.0)))
+        self.assertFalse(c.q.no_way((1400.0, 630.0)))
+
+    def test_a_hunt_with_no_way_at_all_is_left(self):
+        self.w.npc(WOLF, 300, 0)
+        c = self.char()
+        c.active[7] = {"at": 0, "killed": {}}
+        self.w.quest(7, GIVER, step(9, 1, GIVER, kill={WOLF: 4}))
+        c.q.no_way = lambda p: True
+        self.assertRaises(c.q.Skip, c.q.hunt, 7, 9, self.w.clock.now + 900)
+
+    def test_a_late_to_and_fro_is_still_noticed(self):
+        c = self.char(args=("--ride", "--walk"), detour=1500.0)
+        x0 = []
+
+        def held(dt):
+            if c.detour <= 0:
+                x0 or x0.append(c.x)
+                c.stuck, c.x = True, x0[0] + (12 if int(self.w.clock.now / 5) % 2 else 0)
+        self.w.clock.hooks.append(held)
+        self.assertFalse(c.q.ride((3000.0, 0.0), again=True))
+        self.assertTrue(c.said("to and fro"))
+
+
+class Stall(Case):
+    def idle(self, c, seconds=200, quest=7):
+        """Stands in a quest calling `state`; the seconds until it was thrown out, or None."""
+        t0 = self.w.clock.now
+
+        def stand():
+            c.q.J.begin(quest, "x", 1, 0)
+            try:
+                c.q.wait(lambda s: False, seconds)
+            except c.q.Skip:
+                return self.w.clock.now - t0
+        return c.watched(stand)
+
+    def test_fires_after_90_s_of_nothing(self):
+        self.assertTrue(90 <= self.idle(self.char()) <= 100)
+
+    def test_progress_holds_it_off(self):
+        for what in ("exp", "hp", "x"):
+            c = self.char(regen=0.0)
+
+            def go_on(dt, c=c, what=what):
+                if int(self.w.clock.now) % 40 == 0:
+                    setattr(c, what, getattr(c, what) + (3 if what == "x" else -1 if what == "hp" else 1))
+            self.w.clock.hooks.append(go_on)
+            self.assertIsNone(self.idle(c), what)
+
+    def test_to_and_fro_on_a_trip_is_a_stall(self):
+        """12 m there and back at the Portão Sul (2026-12-23)."""
+        c = self.char(stuck=True)
+        c.job = (600.0, 0.0)
+        x0 = c.x
+        self.w.clock.hooks.append(lambda dt: setattr(c, "x", x0 + (12 if int(self.w.clock.now / 5) % 2 else 0)))
+        self.assertTrue(90 <= (self.idle(c) or 0) <= 100)
+
+    def test_not_while_it_stands_on_purpose(self):
+        c = self.char()
+        c.challenge = True
+        c.q.state = c.q.raw_state
+        self.assertIsNone(self.idle(c))
+        c = self.char()
+        c.q.HOLD[0] = self.w.clock.now + 150
+        self.assertIsNone(self.idle(c))
+        c = self.char()
+        c.fight = lambda now: None
+        c.farm, c.foe = set(), sim.Mob(1, WOLF, 0, 0)
+        self.assertIsNone(self.idle(c))
+        c = self.char()
+        self.assertIsNone(self.idle(c, quest=0))
+
+    def test_not_while_dead(self):
+        c = self.char(hp=0.0)
+        c.dead_until = self.w.clock.now + 1e6
+        c.q.state = c.q.raw_state
+        self.assertIsNone(self.idle(c))
+
+    def test_not_while_waiting_for_the_partner(self):
+        c = self.char(partner=3)
+        self.w.keep_pair(3, quest=7, rank=0)
+        c.q.J.begin(7, "x", 1, 0)
+        c.watched(lambda: c.q.abreast(7, 1, 0, "x"))
+        self.assertTrue(self.waits(c)[0] >= 900)
+
+    def test_later_then_skipped(self):
+        """Walled in with a quest far away: left twice, then the next quest is played."""
+        self.w.quest(7, GIVER, step(8, 3, TAKER))
+        c = self.char(args=(7,), stuck=True, finished=[19000])
+        self.mains(c, until=lambda: c.said("SKIPPED 7"), limit=900)
+        self.assertEqual((len(c.said("LATER 7")), len(c.said("SKIPPED 7"))), (1, 1))
+        self.assertTrue(any("nothing happened" in x for x in c.said("LATER 7") + c.said("SKIPPED 7")))
+
+    def test_leaving_a_quest_ends_the_trip_under_way(self):
+        """A job left running holds every other order of the runner."""
+        self.w.quest(7, GIVER, step(8, 3, TAKER))
+        c = self.char(args=(7,), stuck=True, finished=[19000])
+        self.mains(c, until=lambda: c.said("LATER 7"), limit=900)
+        self.w.clock.sleep(1)
+        self.assertIsNone(c.job)
+
+    def test_a_long_way_round_is_not_cut_while_it_advances(self):
+        c = self.char(args=("--ride",), detour=2000.0)
+        self.assertTrue(c.q.ride((300.0, 0.0)))
+        self.assertEqual(len(c.orders("job.start")), 1)
+
+    def test_death_on_a_trip_ends_it(self):
+        self.w.quest(7, GIVER, step(8, 3, TAKER))
+        c = self.char(args=(7,), finished=[19000])
+        self.w.clock.hooks.append(lambda dt: c.x > 60 and not c.said("DIED") and setattr(c, "hp", 0))
+        self.mains(c, until=lambda: 7 in c.finished, limit=900)
+        self.assertEqual(c.said("trip refused"), [])
+
+    def test_death_on_the_way_to_a_lesson_ends_that_trip(self):
+        self.w.quest(7, GIVER, step(8, 3, TAKER))
+        c, went = self.char(args=(7,), finished=[19000]), []
+
+        def study():  # the Daemon's trip to the trainer, and a death on it
+            if not went:
+                went.append(1)
+                c.q.D.ask("job.start", "job", kind="goto", x=900.0, z=0.0)
+                c.q.nap(3, 0.5)
+                c.hp = 0
+                c.q.state()
+
+        c.q.study = study
+        stops = lambda: len(c.orders("job.stop"))
+        n = stops()
+        self.mains(c, until=lambda: 7 in c.finished, limit=900)
+        self.assertGreater(stops(), n)
+        self.assertEqual(c.said("trip refused"), [])
+
+    def test_two_gathers_at_one_place_are_not_a_stall(self):
+        """Each wait is 45 s: together they are the 90 s of the watch."""
+        self.w.npc(6768, 30, 0)
+        self.w.herbs = [(6768, 30, 0), (6768, 32, 0), (6768, 34, 0)]
+        self.w.quest(7, GIVER, step(1935, 2, TAKER, item=(5367, 1)))
+        c = self.char(gathers=False)
+        c.active[7] = {"at": 0, "killed": {}}
+        self.w.clock.hooks.append(lambda dt: setattr(c, "gathers", len(c.verbs("gather")) >= 3))
+        c.q.J.begin(7, "x", 1, 0)
+        c.watched(lambda: c.q.collect(7, 1935, self.w.clock.now + 3600))
+        self.assertEqual(c.bag(5367), 1)
+
+
+class Npc(Case):
+    def test_a_refused_quest_is_asked_twice_and_never_again(self):
+        self.w.quest(7, GIVER, step(8, 3, TAKER))
+        self.w.quest(6, GIVER, step(9, 3, TAKER))
+        c = self.char(args=(7, 6), refuses={7}, finished=[19000])
+        self.mains(c, until=lambda: 6 in c.finished, limit=900)
+        self.w.clock.sleep(1)
+        self.assertEqual(len(c.said("taskaccept not confirmed")), 2)
+        self.assertEqual((len(c.said("SKIPPED 7")), c.said("LATER 7")), (1, []))
+
+    def test_refused_is_raised(self):
+        self.w.quest(7, GIVER, step(8, 3, TAKER))
+        c = self.char(refuses={7})
+        self.assertRaises(c.q.Refused, c.play, 7)
+
+    def test_a_hand_in_has_four_attempts(self):
+        """And the stall watch does not cut them short."""
+        self.w.quest(7, GIVER, step(8, 3, TAKER))
+        c = self.char(refuses={8})
+        c.active[7] = {"at": 0, "killed": {}}
+        with self.assertRaises(c.q.Skip) as e:
+            c.watched(lambda: c.play(7))
+        self.assertNotIsInstance(e.exception, c.q.Refused)
+        self.assertEqual(len(c.said("taskreturn not confirmed")), 4)
+
+    def test_the_partner_is_waited_for_even_when_the_npc_loads_late(self):
+        """The gate runs in the first attempt only, and that one ends early when the NPC is not loaded yet."""
+        self.w.quest(7, GIVER, step(8, 3, TAKER))
+        c, gated = self.char(pos=(200, 0)), []
+        c.active[7] = {"at": 0, "killed": {}}
+        self.w.loads[TAKER] = self.w.clock.now + 2
+        c.q.at_npc(TAKER, lambda: 7 not in c.active, "taskreturn", 8, 0, gate=lambda: gated.append(1))
+        self.assertEqual(gated, [1])
+
+
+class Play(Case):
+    def test_a_quest_from_end_to_end(self):
+        self.w.quest(7, GIVER, step(8, 3, TAKER), step(9, 1, GIVER, kill={WOLF: 3}))
+        self.w.npc(WOLF, 300, 0)
+        self.w.pack_of(WOLF, 5, 300, 0)
+        c = self.char()
+        c.watched(lambda: c.play(7))
+        self.assertEqual(c.finished, [7])
+
+    def test_gone_without_being_finished(self):
+        for again in (False, True):
+            self.w.quest(7, GIVER, step(8, 3, TAKER), again=again)
+            c = self.char()
+            c.active[7] = {"at": 0, "killed": {}}
+            self.w.clock.hooks.append(lambda dt, c=c: c.x > 100 and c.active.clear())  # given up by hand on the way
+            if again:
+                c.play(7)
+            else:
+                self.assertRaisesRegex(c.q.Skip, "without being finished", c.play, 7)
+
+    def test_a_repeatable_quest_is_done_once_handed_in(self):
+        self.w.quest(7, GIVER, step(8, 3, TAKER), again=True)
+        c = self.char()
+        c.play(7)
+        self.assertEqual((c.active, c.finished), ({}, []))
+
+    def test_a_repeatable_quest_of_the_queue_is_played_once(self):
+        """It never enters the finished list, so it stays first in the queue."""
+        self.w.quest(7, GIVER, step(8, 3, TAKER), again=True)
+        self.w.quest(6, GIVER, step(9, 3, TAKER))
+        c = self.char(args=(7, 6), finished=[19000])
+        self.mains(c, until=lambda: 6 in c.finished, limit=900)
+
+    def test_timed_quests_are_offered_only_when_begun(self):
+        self.w.quest(7, GIVER, step(8, 3, TAKER), windows=2)
+        self.w.quest(6, GIVER, step(9, 3, TAKER))
+        c = self.char(offered=[7, 6])
+        self.assertEqual(c.q.offers(set()), [(6, False)])
+        c.active[7] = {"at": 0, "killed": {}}
+        self.assertEqual(c.q.offers(set()), [(7, True), (6, False)])
+        self.assertEqual(c.q.offers({7}), [(6, False)])
+
+    def test_quests_of_other_classes_are_not_offered(self):
+        self.w.quest(7, GIVER, step(8, 3, TAKER), cls=(7,))
+        self.w.quest(6, GIVER, step(9, 3, TAKER), cls=(1, 4))
+        self.assertEqual(self.char(offered=[7, 6]).q.offers(set()), [(6, False)])
+
+    def test_death_in_a_hunt(self):
+        """It comes back, takes the hunt up again and the quest is not counted as failed."""
+        self.w.quest(7, GIVER, step(9, 1, GIVER, kill={WOLF: 4}))
+        self.w.npc(WOLF, 300, 0)
+        self.w.pack_of(WOLF, 8, 300, 0, respawn=60)
+        c = self.char(args=(7,), finished=[19000])
+        self.w.clock.hooks.append(lambda dt: c.active and c.active[7]["killed"].get(WOLF) == 2 and not c.said("DIED") and setattr(c, "hp", 0))
+        self.mains(c, until=lambda: 7 in c.finished, limit=1800)
+        self.assertEqual((len(c.said("DIED")), c.said("LATER")), (1, []))
+
+
+class Partner(Case):
+    def test_waits_until_the_partner_is_as_far(self):
+        c = self.char(partner=3)
+        mate = self.w.keep_pair(3, quest=7, rank=1, stage=0)
+        t0 = self.w.clock.now
+        self.w.clock.hooks.append(lambda dt: self.w.clock.now > t0 + 60 and mate.update(stage=1))
+        self.assertTrue(58 < self.took(lambda: c.q.abreast(7, 1, 1, "x")) < 63)
+        self.assertTrue(self.took(lambda: c.q.abreast(7, 1, 1, "x")) < 1)
+        self.assertTrue(self.took(lambda: c.q.abreast(7, 1, 0, "x")) < 1)
+
+    def test_no_use_waiting(self):
+        c = self.char(partner=3)
+        for mate in ({"over": [7]}, {"t": self.w.clock.now - 400, "quest": 7}, {"waiting": True, "n": 5, "quest": 0}):
+            self.w.pair(3, **mate)
+            self.assertTrue(self.took(lambda: c.q.abreast(7, 1, 1, "x")) < 1, mate)
+
+    def test_a_restart_is_waited_for(self):
+        c = self.char(partner=3)
+        self.w.pair(3, quest=7)  # writes no more
+        self.assertTrue(295 < self.took(lambda: c.q.abreast(7, 1, 1, "x")) < 310)
+        self.w.pair(3, quest=7)
+        with (self.w.root / "runs/account-3/quest-run.lock").open("w") as f:  # paused, but its runner lives
+            fcntl.flock(f, fcntl.LOCK_EX)
+            self.assertTrue(self.took(lambda: c.q.abreast(7, 1, 1, "x")) > 800)
+
+    def test_five_minutes_dead_or_fifteen_in_all(self):
+        c = self.char(partner=3)
+        mate = self.w.keep_pair(3, quest=7, dead=True)
+        self.assertTrue(299 < self.took(lambda: c.q.abreast(7, 1, 1, "x")) < 303)
+        mate["dead"] = False
+        self.assertTrue(899 < self.took(lambda: c.q.abreast(7, 1, 1, "x")) < 903)
+
+    def test_helps_with_the_partner_s_monsters(self):
+        c = self.char(partner=3)
+        mate = self.w.keep_pair(3, quest=7, rank=1, stage=0, pos=[60, 0])
+        wolves, bears = self.w.pack_of(WOLF, 3, 60, 5), self.w.pack_of(BEAR, 2, 60, 5)
+        self.w.clock.hooks.append(lambda dt: not any(m.alive for m in wolves) and mate.update(stage=1))
+        self.assertTrue(self.took(lambda: c.q.abreast(7, 1, 1, "x", near={WOLF})) < 60)
+        self.assertTrue(all(m.alive for m in bears))
+        self.assertIsNone(c.farm)
+
+    def test_death_while_helping_does_not_leave_auto_farm_on(self):
+        c = self.char(partner=3)
+        self.w.keep_pair(3, quest=7, rank=1, stage=0, pos=[0, 0])
+        t0 = self.w.clock.now
+        self.w.clock.hooks.append(lambda dt: self.w.clock.now > t0 + 20 and not c.said("DIED") and setattr(c, "hp", 0))
+        self.assertRaises(c.q.Died, c.q.abreast, 7, 1, 1, "x", near={WOLF})
+        c.q.quest_mode(False)  # what `main` does then
+        self.assertIsNone(c.farm)
+
+    def test_hit_while_waiting_it_fights_back(self):
+        self.w.quest(7, GIVER, step(8, 3, TAKER))
+        c = self.char(partner=3)
+        mate, t0 = self.w.keep_pair(3, quest=7), self.w.clock.now
+        self.w.clock.hooks.append(lambda dt: self.w.clock.now > t0 + 60 and mate.update(rank=1))
+        foe = self.attack(c, dmg=20)
+        c.q.abreast(7, 1, 0, "x")
+        self.assertFalse(foe[0].alive or c.auto)
+
+    def test_the_same_choice_on_both_sides(self):
+        q = self.char(partner=3).q
+        base = {"queued": False, "begun": [], "open": [], "over": []}
+        a, b = {**base, "who": 1, "done": 5, "pick": 1}, {**base, "who": 3, "done": 4, "pick": 2}
+
+        def both(want, x, y):
+            self.assertEqual((q.decide(x, y), q.decide(y, x)), (want, want))
+        both(2, a, b)  # the pick of the one behind
+        both(1, {**a, "queued": True}, b)
+        both(8, {**a, "begun": [9, 8], "open": [9, 8]}, {**b, "begun": [8], "open": [8]})  # begun by both
+        both(9, {**a, "begun": [9], "open": [9]}, {**b, "open": [9]})
+        both(9, {**a, "begun": [9], "open": [9]}, {**b, "over": [9]})  # the other has finished it: it waits
+
+    def test_catches_up_without_a_meeting(self):
+        c = self.char(partner=3)
+        self.w.pair(3, over=[9])
+        t = []
+        self.assertTrue(self.took(lambda: t.append(c.q.together(pick=5, queued=False, done=1, begun=[], open=[5, 9], over=[]))) < 1)
+        self.assertEqual(t, [9])
+
+    def test_a_repeatable_quest_just_done_is_not_joined(self):
+        """The partner has met this side and still shows its last quest; that one is open again here."""
+        c = self.char(partner=3)
+        seen = lambda: c.q.PAIR["n"]
+        self.w.clock.hooks.append(lambda dt: self.w.pair(3, n=5, saw=seen(), quest=9, waiting=False, who=3, pick=6, queued=True, done=1, open=[6, 9]))
+        self.assertEqual(c.q.together(pick=9, queued=False, done=2, begun=[], open=[9, 6], over=[]), 6)
+
+
+class Gear(Case):
+    def rings(self, worn, *bag):
+        c = self.char()
+        c.q.RINGS.update({1: (13, 1), 2: (17, 1), 3: (15, 1), 4: (24, 1), 5: (99, 90)})
+        c.worn.update(worn)
+        for t in bag:
+            c.give(t)
+        return c
+
+    def test_the_best_rings(self):
+        c = self.rings({}, 1, 4, 2, 5)
+        c.q.wear_rings()
+        self.assertEqual({c.worn[9], c.worn[10]}, {4, 2})  # 5 is above its level
+
+    def test_no_ring_that_is_no_better(self):
+        c = self.rings({9: 4, 10: 2}, 1, 3)
+        c.q.wear_rings()
+        self.assertEqual(c.verbs("useitem"), [])
+
+    def test_a_swap_of_the_wrong_finger_is_undone(self):
+        """The Client puts it on finger 9, where the better one is."""
+        c = self.rings({9: 2, 10: 1}, 3)
+        for _ in range(3):
+            c.q.wear_rings()
+        self.assertGreaterEqual(sum(c.q.RINGS[c.worn[k]][0] for k in (9, 10)), 30)
+
+    def test_pendant_and_belt_by_defence(self):
+        c = self.char(worn={2: 21})
+        c.q.TRINKETS.update({21: (2, 5, 1), 22: (2, 9, 1), 23: (2, 50, 90), 31: (5, 4, 1), 32: (5, 7, 1)})
+        for t in (31, 22, 23, 32):
+            c.give(t)
+        c.q.wear_trinkets()
+        self.assertEqual(c.worn, {2: 22, 5: 32})
+        c.q.wear_trinkets()
+        self.assertEqual(len(c.verbs("useitem")), 2)
+
+    def test_heavy_gear_only_when_it_can_be_worn(self):
+        c = self.char(worn={0: 40})
+        c.q.GEAR.update({40: (0, 10, 1, 5, 5, 0, 0), 41: (0, 20, 19, 70, 16, 0, 0), 42: (0, 90, 20, 5, 5, 0, 0),
+                         43: (0, 91, 1, 71, 5, 0, 0), 44: (0, 92, 1, 5, 17, 0, 0), 45: (0, 8, 1, 5, 5, 0, 0)})
+        for t in (42, 43, 44, 45, 41):
+            c.give(t)
+        c.q.wear_heavy()
+        self.assertEqual((c.worn, len(c.verbs("useitem"))), ({0: 41}, 1))
+
+    def test_reward_by_strength(self):
+        c = self.char()
+        c.q.GEAR.update({40: (0, 10, 1, 30, 5, 0, 0), 41: (0, 5, 1, 60, 5, 0, 0)})
+        award = lambda *items: {"awards": [{"choose": True, "rewards": [{"choice": i, "items": [{"item": t}]} for i, t in enumerate(items)]}]}
+        c.cli["quest"] = award(99, 40, 41)
+        self.assertEqual(c.q.best_reward(7), 2)
+        c.cli["quest"] = award(99, 98)
+        self.assertEqual(c.q.best_reward(7), 0)
+        c.cli["quest"] = {}
+        self.assertEqual(c.q.best_reward(7), 0)
+
+    def test_points_to_what_the_gear_needs_and_the_rest_vit(self):
+        c = self.char(points=10)
+        c.stats.update(str=50, agi=10)
+        c.q.heavy_needs = lambda: {n: (52, 11) for n in range(1, 121)}
+        c.q.spend_points()
+        self.assertEqual((c.stats, c.points), ({"str": 52, "agi": 11, "int": 5, "vit": 37}, 0))
+
+    @unittest.skipUnless(sim.ELEMENTS.exists(), "no game data")
+    def test_points_with_the_real_gear(self):
+        """From level 1 to 88 with 5 a level, STR and AGI are always there for the gear of the level, none to spare in INT."""
+        c = self.char()
+        c.q.GEAR.clear()
+        (self.w.root / "The Classic PW 1.4.4/data").mkdir(parents=True)
+        (self.w.root / "The Classic PW 1.4.4/data/elements.data").symlink_to(sim.ELEMENTS)
+        needs, st, ag, vit = c.q.heavy_needs(), 5, 5, 5
+        for level in range(2, 89):  # from 89 on it falls short: AGI's jump at 95 takes the points first
+            s_, a_, v = c.q.heavy_split(level, st, ag, 5, needs)
+            self.assertTrue(min(s_, a_, v) >= 0 and s_ + a_ + v == 5)
+            st, ag, vit = st + s_, ag + a_, vit + v
+            self.assertTrue(st >= needs[level][0] and ag >= needs[level][1], (level, st, ag, needs[level]))
+        self.assertGreater(vit, 100)
+
+
+class Collect(Case):
+    def setUp(self):
+        super().setUp()
+        self.w.npc(6768, 30, 0)
+        self.w.npc(6769, 60, 0)
+        self.w.quest(7, GIVER, step(1936, 2, TAKER, item=(5367, 1)))
+
+    def gatherer(self, *herbs, **has):
+        self.w.herbs = list(herbs)
+        c = self.char(**has)
+        c.active[7] = {"at": 0, "killed": {}}
+        return c
+
+    def collect(self, c):
+        return c.q.collect(7, 1936, self.w.clock.now + 3600)
+
+    def test_only_the_own_race_s_plant_on_foot_and_to_the_end(self):
+        c = self.gatherer((6768, 30, 0), (6769, 60, 0), riding=True, gather_s=40)
+        self.collect(c)
+        self.assertEqual((c.bag(5367), [v[1] for v in c.verbs("gather")]), (1, ["1"]))
+        self.assertFalse(c.riding)
+
+    def test_nothing_left_to_do(self):
+        c = self.gatherer((6769, 60, 0))
+        c.q.wanted, have = lambda *a, n=[]: [5367] if n.append(1) or len(n) == 1 else [], c.x  # it arrives right after the first look
+        self.collect(c)
+        self.assertEqual((c.x, c.verbs("gather")), (have, []))
+
+    def test_a_second_round(self):
+        c = self.gatherer()
+        t0 = self.w.clock.now
+        self.w.npc(6769, 60, 0)
+        c.q.SPAWNS[6769] = [(60, 0), (300, 0)]
+        self.w.clock.hooks.append(lambda dt: self.w.clock.now > t0 + 40 and self.w.herbs == [] and self.w.herbs.append((6769, 60, 0)))
+        self.collect(c)
+        self.assertEqual(c.bag(5367), 1)
+
+    def test_not_found(self):
+        c = self.gatherer()
+        self.assertRaisesRegex(c.q.Skip, "not found", self.collect, c)
+
+    def test_the_second_round_gathers_after_a_first_one_of_failures(self):
+        """Three tries for a kind in both rounds together: with three places the second round only walks."""
+        places = [(60, 0), (180, 0), (300, 0)]
+        c = self.gatherer(*[(6769, *p) for p in places])
+        c.q.SPAWNS[6769] = places
+        self.w.clock.hooks.append(lambda dt: setattr(c, "gathers", len(c.verbs("gather")) > 3))
+        self.collect(c)
+
+
+class Boxes(Case):
+    def boxed(self, **has):
+        c = self.char(**has)
+
+        def use(_, t):
+            c.take(t)
+            c.give({24390: 24389, 24389: 24391, 24391: 24392}[t])
+        c.cli.update(use=use, char=lambda *a: {"bag": [{"item": v[0]} for v in c.bags.values()]})
+        c.give(24390)
+        return c
+
+    def test_opens_up_to_its_level(self):
+        c = self.boxed()
+        c.q.boxes()
+        self.assertEqual((c.bag(24392), len(c.said("BOX DONE"))), (1, 3))  # the next one is for level 20
+
+    def test_needs_six_free_slots(self):
+        c = self.boxed()
+        for t in range(34):
+            c.give(1000 + t)
+        c.q.boxes()
+        self.assertEqual(c.bag(24390), 1)
+        c.take(1000)
+        c.q.boxes()
+        self.assertEqual(c.bag(24390), 0)
+
+    def test_fetches_the_first_one_once(self):
+        self.w.npc(3517, 50, 0)
+        c = self.char(finished=[19000])
+        c.q.boxes()
+        self.assertEqual(c.sent, [])
+
+
+class Together(Case):
+    """Both runners, whole, one beside the other."""
+
+    def hunt(self, wolves=12, **has):
+        self.w.quest(7, GIVER, step(9, 1, TAKER, kill={WOLF: 4}))
+        self.w.npc(WOLF, 300, 0)
+        self.w.pack_of(WOLF, wolves, 300, 0, respawn=60)
+        a, b = self.two("--suggest", 900, **has)
+        a.offered = b.offered = [7]
+        return a, b
+
+    def test_a_hunt_in_step(self):
+        a, b = self.hunt()
+        self.mains(a, b, until=lambda: 7 in a.finished and 7 in b.finished, limit=900)
+        self.assertLess(max(self.waits(a) + self.waits(b) + [0]), 60)
+
+    def test_count_done_quiet_kin_near_stone_wanted_partner_at_the_npc(self):
+        self.w.quest(7, GIVER, step(9, 1, TAKER, kill={WOLF: 2}))
+        self.w.npc(WOLF, 900, 0)
+        self.w.waypoints = [("Vila", 220, 0)]
+        c = self.char(partner=3, pos=(900, 0))
+        c.give(STONE, 20)
+        c.active[7] = {"at": 0, "killed": {WOLF: 2}}
+        self.w.keep_pair(3, quest=7, rank=1, stage=2, pos=[200, 0])
+        foe, quiet = self.attack(c), self.w.pack_of(WOLF, 4, 905, 5)
+        took = self.took(lambda: c.play(7))
+        self.assertEqual((c.finished, len(c.verbs("stone")), foe[0].alive), ([7], 1, False))
+        self.assertTrue(all(m.alive for m in quiet))
+        self.assertLess(took, 60)
+
+    def test_one_dies_in_the_hunt(self):
+        a, b = self.hunt(wolves=8)
+        self.w.clock.hooks.append(lambda dt: b.active and b.active[7]["killed"].get(WOLF) == 1 and not b.said("DIED") and setattr(b, "hp", 0))
+        self.mains(a, b, until=lambda: 7 in a.finished and 7 in b.finished, limit=1800)
+        self.assertEqual((len(b.said("DIED")), a.said("LATER") + b.said("LATER")), (1, []))
+        self.assertLess(max(self.waits(a) + self.waits(b)), 300)
+
+    def test_one_stalls_on_the_way_while_the_other_waits(self):
+        a, b = self.hunt()
+        self.w.clock.hooks.append(lambda dt: setattr(b, "stuck", bool(b.active) and b.x > 120 and not b.said("LATER 7")))
+        self.mains(a, b, until=lambda: 7 in a.finished and 7 in b.finished, limit=3000)
+        self.assertEqual((len(b.said("LATER 7")), a.said("LATER") + a.said("SKIPPED")), (1, []))
+
+    def refused_on_one_side(self):
+        a, b = self.hunt()
+        b.refuses = {7}
+        self.w.quest(6, GIVER, step(16, 3, TAKER))
+        return a, b
+
+    def test_a_refusal_on_one_side_does_not_hold_the_other(self):
+        a, b = self.refused_on_one_side()
+        a.offered = b.offered = [7, 6]
+        self.mains(a, b, until=lambda: 6 in a.finished and 6 in b.finished, limit=3000)
+        self.assertIn(7, a.finished)
+        self.assertLess(max(self.waits(a) + self.waits(b)), 60)
+
+    def test_a_refusal_then_an_old_quest_does_not_hold_the_other(self):
+        """After the refusal it catches up with a quest the partner has: it never says that it gave this one up."""
+        self.w.npc(12, 4000, 0)
+        a, b = self.refused_on_one_side()
+        self.w.quest(6, GIVER, step(16, 3, 12))  # a long way
+        a.finished.append(6)
+        self.w.clock.hooks.append(lambda dt: b.said("SKIPPED 7") and b.offered.append(6) if 6 not in b.offered else None)
+        self.mains(a, b, until=lambda: 7 in a.finished, limit=3600)
+        self.assertLess(max(self.waits(a) + [0]), 120)
+
+    def test_a_refused_quest_does_not_come_back_through_the_partner(self):
+        """`decide` falls back to the pick of the one behind, without asking whether the other can take it."""
+        a, b = self.two("--suggest", 900)
+        self.w.quest(7, GIVER, step(8, 3, TAKER), windows=2)
+        self.w.quest(6, GIVER, step(16, 3, TAKER))
+        a.offered = b.offered = [6]
+        a.active[7] = {"at": 0, "killed": {}}
+        a.exp, b.refuses = 0, {7}
+        self.mains(a, b, until=lambda: 6 in a.finished and 6 in b.finished, limit=3000)
+        self.assertEqual(b.said("SKIPPED 7"), [])
+
+
+MUTANTS = (  # what breaks, where in the source, by what, the test that must fail
+    ("clear_foes hunts the attackers' own kind", "here=True, monsters=NOTHING)", "here=True, monsters=sorted(foes))", ClearFoes, "test_kills_the_attacker_and_leaves_its_quiet_kin"),
+    ("the same, in the whole quest", "here=True, monsters=NOTHING)", "here=True, monsters=sorted(foes))", Together, "test_count_done_quiet_kin_near_stone_wanted_partner_at_the_npc"),
+    ("a stone must save 300 m", "STONE_SAVES = 150", "STONE_SAVES = 300", Stone, "test_only_when_it_saves_150_m"),
+    ("all the stones are spent", "have <= STONES_KEPT", "have <= 0", Stone, "test_ten_are_kept"),
+    ("no fight when the stone is refused", "clear_foes(20)", "pass", Stone, "test_refused_in_combat_clears_the_foes_and_tries_again"),
+    ("a wait for the partner is a stall", 'phase == "wait" or ', "", Stall, "test_not_while_waiting_for_the_partner"),
+    ("HOLD is ignored", "time.time() < HOLD[0] or ", "", Stall, "test_not_while_it_stands_on_purpose"),
+    ("a stall is only logged", "raise Skip(why)", "pass", Stall, "test_fires_after_90_s_of_nothing"),
+    ("a refused quest is tried again", "2 if isinstance(e, Refused) else ", "", Npc, "test_a_refused_quest_is_asked_twice_and_never_again"),
+    ("hand-ins are refused too", 'verb[0] == "taskaccept" and asked >= 2', "attempt", Npc, "test_a_hand_in_has_four_attempts"),
+    ("repeatable quests must be finished", "if not again and not wait(done, 15)", "if not wait(done, 15)", Play, "test_a_repeatable_quest_is_done_once_handed_in"),
+    ("timed quests are offered", 'or not timed(t["task"])', "or True", Play, "test_timed_quests_are_offered_only_when_begun"),
+    ("a dead partner is waited for", "now - dead > 300", "now - dead > 3000", Partner, "test_five_minutes_dead_or_fifteen_in_all"),
+    ("a partner that gave up is waited for", 'root not in h["open"]', "False", Partner, "test_no_use_waiting"),
+    ("no help with the partner's count", 'if near and why and h.get("quest")', 'if False and h.get("quest")', Partner, "test_helps_with_the_partner_s_monsters"),
+    ("the wrong race's plant", "PLANTS = {1935: 6768, 1936: 6769", "PLANTS = {1935: 6768, 1936: 6768", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
+    ("the gather is left after 25 s", "wait(lambda _: have(), 45)", "wait(lambda _: have(), 25)", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
+    ("one round over the places", "for q in places * 2:", "for q in places:", Collect, "test_a_second_round"),
+    ("boxes with a full bag", '["free"] < 6', '["free"] < 1', Boxes, "test_needs_six_free_slots"),
+    ("the rest to STR", 'payload("points", vit, 0, st, ag)', 'payload("points", 0, 0, st + vit, ag)', Gear, "test_points_to_what_the_gear_needs_and_the_rest_vit"),
+)
+
+
+class Mutants(unittest.TestCase):
+    def test_every_one_is_caught(self):
+        good = sim.SOURCE[0]
+        self.addCleanup(sim.SOURCE.__setitem__, 0, good)
+        for name, old, new, case, test in MUTANTS:
+            with self.subTest(name):
+                self.assertIn(old, good, "the rule was rewritten: update this mutant")
+                sim.SOURCE[0] = good.replace(old, new)
+                r = unittest.TestResult()
+                case(test).run(r)
+                self.assertTrue(r.failures or r.errors, "not noticed")
+
+
+if __name__ == "__main__":
+    unittest.main(warnings="ignore")

@@ -20,6 +20,7 @@ struct QuestMonster {
   int killed = 0;              // the entry's kill counter
   std::uint32_t dropItem = 0;  // != 0: progress is an item count, not kills
   int dropWanted = 0;
+  float dropChance = 0;  // of dropItem per kill (template facts only)
 };
 
 struct QuestItem {
@@ -30,6 +31,21 @@ struct QuestItem {
 // A place to stand in (method 4).
 struct QuestSite {
   float minX = 0, minY = 0, minZ = 0, maxX = 0, maxY = 0, maxZ = 0;
+};
+
+// How a task closes and what comes after it (template flags, 0x924650).
+struct TaskFlow {
+  bool known = false;         // template read
+  bool sequential = false;    // its steps come one after the other
+  bool hasNext = false;       // it has a next sibling
+  bool closesParent = false;  // its success finishes the parent whatever else is open
+  bool returned = false;      // finished, it waits for a return at an NPC instead of closing by itself
+};
+
+// One of the rewards to pick from on the return.
+struct AwardChoice {
+  std::vector<QuestItem> items;
+  bool random = false;  // the server rolls one of them
 };
 
 struct ActiveQuest {
@@ -47,6 +63,8 @@ struct ActiveQuest {
   std::vector<QuestItem> items;  // wanted (method 2)
   std::vector<QuestSite> sites;  // method 4
   int siteMap = 0;               // world id of the sites, 1 = world
+  TaskFlow flow;
+  std::vector<AwardChoice> choices;  // when there is more than one; its position is what the return sends
 };
 
 // The host's task interface address, nullopt when it does not validate.
@@ -55,7 +73,12 @@ std::optional<std::uint32_t> taskInterface(const platform::Memory& m, std::uint3
 // Active tasks in list order (parents before their children). nullopt when unreadable.
 std::optional<std::vector<ActiveQuest>> readActiveQuests(const platform::Memory& m, std::uint32_t host);
 
-// Ids in the finished list.
+// The finished list also holds tasks that failed or were abandoned: those do not count as done.
+struct QuestHistory {
+  std::set<std::uint32_t> done, failed;
+};
+std::optional<QuestHistory> readQuestHistory(const platform::Memory& m, std::uint32_t host);
+// Ids done (QuestHistory::done).
 std::optional<std::set<std::uint32_t>> readFinishedQuests(const platform::Memory& m, std::uint32_t host);
 
 // One step of a container task (method 0).
@@ -68,7 +91,9 @@ struct SubTask {
   int siteMap = 0;
   bool site = false;
   std::vector<std::uint32_t> monsterTids;
+  std::vector<QuestMonster> kills;
   std::vector<QuestItem> items;
+  QuestSite box;  // when site
 };
 
 // One top-level task of data\tasks.data (the fixed block only; sub-tasks are not listed).
@@ -79,13 +104,17 @@ struct TaskInfo {
   int method = 0;
   int levelMin = 0, levelMax = 0;
   int monsterCount = 0;
-  int timeLimitS = 0;   // > 0: timed task
-  int waitSeconds = 0;  // method 5 (template +0x38b)
-  int teamMembers = 0;  // > 0: a party is required
+  int timeLimitS = 0;                  // > 0: timed task
+  int waitSeconds = 0;                 // method 5 (template +0x38b)
+  int teamMembers = 0;                 // > 0: a party is required
+  std::vector<std::uint32_t> classes;  // that may take it; empty: every one
   // From the Client's template table (taskFacts), 0 until filled.
   int exp = 0, gold = 0;
   std::vector<std::uint32_t> monsterTids;  // of its steps too
+  std::vector<QuestMonster> kills;         // its own
   std::vector<std::uint32_t> premises;     // tasks that must be finished before
+  int premisesNeeded = 0;                  // how many of them; 0: all
+  bool retakeFailed = true;                // may be taken again after failing or abandoning it
   std::vector<QuestItem> needed;           // required to accept (template +0x170/+0x174)
   std::vector<QuestItem> items;            // wanted (method 2)
   std::vector<QuestItem> given;            // on accept
@@ -94,6 +123,15 @@ struct TaskInfo {
 
 // The ATaskTempl* of a task id from the Client's template table (re/notes/quests.md).
 std::optional<std::uint32_t> taskTemplate(const platform::Memory& m, std::uint32_t id);
+
+// What returning a Task, or one of its steps, gives.
+struct TaskAward {
+  std::uint32_t task = 0;
+  int exp = 0, gold = 0;
+  std::vector<AwardChoice> choices;  // one: no choice to make
+};
+// The awards of root Task `id` and of its steps, those that give something; nullopt: not loaded.
+std::optional<std::vector<TaskAward>> taskAwards(const platform::Memory& m, std::uint32_t id);
 
 // Fills exp, gold and monsterTids of each task from the Client. Returns how many were found.
 int fillTaskFacts(const platform::Memory& m, std::vector<TaskInfo>& tasks);

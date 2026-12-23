@@ -18,10 +18,6 @@ bool placeholderName(const std::string& n) {
   });
 }
 
-bool premisesMet(const game::TaskInfo& t, const std::set<std::uint32_t>& finished) {
-  return std::all_of(t.premises.begin(), t.premises.end(), [&](auto id) { return finished.contains(id); });
-}
-
 // Items only from the accept itself: where any other comes from is not known (re/notes/quests.md).
 bool given(const game::TaskInfo& t, const std::vector<game::QuestItem>& items) {
   return !items.empty() && std::all_of(items.begin(), items.end(), [&](const auto& w) {
@@ -47,6 +43,11 @@ std::string stepFilter(const QuestConfig& c, const game::TaskInfo& t) {
   return leaf ? "" : "step_method";
 }
 }  // namespace
+
+bool premisesMet(const game::TaskInfo& t, const std::set<std::uint32_t>& finished) {
+  auto done = std::count_if(t.premises.begin(), t.premises.end(), [&](auto id) { return finished.contains(id); });
+  return done >= (t.premisesNeeded > 0 ? t.premisesNeeded : static_cast<std::ptrdiff_t>(t.premises.size()));
+}
 
 const game::ActiveQuest* findActive(const std::vector<game::ActiveQuest>& list, std::uint32_t id) {
   auto it = std::find_if(list.begin(), list.end(), [&](const game::ActiveQuest& q) { return q.id == id; });
@@ -102,20 +103,23 @@ std::vector<game::ActiveQuest> withoutRoots(const std::vector<game::ActiveQuest>
   return out;
 }
 
+std::string monsterFilter(const QuestConfig& c, std::uint32_t tid, int level) {
+  auto r = c.monsterRank.find(tid);
+  auto lv = c.monsterLevel.find(tid);
+  if (lv != c.monsterLevel.end() && lv->second > level + c.monsterMaxAbove) return "monster_level";
+  if (r == c.monsterRank.end()) return "";
+  if (r->second == game::MonsterRank::Boss) return "boss";
+  bool strong = lv != c.monsterLevel.end() && lv->second > level + c.eliteMaxAbove;
+  return r->second == game::MonsterRank::Elite && strong ? "elite" : "";
+}
+
 std::string kindFilter(const QuestConfig& c, const game::TaskInfo& t, int level, bool factsLoaded) {
   if (!c.methods.contains(t.method)) return "method";
   if (t.method == 1 && t.monsterCount <= 0) return "no_monsters";
   if (t.timeLimitS > 0) return "timed";
   if (t.teamMembers > 0) return "party";
-  for (auto tid : t.monsterTids) {
-    auto r = c.monsterRank.find(tid);
-    auto lv = c.monsterLevel.find(tid);
-    if (lv != c.monsterLevel.end() && lv->second > level + c.monsterMaxAbove) return "monster_level";
-    if (r == c.monsterRank.end()) continue;
-    if (r->second == game::MonsterRank::Boss) return "boss";
-    if (r->second == game::MonsterRank::Elite && lv != c.monsterLevel.end() && lv->second > level + c.eliteMaxAbove)
-      return "elite";
-  }
+  for (auto tid : t.monsterTids)
+    if (auto why = monsterFilter(c, tid, level); !why.empty()) return why;
   if (t.method == 2 && !given(t, t.items)) return "item_source";
   if (t.method == 0)
     if (auto why = stepFilter(c, t); !why.empty()) return why;
@@ -124,7 +128,7 @@ std::string kindFilter(const QuestConfig& c, const game::TaskInfo& t, int level,
 }
 
 std::optional<QuestPoint> nearestSpawn(const QuestConfig& c, const SpawnMap& spawns, std::uint32_t tid,
-                                       const platform::Vec3& from, bool cross, const std::vector<QuestPoint>& tried) {
+                                       const platform::Vec3& from, bool cross, const std::vector<QuestPoint>& tried, bool wings) {
   auto it = spawns.find(tid);
   if (it == spawns.end()) return std::nullopt;
   std::optional<QuestPoint> best;
@@ -136,7 +140,7 @@ std::optional<QuestPoint> nearestSpawn(const QuestConfig& c, const SpawnMap& spa
   for (const auto& p : it->second) {
     if (best && dist(from, p) >= dist(from, *best)) continue;
     if (isTried(p)) continue;
-    if (c.reachable && !c.reachable(here, p)) continue;
+    if (!wings && c.reachable && !c.reachable(here, p)) continue;
     best = p;
   }
   if (best || !cross || !c.crossable) return best;
@@ -147,6 +151,26 @@ std::optional<QuestPoint> nearestSpawn(const QuestConfig& c, const SpawnMap& spa
   for (std::size_t i = 0; i < far.size() && i < 3; ++i)  // route searches are slow: the nearest few
     if (c.crossable(here, far[i])) return far[i];
   return best;
+}
+
+std::vector<QuestPoint> spawnsAround(const QuestConfig& c, const std::set<std::uint32_t>& tids, const QuestPoint& centre,
+                                     double rangeM) {
+  std::vector<QuestPoint> out;
+  for (auto tid : tids) {
+    auto it = c.mobSpawns.find(tid);
+    if (it == c.mobSpawns.end()) continue;
+    for (const auto& p : it->second) {
+      if (std::hypot(p.x - centre.x, p.z - centre.z) > rangeM || (c.reachable && !c.reachable(centre, p))) continue;
+      auto at = c.standable ? c.standable(centre, p) : p;
+      if (at && std::find(out.begin(), out.end(), *at) == out.end()) out.push_back(*at);
+    }
+  }
+  return out;
+}
+
+bool classAllowed(const game::TaskInfo& t, int classId) {
+  return classId < 0 || t.classes.empty() ||
+         std::find(t.classes.begin(), t.classes.end(), static_cast<std::uint32_t>(classId)) != t.classes.end();
 }
 
 Eligibility eligibility(const QuestConfig& c, const game::TaskInfo& t, const QuestView& v, bool skipped, bool factsLoaded,
@@ -163,7 +187,9 @@ Eligibility eligibility(const QuestConfig& c, const game::TaskInfo& t, const Que
   };
   if (v.finished->contains(t.id)) return reject("finished");
   if (findActive(*v.active, t.id)) return reject("active");
+  if (v.failed && v.failed->contains(t.id) && !t.retakeFailed) return reject("failed");
   if (skipped) return reject("skipped");
+  if (!classAllowed(t, v.character->classId)) return reject("class");
   if (!premisesMet(t, *v.finished)) return reject("prerequisite");
   if (auto k = kindFilter(c, t, level, factsLoaded); !k.empty())
     return reject(k == "method" ? "method:" + std::to_string(t.method) : k);

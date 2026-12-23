@@ -52,6 +52,9 @@ struct MobData {
 // Reads both from an install (read-only): data/elements.data and configs.pck.
 MobData loadMobData(const std::filesystem::path& install);
 
+// NPC names by tid: NPC_ESSENCE of data/elements.data (re/symbols.toml files.npc_essence).
+std::unordered_map<std::uint32_t, std::string> loadNpcNames(const std::filesystem::path& install);
+
 // Boss / elite by HP against the median HP of every monster of the same level (no flag in
 // MONSTER_ESSENCE, re/notes/quests.md): >= 10x boss, >= 2x elite.
 enum class MonsterRank { Normal, Elite, Boss };

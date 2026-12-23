@@ -44,6 +44,26 @@ TEST_CASE("GameReader refuses a wrong vtable and cyclic tables") {
   CHECK_FALSE(r.mines(*r.host()));
 }
 
+TEST_CASE("move order: kind and destination of the walk in progress") {
+  test::WorldFixture w;
+  w.setAction(offsets::constants::action_id::move, false);
+  game::GameReader r(w.mem);
+  auto host = r.host();
+  REQUIRE(host);
+  CHECK_FALSE(r.moveOrder(*host));  // another action
+  constexpr std::uint32_t kWork = 0x2a000000;
+  w.zero(kWork, 0x100);
+  w.mem.put<std::uint32_t>(kWork, offsets::move_work::vtable);
+  w.mem.put<std::uint32_t>(kWork + offsets::move_work::kind, 5);
+  w.mem.put(kWork + offsets::move_work::destination, platform::Vec3{-306.9F, 222.8F, -1983.1F});  // live 2026-12-22
+  w.mem.put<std::uint32_t>(test::WorldFixture::kActions, kWork);
+  auto o = r.moveOrder(*host);
+  REQUIRE(o);
+  CHECK(o->kind == game::MoveOrder::AutoPath);
+  CHECK(o->to.x == -306.9F);
+  CHECK(o->to.z == -1983.1F);
+}
+
 TEST_CASE("Mine catalog maps groups to categories") {
   REQUIRE(game::findMine(3074));
   CHECK(game::findMine(3074)->category == game::MineCategory::Wood);
@@ -96,6 +116,12 @@ TEST_CASE("GameReader reads vitals and inventory space") {
   auto quest = r.taskItems(*r.host());
   REQUIRE(quest);
   CHECK(quest->size() == 1);
+  CHECK_FALSE(r.equipment(*r.host()));
+  w.mem.put<std::uint32_t>(0x2400000 + offsets::item::equip_mask, 0x1000);
+  w.mem.put<std::uint32_t>(WorldFixture::kHost + offsets::host::equip_pack, kPack);
+  auto worn = r.equipment(*r.host());
+  REQUIRE(worn);
+  CHECK((*worn)[0].equipMask == 0x1000);
   w.mem.put<std::int32_t>(WorldFixture::kHost + offsets::host::cur_hp, 250);
   w.mem.put<std::uint32_t>(WorldFixture::kHost + 0x764, 0x20);
   auto sat = r.vitals(*r.host());
@@ -295,4 +321,42 @@ TEST_CASE("otherBooth reads the open booth's sale and wanted lists (re/notes/boo
   CHECK(b->buying[1].tid == 803);
   CHECK(b->buying[1].count == 100);
   CHECK(b->buying[1].price == 7075);
+}
+
+TEST_CASE("GameReader reads the mount: slot, name, loyalty, hunger, ridden") {
+  test::WorldFixture w;
+  game::GameReader r(w.mem);
+  auto host = r.host();
+  REQUIRE(host);
+  CHECK_FALSE(r.mount(*host));  // no corral
+  namespace pd = offsets::pet_data;
+  constexpr std::uint32_t kCorral = 0x2a100000, kFighter = kCorral + 0x400, kHorse = kCorral + 0x800, kName = kCorral + 0xc00;
+  w.zero(kCorral, 0x1000);
+  w.mem.put<std::uint32_t>(test::WorldFixture::kHost + offsets::host::pet_corral, kCorral);
+  w.mem.put<std::uint32_t>(kCorral, offsets::pet_corral::vtable);
+  for (auto pet : {kFighter, kHorse}) w.mem.put<std::uint32_t>(pet, pd::vtable);
+  w.mem.put<std::uint32_t>(kCorral + offsets::pet_corral::slots, kFighter);
+  w.mem.put<std::int32_t>(kFighter + pd::kind, 1);
+  CHECK_FALSE(r.mount(*host));  // a fighting pet is no mount
+  w.mem.put<std::uint32_t>(kCorral + offsets::pet_corral::slots + 8, kHorse);
+  w.mem.put<std::uint32_t>(kHorse + pd::species, 66212);
+  w.mem.put<std::int32_t>(kHorse + pd::loyalty, 7);
+  w.mem.put<std::int32_t>(kHorse + pd::hunger, 1);
+  w.mem.put<float>(kHorse + pd::hp_ratio, 1.0F);
+  w.mem.put<std::uint32_t>(kHorse + pd::name, kName + 12);
+  w.mem.put<std::int32_t>(kName + 4, 3);
+  w.mem.put(kName + 12, std::array<char16_t, 3>{u'C', u'\u00e1', u'v'});
+  auto m = r.mount(*host);
+  REQUIRE(m);
+  CHECK(m->slot == 2);
+  CHECK(m->species == 66212);
+  CHECK(m->name == "Cáv");
+  CHECK(m->loyalty == 7);
+  CHECK(m->hunger == 1);
+  CHECK(m->alive);
+  CHECK_FALSE(m->ridden);
+  w.mem.put<std::uint32_t>(test::WorldFixture::kHost + offsets::host::riding, 66212);
+  w.mem.put<float>(kHorse + pd::hp_ratio, 0);
+  CHECK(r.mount(*host)->ridden);
+  CHECK_FALSE(r.mount(*host)->alive);
 }

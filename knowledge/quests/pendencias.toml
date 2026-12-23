@@ -1,0 +1,15 @@
+[exorcismo]
+names = ["Dispositivo de Exorcismo", "Esquadrão de Bomba"]
+tids = [30408]
+quests = [22402]
+text = "Esquadrão de Bomba para na segunda metade: falta quebrar o Dispositivo de Exorcismo, na ponte de pedra perto do Altar da Pedra da Lua, segundo o texto da missão. Coordenada desconhecida; o item 30408 não aparece em nenhuma fonte dos dados."
+source = "live"
+date = 2026-12-23
+
+[exibicao-de-talento]
+names = ["masmorra", "Cetro Curto do Iniciante"]
+tids = [12503]
+at = [[328, 428]]
+text = "Exibição de Talento (nível 19) dá o ☆☆☆Cetro Curto do Iniciante, arma forte para LP. Os alvos, Cobra Naga das Rochas e Escorpião das Sombras, não têm ponto no mapa aberto: devem ficar em masmorra. O bot não entra em masmorra; é para fazer em grupo."
+source = "inferred"
+date = 2026-12-22

@@ -54,7 +54,8 @@ std::vector<std::uint32_t> MoveRegion::islandsNear(float x, float z, int snapM) 
 }
 
 std::vector<std::pair<float, float>> MoveRegion::route(float ax, float az, float bx, float bz, int snapM, int stepM,
-                                                       const std::vector<Hazard>& avoid) const {
+                                                       const std::vector<Hazard>& avoid,
+                                                       const std::function<bool()>& stop) const {
   auto cellOf = [&](float x, float z) {
     return std::pair{static_cast<int>(std::floor(x - x0)), height - 1 - static_cast<int>(std::floor(zTop - z))};
   };
@@ -79,7 +80,8 @@ std::vector<std::pair<float, float>> MoveRegion::route(float ax, float az, float
       open.push({g[p] + h(p), p});
     }
   std::size_t goal = std::numeric_limits<std::size_t>::max();
-  while (!open.empty()) {
+  for (std::uint32_t n = 1; !open.empty(); ++n) {
+    if (n % 1024 == 0 && stop && stop()) return {};
     auto [f, p] = open.top();
     open.pop();
     if (f - h(p) > g[p] + 1e-3f) continue;
@@ -94,10 +96,12 @@ std::vector<std::pair<float, float>> MoveRegion::route(float ax, float az, float
         int nc = c + dc, nr = r + dr;
         if (!inside(nc, nr) || !island[idx(nc, nr)]) continue;
         if (!avoid.empty()) {
-          float wx = x0 + static_cast<float>(nc) + 0.5f, wz = zTop - static_cast<float>(height - 1 - nr) - 0.5f;
-          if (std::any_of(avoid.begin(), avoid.end(),
-                          [&](const Hazard& hz) { return (wx - hz.x) * (wx - hz.x) + (wz - hz.z) * (wz - hz.z) < hz.r * hz.r; }))
-            continue;
+          auto at = [&](int col, int row) {
+            return std::pair{x0 + static_cast<float>(col) + 0.5f, zTop - static_cast<float>(height - 1 - row) - 0.5f};
+          };
+          auto [hx, hz] = at(c, r);
+          auto [wx, wz] = at(nc, nr);
+          if (std::any_of(avoid.begin(), avoid.end(), [&](const Hazard& zone) { return zone.stops(hx, hz, wx, wz); })) continue;
         }
         if (dr && dc && (!island[idx(c + dc, r)] || !island[idx(c, r + dr)])) continue;  // no corner cutting
         auto q = idx(nc, nr);
@@ -184,15 +188,39 @@ const MoveRegion* MoveMap::region(float x, float z) {
   for (std::size_t i = 0; i < files_.size(); ++i) {
     const auto& f = files_[i];
     if (x < f.x0 || x >= f.x0 + f.width || z > f.zTop || z <= f.zTop - f.height) continue;
-    if (auto it = loaded_.find(i); it != loaded_.end()) return it->second.get();
-    std::ifstream in(f.path, std::ios::binary);
-    std::vector<char> buf((std::istreambuf_iterator<char>(in)), {});
-    auto parsed = parseMoveRegion(std::as_bytes(std::span(buf)), f.x0, f.zTop);
-    if (!parsed) return nullptr;
-    loaded_.clear();  // keep one region in memory (the largest is ~40 MB labelled)
-    return loaded_.emplace(i, std::make_unique<MoveRegion>(std::move(*parsed))).first->second.get();
+    return load(i);
   }
   return nullptr;
+}
+
+void MoveMap::loadAll() {
+  kept_ = files_.size();
+  for (std::size_t i = 0; i < files_.size(); ++i) load(i);
+}
+
+const MoveRegion* MoveMap::load(std::size_t i) {
+  if (auto it = loaded_.find(i); it != loaded_.end()) {
+    if (recent_.back() != i) {
+      std::erase(recent_, i);
+      recent_.push_back(i);
+    }
+    return it->second.get();
+  }
+  const auto& f = files_[i];
+  std::ifstream in(f.path, std::ios::binary);
+  std::error_code ec;
+  auto size = std::filesystem::file_size(f.path, ec);
+  std::vector<char> buf(ec ? 0 : size);
+  in.read(buf.data(), static_cast<std::streamsize>(buf.size()));
+  auto parsed = parseMoveRegion(std::as_bytes(std::span(buf)), f.x0, f.zTop);
+  if (!parsed) return nullptr;
+  // A few regions in memory (the largest is ~40 MB labelled): questions about two places alternate.
+  if (recent_.size() >= kept_) {
+    loaded_.erase(recent_.front());
+    recent_.erase(recent_.begin());
+  }
+  recent_.push_back(i);
+  return loaded_.emplace(i, std::make_unique<MoveRegion>(std::move(*parsed))).first->second.get();
 }
 
 std::optional<bool> MoveMap::connected(float ax, float az, float bx, float bz) {
@@ -206,16 +234,35 @@ std::optional<bool> MoveMap::connected(float ax, float az, float bx, float bz) {
   return false;
 }
 
+std::optional<std::pair<float, float>> MoveMap::standable(float ax, float az, float x, float z, int snapM) {
+  const auto* r = region(ax, az);
+  if (!r) return std::pair{x, z};
+  auto near = r->islandsNear(ax, az);
+  if (near.empty()) return std::pair{x, z};
+  std::optional<std::pair<float, float>> best;
+  double bestD = snapM + 0.5;
+  for (int dz = -snapM; dz <= snapM; ++dz)
+    for (int dx = -snapM; dx <= snapM; ++dx) {
+      double d = std::hypot(dx, dz);
+      float cx = x + static_cast<float>(dx), cz = z + static_cast<float>(dz);
+      if (d >= bestD || !r->contains(cx, cz)) continue;
+      auto id = r->islandAt(cx, cz, 0);
+      if (id && std::find(near.begin(), near.end(), id) != near.end()) best = std::pair{cx, cz}, bestD = d;
+    }
+  return best;
+}
+
 std::optional<bool> MoveMap::walkable(float x, float z) {
   const auto* r = region(x, z);
   if (!r) return std::nullopt;
   return r->islandAt(x, z, 0) != 0;
 }
 
-std::vector<std::pair<float, float>> MoveMap::route(float ax, float az, float bx, float bz, const std::vector<Hazard>& avoid) {
+std::vector<std::pair<float, float>> MoveMap::route(float ax, float az, float bx, float bz, const std::vector<Hazard>& avoid,
+                                                    const std::function<bool()>& stop) {
   const auto* ra = region(ax, az);
   if (!ra || !ra->contains(bx, bz)) return {};
-  return ra->route(ax, az, bx, bz, 15, 15, avoid);
+  return ra->route(ax, az, bx, bz, 15, 15, avoid, stop);
 }
 
 std::optional<std::size_t> MoveMap::islandSize(float x, float z) {

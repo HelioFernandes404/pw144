@@ -46,6 +46,61 @@ std::vector<std::uint32_t> readMonsterTids(const platform::Memory& m, std::uint3
   return out;
 }
 
+std::vector<QuestMonster> readKills(const platform::Memory& m, std::uint32_t templ) {
+  std::vector<QuestMonster> out;
+  auto n = m.u32(templ + tt::monster_count).value_or(0), arr = m.u32(templ + tt::monsters).value_or(0);
+  for (std::uint32_t j = 0; arr && j < n && j < 8; ++j) {
+    std::array<std::byte, k::monster_size> e{};
+    if (!m.read(arr + j * k::monster_size, e)) break;
+    std::span<const std::byte> s(e);
+    out.push_back({at<std::uint32_t>(s, 0), static_cast<int>(at<std::uint32_t>(s, 4)), 0, at<std::uint32_t>(s, 8),
+                   static_cast<int>(at<std::uint32_t>(s, 12)), at<float>(s, k::monster_drop_chance)});
+  }
+  return out;
+}
+
+// Every AWARD_DATA a task can give: one, or a list by time ratio or item count.
+std::vector<std::uint32_t> readAwards(const platform::Memory& m, std::uint32_t templ) {
+  std::vector<std::uint32_t> out;
+  auto type = m.u32(templ + tt::award_type).value_or(0);
+  if (type == k::award_type_ratio || type == k::award_type_item) {
+    auto list = m.u32(templ + (type == k::award_type_ratio ? tt::award_by_ratio : tt::award_by_item)).value_or(0);
+    auto n = list ? m.u32(list).value_or(0) : 0;
+    auto arr = list ? m.u32(list + (type == k::award_type_ratio ? k::award_ratio_list : k::award_item_list)).value_or(0) : 0;
+    for (std::uint32_t j = 0; arr && j < n && j < 5; ++j) out.push_back(arr + j * k::award_size);
+  } else if (auto aw = m.u32(templ + tt::award_success); aw && *aw) {
+    out.push_back(*aw);
+  }
+  return out;
+}
+
+std::vector<AwardChoice> readChoices(const platform::Memory& m, std::uint32_t award) {
+  auto n = m.u32(award + k::award_choice_count).value_or(0), arr = m.u32(award + k::award_choices).value_or(0);
+  std::vector<AwardChoice> out;
+  if (!arr || n > 32) return out;
+  for (std::uint32_t j = 0; j < n; ++j) {
+    auto c = arr + j * k::choice_size;
+    out.push_back({readItems(m, c, c + k::choice_items), m.get<std::uint8_t>(c + k::choice_random).value_or(0) != 0});
+  }
+  return out;
+}
+
+void collectAwards(const platform::Memory& m, std::uint32_t templ, int depth, std::vector<TaskAward>& out) {
+  TaskAward t;
+  t.task = m.u32(templ + tt::id).value_or(0);
+  for (auto aw : readAwards(m, templ)) {
+    t.exp = std::max(t.exp, static_cast<int>(m.u32(aw + k::award_exp).value_or(0)));
+    t.gold = std::max(t.gold, static_cast<int>(m.u32(aw + k::award_gold).value_or(0)));
+    if (t.choices.empty()) t.choices = readChoices(m, aw);
+  }
+  if (t.exp || t.gold || !t.choices.empty()) out.push_back(std::move(t));
+  auto child = m.u32(templ + tt::first_child).value_or(0);
+  for (int i = 0; child && depth < 4 && i < 32; ++i) {
+    collectAwards(m, child, depth + 1, out);
+    child = m.u32(child + tt::next_sibling).value_or(0);
+  }
+}
+
 }  // namespace
 
 std::optional<std::uint32_t> taskInterface(const platform::Memory& m, std::uint32_t host) {
@@ -78,6 +133,11 @@ std::optional<std::vector<ActiveQuest>> readActiveQuests(const platform::Memory&
       q.giverNpc = m.u32(q.templ + tt::giver_npc).value_or(0);
       q.deliverNpc = m.u32(q.templ + tt::deliver_npc).value_or(0);
       q.method = static_cast<int>(m.u32(q.templ + tt::method).value_or(0));
+      auto order = m.get<std::uint8_t>(q.templ + tt::steps_in_order), closes = m.get<std::uint8_t>(q.templ + tt::closes_parent);
+      auto finish = m.u32(q.templ + tt::finish_type), next = m.u32(q.templ + tt::next_sibling);
+      if (order && closes && finish && next) q.flow = {true, *order != 0, *next != 0, *closes != 0, *finish != 0};
+      for (auto aw : readAwards(m, q.templ))
+        if (auto c = readChoices(m, aw); c.size() > 1 && q.choices.empty()) q.choices = std::move(c);
       q.levelMin = static_cast<int>(m.u32(q.templ + tt::level_min).value_or(0));
       q.levelMax = static_cast<int>(m.u32(q.templ + tt::level_max).value_or(0));
       q.acceptTime = at<std::uint32_t>(es, k::active_accept_time);
@@ -109,7 +169,7 @@ std::optional<std::vector<ActiveQuest>> readActiveQuests(const platform::Memory&
   return out;
 }
 
-std::optional<std::set<std::uint32_t>> readFinishedQuests(const platform::Memory& m, std::uint32_t host) {
+std::optional<QuestHistory> readQuestHistory(const platform::Memory& m, std::uint32_t host) {
   auto ti = taskInterface(m, host);
   if (!ti) return std::nullopt;
   auto list = m.u32(*ti + off::task_interface::finished_list);
@@ -118,9 +178,15 @@ std::optional<std::set<std::uint32_t>> readFinishedQuests(const platform::Memory
   if (!count || *count > 0x4000 / k::finished_size) return std::nullopt;
   std::vector<std::uint32_t> raw(*count);
   if (!m.read(*list + k::finished_entries, std::as_writable_bytes(std::span(raw)))) return std::nullopt;
-  std::set<std::uint32_t> ids;
-  for (auto v : raw) ids.insert(v & 0xffffu);
-  return ids;
+  QuestHistory h;
+  for (auto v : raw) (v >> (8 * k::finished_flags) & 1u ? h.failed : h.done).insert(v & 0xffffu);
+  return h;
+}
+
+std::optional<std::set<std::uint32_t>> readFinishedQuests(const platform::Memory& m, std::uint32_t host) {
+  auto h = readQuestHistory(m, host);
+  if (!h) return std::nullopt;
+  return std::move(h->done);
 }
 
 std::optional<std::uint32_t> taskTemplate(const platform::Memory& m, std::uint32_t id) {
@@ -143,6 +209,14 @@ std::optional<std::uint32_t> taskTemplate(const platform::Memory& m, std::uint32
   return std::nullopt;
 }
 
+std::optional<std::vector<TaskAward>> taskAwards(const platform::Memory& m, std::uint32_t id) {
+  auto t = taskTemplate(m, id);
+  if (!t) return std::nullopt;
+  std::vector<TaskAward> out;
+  collectAwards(m, *t, 0, out);
+  return out;
+}
+
 int fillTaskFacts(const platform::Memory& m, std::vector<TaskInfo>& tasks) {
   int found = 0;
   for (auto& t : tasks) {
@@ -151,22 +225,16 @@ int fillTaskFacts(const platform::Memory& m, std::vector<TaskInfo>& tasks) {
     ++found;
     // The best award the task can give (0x922de0 picks one by time ratio or item count).
     t.exp = t.gold = 0;
-    auto take = [&](std::uint32_t aw) {
+    for (auto aw : readAwards(m, *tp)) {
       t.exp = std::max(t.exp, static_cast<int>(m.u32(aw + k::award_exp).value_or(0)));
       t.gold = std::max(t.gold, static_cast<int>(m.u32(aw + k::award_gold).value_or(0)));
-    };
-    auto type = m.u32(*tp + tt::award_type).value_or(0);
-    if (type == k::award_type_ratio || type == k::award_type_item) {
-      auto list = m.u32(*tp + (type == k::award_type_ratio ? tt::award_by_ratio : tt::award_by_item)).value_or(0);
-      auto n = list ? m.u32(list).value_or(0) : 0;
-      auto arr = list ? m.u32(list + (type == k::award_type_ratio ? k::award_ratio_list : k::award_item_list)).value_or(0) : 0;
-      for (std::uint32_t j = 0; arr && j < n && j < 5; ++j) take(arr + j * k::award_size);
-    } else if (auto aw = m.u32(*tp + tt::award_success); aw && *aw) {
-      take(*aw);
     }
     t.waitSeconds = static_cast<int>(m.u32(*tp + tt::wait_seconds).value_or(0));
     t.monsterTids = readMonsterTids(m, *tp);
+    t.kills = readKills(m, *tp);
     t.premises.clear();
+    t.premisesNeeded = static_cast<int>(m.u32(*tp + tt::premises_needed).value_or(0));
+    t.retakeFailed = m.get<std::uint8_t>(*tp + tt::retake_failed).value_or(1) != 0;
     auto np = m.u32(*tp + tt::premise_count).value_or(0);
     for (std::uint32_t j = 0; j < np && j < 20; ++j)
       if (auto id = m.u32(*tp + tt::premises + 4 * j); id && *id) t.premises.push_back(*id);
@@ -189,6 +257,9 @@ int fillTaskFacts(const platform::Memory& m, std::vector<TaskInfo>& tasks) {
         s.siteMap = static_cast<int>(m.u32(child + tt::site_map).value_or(0));
         s.site = m.u32(child + tt::site_count).value_or(0) > 0;
         s.monsterTids = readMonsterTids(m, child);
+        s.kills = readKills(m, child);
+        if (auto sites = m.u32(child + tt::sites); s.site && sites && *sites)
+          s.box = m.get<QuestSite>(*sites).value_or(QuestSite{});
         s.items = readItems(m, child + tt::item_count, child + tt::items);
         t.monsterTids.insert(t.monsterTids.end(), s.monsterTids.begin(), s.monsterTids.end());
         t.steps.push_back(std::move(s));
@@ -230,6 +301,9 @@ std::vector<TaskInfo> parseTaskFile(std::span<const std::byte> file) {
     t.monsterCount = static_cast<int>(at<std::uint32_t>(f, fo(tt::monster_count)));
     t.timeLimitS = static_cast<int>(at<std::uint32_t>(f, fo(tt::time_limit)));
     t.teamMembers = static_cast<int>(at<std::uint32_t>(f, fo(tt::team_members)));
+    auto classes = at<std::uint32_t>(f, fo(tt::class_count));
+    for (std::uint32_t c = 0; classes <= 8 && c < classes; ++c)
+      t.classes.push_back(at<std::uint32_t>(f, fo(tt::classes) + 4 * c));
     out.push_back(std::move(t));
   }
   return out;

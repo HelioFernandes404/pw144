@@ -1,0 +1,12 @@
+[o-que-e]
+names = ["mobada", "mob", "juntar monstros"]
+tids = [63210, 12967]
+text = "Mobada é juntar vários monstros e matar todos de uma vez, em grupo com outros jogadores. O usuário joga essa parte à mão; não é automatizada. É a hora do Pergaminho de Treino dele."
+source = "user"
+date = 2026-12-23
+
+[o-que-pede]
+names = ["mobada", "skill de área"]
+text = "Deve pedir skill de área e HP e defesa para aguentar o grupo. Nenhuma classe ou nível foi testado."
+source = "inferred"
+date = 2026-12-23

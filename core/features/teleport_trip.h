@@ -39,6 +39,10 @@ struct TeleportContext {
   std::vector<game::ServiceNpc> npcs;
 };
 
+// The teleport route from a to b when it is worth it: far enough, and it saves enough walking.
+std::optional<game::TeleportRoute> worthTeleport(const TeleportTripConfig& c, const game::TeleportLimits& limits,
+                                                 const platform::Vec3& from, const platform::Vec3& goal);
+
 class TeleportTrip {
  public:
   // Walking: between teleporters (or none). Busy: at one, the character stays put. Jumped: landed,
@@ -48,7 +52,9 @@ class TeleportTrip {
   TeleportTrip(TeleportTripConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock)
       : c_(config), exec_(executor), bus_(bus), clock_(clock) {}
 
-  void reset();   // a new trip: plan again, nothing blocked
+  void reset();                                     // a new trip: plan again, nothing blocked
+  void allow(bool allowed) { allowed_ = allowed; }  // off: no new hops are planned
+  bool allowed() const { return allowed_; }
   void cancel();  // stop hopping; the plan is not made again
   bool active() const { return state_ != State::None; }
   bool planned() const { return checked_; }  // decided: hops, or none worth it
@@ -75,6 +81,7 @@ class TeleportTrip {
   observability::EventBus& bus_;
   const platform::Clock& clock_;
 
+  bool allowed_ = true;
   bool checked_ = false;
   std::vector<game::TeleportHop> route_;
   std::size_t hop_ = 0;

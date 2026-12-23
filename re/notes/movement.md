@@ -32,6 +32,15 @@ Phase 0.5 (2026-12-18). Investigation: 5 parallel agents + critic; live checks o
   (`0x51c6f0`) the work falls back to type 0 = **straight line**. This is how the character walked
   off the "Penhasco Quebra Onda" cliff and swam. No stuck detection, no re-plan.
 
+## Move work [decomp 0x51af00, 0x4ea280; runtime 2026-12-22]
+
+`CECHPWorkMove` (vtable 0xdeb360, action id 1): `+0x20` destination f32[3], `+0x2c` kind: 0 straight
+line (click on the ground), 1 3D line, 2 pushed direction, 3 held keys, 5 auto path (`auto_move_xyz`).
+Live: kind 5 keeps the final destination for the whole walk (an NPC at (-306.9, -1983.1)); kind 3
+appeared with the character jumping about (held keys, inferred) and leaves a stale or zero destination.
+The Daemon compares it with its own orders to see that the user is steering
+(`core/features/quest/user_watch.cpp`).
+
 ## Flight
 
 See [flight.md](flight.md): takeoff/land ECMSG 0x170, held input ECMSG 0xdd, climb/cruise and

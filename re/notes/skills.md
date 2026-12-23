@@ -67,3 +67,28 @@ The live character (level 9) has learned only 1111 and 167. Skills are learned a
   (`32 32 19 64`: 32 px cells, 64 columns); atlas `iconlist_skill.dds` in surfaces.pck.
 - Class 3: 106 resolved; 8 point to files absent from the list (1986, 1987, 2230-2235), shown
   as frame 0 (unknown.dds). Output (outside git): build/ui/icons/skill/<id>.png + index.json.
+
+## Learning at a trainer (2026-12-22)
+
+- `0x7c54b0(skill)` sends C2S `{u16 0x25, u32 9, u32 4, u32 skill}`: NPC service 9, the skill or its
+  next level — **asm**. Its only caller is the confirm box of `Game_TeachSkill` (trainer dialog `0x7122b0`)
+  and `Game_LearnSkill` (skill tree `0x6e94e0`), in `0x7cb9a0` — **decomp**.
+- Payload verb `learnskill <skill id>`, after `npchello <npc id>`; read the outcome from the skill
+  arrays. The hello is enough, as for service 1, 5, 6 and 7 — runtime, 2026-12-22, account 4: 5 of 5
+  lessons, about 5 s each (125 3 -> 4, 127 2 -> 3 -> 4, 128 0 -> 1, 19 0 -> 1).
+- `0x508e60(host, skill, unused)`, RET 8, is what the dialogs ask first; the verb asks it too. It looks for
+  the book in the main pack (level 1 only, else 8), then calls `ElementSkill::LearnCondition` with
+  `{level (or host +0x1678 if higher), spirit +0x4d8, money +0x5a0, class +0x6dc, cultivation +0x4c8,
+  form +0x92f}` — **asm**.
+- Results — **runtime**, the DLL called under Wine with one field short at a time: 0 may learn, 1 spirit,
+  2 level, 4 class, 6 money, 7 cultivation, 9 another skill first, 11 at its top level (or replaced by a
+  later skill). 8 book missing — **asm**. 10 and 12 have messages of their own, not identified.
+- The host's skills: `+0x1424` (count `+0x1428`), and those of type 5, 7, 9 (passive) at `+0x143c`
+  (count `+0x1440`) — **decomp** `0x508dc0`, `0x508600`; **runtime** account 4: 190 lv1 there.
+- `re/data/skill-learning.jsonl` (`re/tools/skilllearn.cpp`, which gives the DLL the ids and classes): every
+  skill that an NPC teaches to a player class: `rank` (cultivation needed; 20 to 22 immortal, 30 to 32 demonic),
+  `needs` `[skill, level]`, `levels` `[character level, spirit, gold, book item]` from level 1. Found by asking
+  LearnCondition — **runtime**. `check` is not 0 for the 15 skills it does not open; do not use those.
+- Trainers — **data**: NPC_ESSENCE `+0x304` is the skill service; the services are at 0x16fcdfe in
+  `elements.data`, 0x448 each: `{u32 id, wchar[32] name, u32 skill[256], u32}`. 2255 "Habilidade de
+  Sacerdote": tids 2182, 2676, 4477, 4478, 4479, 6566, 7391, 7438, 7484.

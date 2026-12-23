@@ -64,6 +64,7 @@ at least 800 m; the Navigator advisor can also choose `fly`. Details: `re/notes/
 Still open:
 
 - Hazards are one world file (`hazards-world.json`), not one per map; they expire after 24 h.
+- Ladder, growing hazards, trails and solids in walking plans since 2026-12-23: `re/notes/walking.md`.
 
 - Teleport-first crossing (world map / transmit service): not reverse-engineered yet; crossings
   swim for now.

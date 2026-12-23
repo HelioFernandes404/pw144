@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""exp-test AFTER_TASK MINUTES: once both WBs finished AFTER_TASK, writes their total exp every minute to
+runs/shared/exp-test.jsonl and one line at the end. Read-only."""
+import json, struct, subprocess, sys, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LEVELS = struct.unpack_from("<150I", (ROOT / "The Classic PW 1.4.4/data/elements.data").read_bytes(), 0x245D528)
+task, minutes, names = int(sys.argv[1]), float(sys.argv[2]), {"1": "heliowb", "3": "heliowbgod"}
+
+
+def ask(a, *w):
+    try:
+        return json.loads(subprocess.run([str(ROOT / "build/core/tcg"), "--account", a, *w], capture_output=True, text=True, timeout=8).stdout)
+    except (ValueError, subprocess.TimeoutExpired):
+        return {}
+
+
+def total(a):
+    c = ask(a, "char")
+    return (sum(LEVELS[: c["level"] - 1]) + c["exp"], c["level"]) if c.get("level") else None
+
+
+while not all(task in (ask(a, "quests").get("finished") or []) for a in names):
+    time.sleep(1)
+start, t0 = {}, time.time()
+while len(start) < 2:
+    start = {a: v for a in names if (v := total(a))}
+print(time.strftime("%T"), "TEST START", start, flush=True)
+while True:
+    m = (time.time() - t0) / 60
+    now = {a: v for a in names if (v := total(a))}
+    row = {"t": round(time.time()), "min": round(m, 1), **{names[a]: {"exp": v[0] - start[a][0], "level": v[1]} for a, v in now.items()}}
+    with (ROOT / "runs/shared/exp-test.jsonl").open("a") as f:
+        f.write(json.dumps(row) + "\n")
+    if m >= minutes and len(now) == 2:
+        print(time.strftime("%T"), "TEST END", json.dumps(row), flush=True)
+        break
+    time.sleep(60)

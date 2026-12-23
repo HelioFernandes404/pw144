@@ -4,6 +4,7 @@
 #include "features/challenge.h"
 #include "features/farm.h"
 #include "features/gathering.h"
+#include "features/rider.h"
 #include "features/session.h"
 #include "features/tk.h"
 
@@ -32,8 +33,14 @@ struct AccountConfig {
   bool noTreeCollision = false;   // [client] no_tree_collision: swap trees.pck/grasses.pck in the copy
 
   features::RouteConfig route;
+  int tickMs = 20;            // the Daemon's loop; [farm] fast shortens it
   features::FarmConfig farm;  // [farm]; required when mode = "farm" or "tk" (combat)
   features::TkConfig tk;      // [tk] (docs/design/phase-0.8-tk.md)
+  // [quest] (Auto Quest, mode = "farm")
+  bool questActiveOnly = false;              // only the Tasks the user accepted
+  bool questHandIn = false;                  // hand_in = "auto": active_only returns finished Tasks too
+  double questHuntRangeM = 500;              // active_only: a hunt patrols the spawns this close to its first one
+  std::int64_t questResumeDelayMs = 20'000;  // idle: wait this long after the user's last accept or step
   features::SessionConfig session;
   features::ChallengeConfig challenge;
 
@@ -44,6 +51,11 @@ struct AccountConfig {
   int retentionDays = 30;
   std::int64_t noGatheringIncidentMs = 5 * 60'000;
 
+  // [world] obstacles: flights of the farm mode know buildings and rocks (runs/shared/obstacles-world.bin).
+  bool worldObstacles = false;
+
+  features::RiderConfig mount;  // [mount]: ride, feed (features/rider.h)
+
   // [market] sell: material tids worth selling to player buy shops (tcg market --buying).
   std::vector<std::uint32_t> marketSell;
 
@@ -51,6 +63,9 @@ struct AccountConfig {
 };
 
 // `root` resolves relative paths (repository root).
+// The Account a person means by "3", "heliowbgod" or "LWB God" (config/names.toml); `text` itself when it is no known name.
+std::string accountNamed(const std::string& text, const std::filesystem::path& root);
+
 AccountConfig loadAccount(const std::filesystem::path& file, const std::filesystem::path& root);
 
 }  // namespace tcg::config

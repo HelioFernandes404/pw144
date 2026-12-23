@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Read-only code review by Codex; the models are the user's choice (2026-12-23).
+#   scripts/codex-review big   "scope..."    before code goes into the WBs: gpt-6.3-astra, high
+#   scripts/codex-review small "scope..."    a small change: gpt-6.2-sol, medium
+set -euo pipefail
+case "${1:-}" in
+  big) model=gpt-6.3-astra effort=high ;;
+  small) model=gpt-6.2-sol effort=medium ;;
+  *) sed -n 2,4p "$0" >&2; exit 2 ;;
+esac
+[ -n "${2:-}" ] || { echo "say what to review" >&2; exit 2; }
+cd "$(dirname "$0")/.."
+companion=$(ls -d "$HOME"/.claude/plugins/cache/openai-codex/codex/*/scripts/codex-companion.mjs | sort -V | tail -1)
+exec node "$companion" task --model "$model" --effort "$effort" --fresh "Code review, read-only: do not modify files, do not run the game,
+the daemons, scripts/wb-restart or anything that talks to runs/*.sock.
+Report at most 6 real defects, most severe first: file:line, the concrete sequence that fails, the smallest fix. No style remarks. Say so if there is none.
+Scope: $2"

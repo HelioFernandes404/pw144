@@ -18,6 +18,7 @@ class Memory {
   virtual ~Memory() = default;
   // Reads exactly out.size() bytes at address. False when any byte is unmapped.
   virtual bool read(std::uint32_t address, std::span<std::byte> out) const = 0;
+  virtual bool ok() const { return true; }  // false: nothing can be read at all
 
   template <class T>
   std::optional<T> get(std::uint32_t address) const {
@@ -37,7 +38,7 @@ class ProcMemory final : public Memory {
   ~ProcMemory() override;
   ProcMemory(const ProcMemory&) = delete;
   ProcMemory& operator=(const ProcMemory&) = delete;
-  bool ok() const { return fd_ >= 0; }
+  bool ok() const override { return fd_ >= 0; }
   int error() const { return errno_; }
   int pid() const { return pid_; }
   bool read(std::uint32_t address, std::span<std::byte> out) const override;

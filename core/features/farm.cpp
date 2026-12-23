@@ -21,6 +21,7 @@ FarmEngine::FarmEngine(FarmConfig config, std::unordered_map<std::uint32_t, game
       survival_(c_, executor, bus, clock),
       looter_(c_, executor, bus, clock),
       area_(c_, bus, clock),
+      patrol_(PatrolConfig{.waitMs = c_.patrolWaitMs}),
       points_(c_, executor, bus, clock),
       escape_(c_, executor, clock) {}
 
@@ -77,6 +78,17 @@ void FarmEngine::setTargets(std::set<std::uint32_t> tids) {
   if (phase_ == Phase::Stopped) onlyTids_ = std::move(tids);
 }
 
+void FarmEngine::setPatrol(const std::vector<Patrol::Stop>& stops, double rangeM) {
+  if (phase_ != Phase::Stopped) return;
+  patrol_.set(stops, onlyTids_);
+  patrolRangeM_ = rangeM;
+}
+
+bool FarmEngine::jumping() const {
+  auto now = clock_.monoMs();
+  return phase_ == Phase::Dead || now < recallHoldUntilMs_ || now - revivedMs_ < c_.jumpGraceMs;
+}
+
 std::string FarmEngine::nameOf(std::uint32_t tid) const {
   auto it = templates_.find(tid);
   return it == templates_.end() ? std::string() : it->second.name;
@@ -90,6 +102,7 @@ void FarmEngine::tick(const FarmView& v) {
   if (phase_ == Phase::Stopped || paused_) return;
   if (!v.host || !v.character || !v.vitals || !v.monsters) return;
   const auto& me = *v.character;
+  amulet_ = v.hpAmulet;
   if (handleDeath(*v.vitals, me)) return;
   if (lastLevel_ && me.level > lastLevel_) bus_.emit(ev::FarmLevelUp{me.level});
   lastLevel_ = me.level;
@@ -101,9 +114,12 @@ void FarmEngine::tick(const FarmView& v) {
   if (fleeing(v, on)) return;
   if (clock_.monoMs() < recallHoldUntilMs_) return;  // Portal da Cidade is casting
   switch (phase_) {
-    case Phase::Fighting: return fight(v, me);
+    case Phase::Fighting: return fight(v, me, on.count);
     case Phase::Resting: return rest(v, me, on);
-    case Phase::Returning: return on.nearest ? engage(*on.nearest, me, *v.host, true) : goBack(v, me);
+    case Phase::Returning:
+      if (on.nearest) return engage(*on.nearest, me, *v.host, true);
+      if (patrol_.on()) return patrol(v, me);
+      return goBack(v, me);
     case Phase::Looting:
       if (on.nearest) return engage(*on.nearest, me, *v.host, true);
       if (looter_.tick(v)) phase_ = Phase::Seeking;
@@ -116,7 +132,8 @@ void FarmEngine::tick(const FarmView& v) {
 bool FarmEngine::handleDeath(const game::Vitals& vit, const game::Character& me) {
   if (!vit.dead && phase_ != Phase::Dead) return false;
   if (!vit.dead) {  // revived
-    penaltyUntilMs_ = clock_.monoMs() + c_.deathPenaltyMs;
+    revivedMs_ = clock_.monoMs();
+    penaltyUntilMs_ = revivedMs_ + c_.deathPenaltyMs;
     bus_.emit(ev::FarmRecovered{vit.hp, c_.maxLevelAbove - 1, c_.deathPenaltyMs / 1000});
     startRest(vit);
   } else if (phase_ != Phase::Dead) {
@@ -124,6 +141,7 @@ bool FarmEngine::handleDeath(const game::Vitals& vit, const game::Character& me)
     ++deathsInRow_;
     killsSinceDeath_ = 0;
     target_ = 0;
+    if (patrol_.on()) endTrip();
     phase_ = Phase::Dead;
     bus_.emit(ev::FarmDied{deathsInRow_, me.level});
     if (deathsInRow_ >= c_.maxDeathsInRow) stop("died_" + std::to_string(deathsInRow_) + "_in_a_row");
@@ -148,7 +166,7 @@ FarmEngine::Attackers FarmEngine::attackers(const FarmView& v, const game::Chara
   if (!v.monsters || !v.host) return out;
   double nearestD = 1e9;
   for (const auto& m : *v.monsters) {
-    if (m.target != me.id || (m.maxHp > 0 && m.hp <= 0)) continue;
+    if (m.target != me.id || (m.maxHp > 0 && m.hp <= 0) || corpse(m.id)) continue;
     ++out.count;
     out.centre.x += m.position.x;
     out.centre.z += m.position.z;
@@ -170,18 +188,21 @@ bool FarmEngine::fleeing(const FarmView& v, const Attackers& on) {
   }
   if (!survival_.mustFlee(v, on.count)) return false;
   target_ = 0;
+  if (patrol_.on()) endTrip();
   phase_ = Phase::Fleeing;
   survival_.startFlee(v, on.count, on.centre, {static_cast<float>(area_.x()), 0, static_cast<float>(area_.z())});
   return true;
 }
 
+// An HP amulet refills by itself: no meditation while one is worn (the user's rule, 2026-12-23).
 void FarmEngine::startRest(const game::Vitals& vit) {
-  phase_ = Phase::Resting;
+  phase_ = amulet_ ? Phase::Seeking : Phase::Resting;
+  if (amulet_) return;
   survival_.startRest(vit);
 }
 
 void FarmEngine::rest(const FarmView& v, const game::Character& me, const Attackers& on) {
-  if (!v.vitals || !v.host || !survival_.rest(*v.vitals, on.nearest != nullptr)) return;
+  if (!v.vitals || !v.host || !survival_.rest(*v.vitals, on.nearest != nullptr, amulet_)) return;
   phase_ = Phase::Seeking;
   if (on.nearest) engage(*on.nearest, me, *v.host, true);
 }
@@ -208,13 +229,119 @@ void FarmEngine::seek(const FarmView& v, const game::Character& me, const Attack
     phase_ = Phase::Looting;
     return;
   }
-  if (survival_.needsRest(*v.vitals)) return startRest(*v.vitals);
+  if (patrol_.on()) return patrol(v, me);
+  if (!amulet_ && survival_.needsRest(*v.vitals)) return startRest(*v.vitals);
   if (!area_.contains(here) || (onlyTids_.empty() && area_.upgrade(here, me.level, levelBand()))) {
     phase_ = Phase::Returning;
     return;
   }
   if (rotation_.buff(v)) return;
   if (const auto* m = best(v, me)) engage(*m, me, *v.host, false);
+}
+
+// ---------------------------------------------------------------- the patrol
+
+// Too hurt for a new fight.
+bool FarmEngine::tired(const game::Vitals& vit) const { return !amulet_ && vit.hp * 100.0 < c_.patrolFightHpPct * vit.maxHp; }
+
+// HP comes back while walking; it stands to rest only below the farm's own limit, when an aggressive
+// monster could take the walk for an invitation, or with nowhere to walk to.
+bool FarmEngine::mustRest(const FarmView& v) const {
+  if (amulet_ || !v.vitals || !v.host) return false;
+  if (survival_.needsRest(*v.vitals)) return true;
+  if (!tired(*v.vitals)) return false;
+  auto aggressive = [&](std::uint32_t tid) {
+    auto t = templates_.find(tid);
+    return t != templates_.end() && t->second.aggressive;
+  };
+  if (patrol_.stops().size() < 2 || std::any_of(onlyTids_.begin(), onlyTids_.end(), aggressive)) return true;
+  return v.monsters && std::any_of(v.monsters->begin(), v.monsters->end(), [&](const auto& m) {
+           return aggressive(m.tid) && game::distance2d(m.position, v.host->position) <= c_.patrolDangerM;
+         });
+}
+
+// The nearest wanted monster the Client has loaded, wherever the walk is.
+const game::Monster* FarmEngine::nearestWanted(const FarmView& v, const game::Character& me) const {
+  if (!v.monsters || !v.host) return nullptr;
+  const auto& here = v.host->position;
+  const game::Monster* out = nullptr;
+  double bestD = patrolRangeM_;
+  for (const auto& m : *v.monsters) {
+    if (!m.selectable || !onlyTids_.contains(m.tid) || skipped(m.id) || (m.maxHp > 0 && m.hp <= 0)) continue;
+    if (someoneElses(v, m, me.id)) continue;  // someone else's fight
+    double d = game::distance2d(m.position, here);
+    if (d > bestD || area_.nearTrap(m.position)) continue;
+    if (c_.reachable && !c_.reachable(here.x, here.z, m.position.x, m.position.z)) continue;
+    out = &m;
+    bestD = d;
+  }
+  return out;
+}
+
+// Something bars the straight way to the target: the Navigator goes round it.
+bool FarmEngine::detour(const game::Monster& m, const FarmView& v) {
+  if (!v.host || !patrol_.on() || detour_ == m.id || clock_.monoMs() - lastProgressMs_ < c_.detourMs) return false;
+  if (game::distance2d(m.position, v.host->position) <= c_.detourM || (m.maxHp > 0 && m.hp < m.maxHp)) return false;
+  detour_ = m.id;
+  target_ = 0;
+  exec_.stop();
+  approach(m, v);
+  return true;
+}
+
+// Each tick, standing or walking: a wanted monster in sight is fought, else the next spawn.
+void FarmEngine::patrol(const FarmView& v, const game::Character& me) {
+  if (!v.host || !v.vitals) return;
+  if (navUsed_ && nav_.flying()) return navigateBack(v, me);  // a flight ends with its landing
+  if (mustRest(v)) {
+    endTrip();
+    return startRest(*v.vitals);
+  }
+  const auto* m = tired(*v.vitals) ? nullptr : nearestWanted(v, me);
+  double reach = m && m->id == detour_ ? c_.detourM : c_.patrolEngageM;
+  if (m && game::distance2d(m->position, v.host->position) <= reach) return engage(*m, me, *v.host, false);
+  if (m) return approach(*m, v);
+  auto now = clock_.monoMs();
+  if (phase_ == Phase::Seeking && area_.contains(v.host->position)) {
+    if (patrol_.empty(now)) toNextStop(v.host->position);
+  } else if (patrol_.reached(v.host->position, {area_.x(), area_.z()}, now)) {
+    endTrip();
+    phase_ = Phase::Seeking;
+  } else {
+    phase_ = Phase::Returning;
+    navigateBack(v, me);
+  }
+}
+
+// Too far for the Client's own walk to a target: the Navigator goes there.
+void FarmEngine::approach(const game::Monster& m, const FarmView& v) {
+  if (!v.host) return;
+  phase_ = Phase::Returning;
+  patrol_.fighting();
+  if (!navUsed_ || distanceTo(m.position, navX_, navZ_) > c_.patrolFollowM) {
+    navUsed_ = true;
+    navX_ = m.position.x;
+    navZ_ = m.position.z;
+    nav_.go(m.position.x, m.position.z, "farm", v.host->position);
+  }
+  auto st = nav_.tick({v.host->position, v.motion});
+  if (st == Navigator::Status::Arrived) navUsed_ = false;
+  if (st != Navigator::Status::Failed) return;
+  endTrip();
+  skip(m.id, m.tid, "unreachable", c_.unreachableSkipMs);
+}
+
+void FarmEngine::toNextStop(const platform::Vec3& here) {
+  auto s = patrol_.next(here);
+  if (!s) return;
+  area_.moveTo(s->x, s->z);
+  bus_.emit(ev::FarmPatrolStop{s->x, s->z, area_.distance(here), static_cast<int>(patrol_.stops().size())});
+  phase_ = Phase::Returning;
+}
+
+void FarmEngine::endTrip() {
+  if (navUsed_) nav_.cancel();
+  navUsed_ = navSwitched_ = false;
 }
 
 // ---------------------------------------------------------------- the way back to the ground
@@ -224,8 +351,18 @@ void FarmEngine::goBack(const FarmView& v, const game::Character& me) {
   // A flight of ours: let the Navigator finish it (straight to the ground, then land).
   if ((navUsed_ && nav_.flying()) || area_.distance(v.host->position) > area_.radiusM() * 0.5) return navigateBack(v, me);
   phase_ = Phase::Seeking;
-  if (navUsed_) nav_.cancel();
-  navUsed_ = navSwitched_ = false;
+  endTrip();
+}
+
+bool FarmEngine::farFromPatrol(const platform::Vec3& here) const {
+  const auto& stops = patrol_.stops();
+  return patrol_.on() &&
+         std::none_of(stops.begin(), stops.end(), [&](const auto& s) { return distanceTo(here, s.x, s.z) <= c_.flyMinM; });
+}
+
+int FarmEngine::killsOf(std::uint32_t tid) const {
+  auto it = killsByTid_.find(tid);
+  return it == killsByTid_.end() ? 0 : it->second;
 }
 
 void FarmEngine::navigateBack(const FarmView& v, const game::Character& me) {
@@ -240,7 +377,9 @@ void FarmEngine::navigateBack(const FarmView& v, const game::Character& me) {
     navUsed_ = true;
     navX_ = area_.x();
     navZ_ = area_.z();
-    nav_.go(static_cast<float>(navX_), static_cast<float>(navZ_), "farm", here);
+    bool fly = wings_ && farFromPatrol(here);
+    nav_.go(static_cast<float>(navX_), static_cast<float>(navZ_), "farm", here, fly, 0, fly ? here.y + c_.flyHeightM : 0);
+    if (fly) nav_.keepClear(c_.flyClearM), nav_.rideIfFaster();
   }
   auto st = nav_.tick({here, v.motion});
   if (st == Navigator::Status::Arrived) {
@@ -250,6 +389,7 @@ void FarmEngine::navigateBack(const FarmView& v, const game::Character& me) {
     navUsed_ = false;
     nav_.cancel();
     bus_.emit(ev::FarmTargetSkipped{0, 0, "nav_failed"});
+    if (patrol_.stops().size() > 1) return toNextStop(here);  // that spawn is out of reach today
     if (!navSwitched_ && mayMove && area_.switchNear(here, me.level, c_.groundNearM))
       navSwitched_ = true;  // once: hunt somewhere reachable from here
     else
@@ -259,7 +399,12 @@ void FarmEngine::navigateBack(const FarmView& v, const game::Character& me) {
 
 // ---------------------------------------------------------------- the fight
 
+// What was just killed stays in the list for some seconds, still "attacking" us and with its HP unread:
+// engaging it again wastes them under the other mobs' hits (live).
+bool FarmEngine::corpse(std::uint32_t id) const { return id == corpse_ && clock_.monoMs() < corpseUntilMs_; }
+
 bool FarmEngine::skipped(std::uint32_t id) const {
+  if (corpse(id)) return true;
   auto it = skipUntil_.find(id);
   return it != skipUntil_.end() && it->second > clock_.monoMs();
 }
@@ -276,7 +421,7 @@ const game::Monster* FarmEngine::best(const FarmView& v, const game::Character& 
   // Courtesy, except for a quest's monster: people camp its only spawn (its own fight is still respected).
   auto anothersSpot = [&](const game::Monster& m) {
     return onlyTids_.empty() && v.players && std::any_of(v.players->begin(), v.players->end(), [&](const auto& p) {
-             return game::distance2d(p.position, m.position) < c_.playerAvoidM;
+             return !isMate(v, p.id) && game::distance2d(p.position, m.position) < c_.playerAvoidM;
            });
   };
   const game::Monster* out = nullptr;
@@ -284,8 +429,8 @@ const game::Monster* FarmEngine::best(const FarmView& v, const game::Character& 
   for (const auto& m : *v.monsters) {
     if (!m.selectable || skipped(m.id)) continue;
     if (!onlyTids_.empty() && !onlyTids_.contains(m.tid)) continue;
-    if (m.maxHp > 0 && m.hp <= 0) continue;            // dead
-    if (m.hasTarget() && m.target != me.id) continue;  // someone else's fight
+    if (m.maxHp > 0 && m.hp <= 0) continue;   // dead
+    if (someoneElses(v, m, me.id)) continue;  // someone else's fight
     if (m.level > me.level + levelBand()) continue;
     if (!area_.contains(m.position) || area_.nearTrap(m.position) || anothersSpot(m)) continue;
     auto t = templates_.find(m.tid);
@@ -299,6 +444,9 @@ const game::Monster* FarmEngine::best(const FarmView& v, const game::Character& 
 
 void FarmEngine::engage(const game::Monster& m, const game::Character& me, const game::HostState& host, bool defending) {
   auto now = clock_.monoMs();
+  patrol_.fighting();
+  if (patrol_.on() && !defending) patrol_.saw(m.tid, {m.position.x, m.position.z});
+  if (patrol_.on()) endTrip();
   target_ = m.id;
   targetTid_ = m.tid;
   targetLevel_ = m.level;
@@ -320,10 +468,13 @@ void FarmEngine::killed(const game::Character& me) {
   int gain = std::max(0, me.exp - expAtEngage_);
   expTotal_ += gain;
   ++kills_;
+  ++killsByTid_[targetTid_];
   unreachableRow_ = 0;
   if (++killsSinceDeath_ >= c_.killsToClearDeaths) deathsInRow_ = 0;
   bus_.emit(ev::FarmKill{targetTid_, nameOf(targetTid_), targetLevel_, gain, clock_.monoMs() - engagedMs_});
   looter_.killedAt(targetPos_);
+  corpse_ = target_;
+  corpseUntilMs_ = clock_.monoMs() + c_.corpseMs;
   target_ = 0;
   phase_ = Phase::Seeking;
 }
@@ -358,7 +509,7 @@ bool FarmEngine::unreachable(const game::Monster& m, const platform::Vec3& here)
   return now - lastProgressMs_ > c_.stuckMs;
 }
 
-void FarmEngine::fight(const FarmView& v, const game::Character& me) {
+void FarmEngine::fight(const FarmView& v, const game::Character& me, int attackers) {
   if (!v.monsters || !v.host) return;
   auto now = clock_.monoMs();
   const game::Monster* m = nullptr;
@@ -371,9 +522,11 @@ void FarmEngine::fight(const FarmView& v, const game::Character& me) {
   if (died) return selectedOnce_ ? killed(me) : skip(target_, targetTid_, "vanished");
   if (!selected(*m, me)) return;
   // Another player hit it first (it is not at full HP and fights someone else).
-  if (m->hasTarget() && m->target != me.id && m->maxHp > 0 && m->hp < m->maxHp) return skip(target_, targetTid_, "taken");
+  if (someoneElses(v, *m, me.id) && m->maxHp > 0 && m->hp < m->maxHp) return skip(target_, targetTid_, "taken");
   if (now - engagedMs_ > c_.fightTimeoutMs) return skip(target_, targetTid_, "timeout");
-  if (unreachable(*m, v.host->position)) {
+  bool lost = unreachable(*m, v.host->position);
+  if (!lost && detour(*m, v)) return;
+  if (lost) {
     if (++unreachableRow_ >= c_.unreachableToEscape) {
       // Rocks, crystal spikes: every target is unreachable from here, so step out first.
       unreachableRow_ = 0;
@@ -383,7 +536,7 @@ void FarmEngine::fight(const FarmView& v, const game::Character& me) {
     return skip(target_, targetTid_, "unreachable", c_.unreachableSkipMs);
   }
   if (me.selectedTarget != target_) return;
-  if (m->maxHp > 0 && rotation_.cast(v)) {
+  if (m->maxHp > 0 && (rotation_.guard(v, attackers) || rotation_.cast(v))) {
     lastAttackMs_ = now;
     return;
   }

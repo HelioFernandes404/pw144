@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <optional>
 #include <set>
+#include <string>
 #include <string_view>
 #include <unordered_map>
 #include <utility>
@@ -29,6 +30,7 @@ struct Teleporter {
 struct Waypoint {
   std::uint32_t id = 0;
   float x = 0, y = 0, z = 0;
+  std::string name = {};  // PT-BR, UTF-8
 };
 
 struct TeleportHop {
@@ -71,6 +73,7 @@ class TeleportNetwork {
 
   const std::vector<Teleporter>& teleporters() const { return teleporters_; }
   const Waypoint* waypoint(std::uint32_t id) const;
+  const std::unordered_map<std::uint32_t, Waypoint>& waypoints() const { return waypoints_; }
   bool empty() const { return teleporters_.empty(); }
 
  private:

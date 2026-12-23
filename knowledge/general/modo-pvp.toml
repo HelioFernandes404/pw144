@@ -1,0 +1,5 @@
+[bonus-de-exp]
+names = ["PvP", "PK", "bônus", "EXP"]
+text = "Ao chegar no nível 30, os WBs ligam o modo PvP para ganhar o bônus de EXP do servidor em tudo (mobs, missões, coleta). O bônus soma com a Hiper EXP e vale só até um nível máximo. Com ele ligado, outros jogadores podem atacar."
+source = "user"
+date = 2026-12-23

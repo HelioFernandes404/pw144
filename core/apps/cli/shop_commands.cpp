@@ -61,6 +61,24 @@ int boothCommand(const Args& a) {
   return print(ask(acc, {{"type", "booth.read"}}));
 }
 
+// tcg booth-buy --owner ID --item TID --max PRICE [--count N]: buy from that booth, once
+int boothBuyCommand(const Args& a) {
+  auto acc = account(a);
+  auto owner = std::stoul(a.flag("owner", "0"), nullptr, 0);
+  auto tid = std::stoul(a.flag("item", "0"), nullptr, 0);
+  auto limit = std::stoll(a.flag("max", "0"));
+  if (!owner || !tid || limit <= 0) return print({{"error", "--owner, --item and --max (gold a unit) required"}});
+  auto sent = ask(acc, {{"type", "booth.open"}, {"owner", owner}});
+  if (!sent.value("sent", false)) return print({{"error", "not sent (activity running, or not in world)"}});
+  std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+  auto buy = ask(acc, {{"type", "booth.buy"}, {"tid", tid}, {"count", std::stoi(a.flag("count", "1"))}, {"max_price", limit}});
+  if (buy.value("sent", false)) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(2000));
+    buy["money_after"] = ask(acc, {{"type", "booth.read"}}).value("money", -1);
+  }
+  return print(buy);
+}
+
 // tcg booth-sell --owner ID [--item TID,...]: sell to that booth's wanted list
 int boothSellCommand(const Args& a) {
   auto acc = account(a);

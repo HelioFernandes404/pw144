@@ -5,6 +5,7 @@
 #include "game/skills.h"
 #include "game/weapons.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -29,6 +30,11 @@ struct FarmConfig {
   std::vector<int> excludeSkills{167};
   std::vector<int> buffs;
   std::int64_t buffEveryMs = 0;
+  // guards: shields cast inside a fight, before the next attack, when HP is below guardHpPct or
+  // guardAttackers monsters are on us (off cooldown, MP allowing).
+  std::vector<int> guards;
+  double guardHpPct = 70;
+  int guardAttackers = 2;
   int classId = 5;              // Mercenary; the Daemon sets it from the learned skills
   game::SkillTable skillTable;  // loaded by the Daemon (re/data/skills.jsonl)
   // MP potions (Espírito, then Recuperação) below mpPotionPct in a fight; 0 = off.
@@ -58,6 +64,10 @@ struct FarmConfig {
   double playerAvoidM = 25;             // never pick a mob this close to another player
   std::int64_t crowdedMs = 2 * 60'000;  // a player inside the ground this long: ground_crowded
   std::int64_t stuckMs = 15'000;        // no damage and not 1 m closer this long: unreachable
+  // The Client walks straight to its target and stops at a rock: on a patrol, after detourMs without progress the
+  // Navigator takes the character to detourM of it, once per target (live 2026-12-23: 30 s lost between rocks).
+  std::int64_t detourMs = 4'000;
+  double detourM = 5;
   std::int64_t unreachableSkipMs = 5 * 60'000;
   int unreachableToEscape = 3;  // this many unreachable targets in a row: the character itself is stuck
   float escapeStepM = 15;       // then walk this far, a different compass direction each time
@@ -105,9 +115,19 @@ struct FarmConfig {
   std::int64_t fightTimeoutMs = 60'000;
   std::int64_t attackReissueMs = 2500;  // re-issue the attack when idle this long
   std::int64_t skillGapMs = 1500;
+  std::int64_t patrolWaitMs = 1000;  // at an empty stop, before walking on
   std::int64_t skipMs = 60'000;
+  std::int64_t corpseMs = 8'000;  // a killed mob stays listed this long at most (live: 3 to 5 s)
   std::int64_t sitRetryMs = 2000;
   std::int64_t moveReissueMs = 3000;
+  // Patrol (setPatrol): no new fight below this HP, but it walks on; targets farther than
+  // With wings, a patrol this far from every stop is reached by flight: this far above both ends,
+  // never lower than flyClearM (live 2026-12-22, scripts/quest-run).
+  double flyMinM = 120, flyHeightM = 45, flyClearM = 22;
+  // patrolEngageM are walked to by the Navigator, again when they moved patrolFollowM.
+  double patrolFightHpPct = 50, patrolEngageM = 40, patrolFollowM = 15;
+  double patrolDangerM = 60;          // an aggressive monster this close: rest standing instead of walking hurt
+  std::int64_t jumpGraceMs = 10'000;  // after a revive the character still moves by itself
 };
 
 struct FarmView {
@@ -121,7 +141,18 @@ struct FarmView {
   std::optional<std::vector<game::GroundItem>> groundItems;
   std::optional<std::vector<game::OtherPlayer>> players;
   std::optional<game::Motion> motion;
+  bool hpAmulet = false;                  // worn: it refills HP below 50% by itself
+  std::vector<std::uint32_t> mates = {};  // the others of the party: their fights are ours too, their kills count for both
 };
+
+inline bool isMate(const FarmView& v, std::uint32_t player) {
+  return std::find(v.mates.begin(), v.mates.end(), player) != v.mates.end();
+}
+
+// A monster that fights a player who is neither the character nor of its party.
+inline bool someoneElses(const FarmView& v, const game::Monster& m, std::uint32_t me) {
+  return m.hasTarget() && m.target != me && !isMate(v, m.target);
+}
 
 inline double distanceTo(const platform::Vec3& a, double x, double z) { return std::hypot(a.x - x, a.z - z); }
 

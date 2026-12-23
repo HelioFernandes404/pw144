@@ -16,6 +16,7 @@
 #include "features/farm/escape.h"
 #include "features/farm/hunting_area.h"
 #include "features/farm/looter.h"
+#include "features/farm/patrol.h"
 #include "features/farm/rotation.h"
 #include "features/farm/stat_points.h"
 #include "features/farm/survival.h"
@@ -58,6 +59,15 @@ class FarmEngine {
   // Auto Quest: fight only these mob tids (empty = any); no automatic ground change while set.
   // Only while stopped.
   void setTargets(std::set<std::uint32_t> tids);
+  // Auto Quest, active_only: loop over these spawns and fight every target (setTargets) seen
+  // within rangeM of the character on the way. Empty: off. Only while stopped, after
+  // setTargets.
+  void setPatrol(const std::vector<Patrol::Stop>& stops, double rangeM = 0);
+  // A jump of the character may be Auto Farm's doing: a death, the revive, Portal da Cidade.
+  // A flight item is worn: a hunt far from here starts with a flight.
+  void setWings(bool worn) { wings_ = worn; }
+  int killsOf(std::uint32_t tid) const;  // since the Daemon started
+  bool jumping() const;
   void tick(const FarmView& view);
 
   Phase phase() const { return phase_; }
@@ -79,17 +89,27 @@ class FarmEngine {
   void rest(const FarmView& v, const game::Character& me, const Attackers& on);
   void goBack(const FarmView& v, const game::Character& me);
   void seek(const FarmView& v, const game::Character& me, const Attackers& on);
+  void patrol(const FarmView& v, const game::Character& me);
+  void approach(const game::Monster& m, const FarmView& v);
+  bool detour(const game::Monster& m, const FarmView& v);
+  const game::Monster* nearestWanted(const FarmView& v, const game::Character& me) const;
+  bool mustRest(const FarmView& v) const;
+  void toNextStop(const platform::Vec3& here);
+  void endTrip();  // back on the ground, or something to fight on the way
+  bool tired(const game::Vitals& vit) const;
+  bool farFromPatrol(const platform::Vec3& here) const;
   void navigateBack(const FarmView& v, const game::Character& me);
   void recall();
 
   const game::Monster* best(const FarmView& v, const game::Character& me) const;
   void engage(const game::Monster& m, const game::Character& me, const game::HostState& host, bool defending);
-  void fight(const FarmView& v, const game::Character& me);
+  void fight(const FarmView& v, const game::Character& me, int attackers);
   bool selected(const game::Monster& m, const game::Character& me);
   bool unreachable(const game::Monster& m, const platform::Vec3& here);
   void killed(const game::Character& me);
   void skip(std::uint32_t id, std::uint32_t tid, const std::string& reason, std::int64_t forMs = 0);
   bool skipped(std::uint32_t id) const;
+  bool corpse(std::uint32_t id) const;
   int levelBand() const;  // how far over the character a mob may be, lowered for a while after a death
   void startRest(const game::Vitals& vit);
   std::string nameOf(std::uint32_t tid) const;
@@ -105,17 +125,23 @@ class FarmEngine {
   Survival survival_;
   Looter looter_;
   HuntingArea area_;
+  Patrol patrol_;
+  double patrolRangeM_ = 0;
+  bool wings_ = false;
+  bool amulet_ = false;  // an HP amulet is worn
   StatPoints points_;
   Escape escape_;
 
   Phase phase_ = Phase::Stopped;
   bool paused_ = false;
   std::int64_t startedMs_ = 0;
+  std::map<std::uint32_t, int> killsByTid_;
   int kills_ = 0, expTotal_ = 0, lastLevel_ = 0;
   std::int64_t lastLandMs_ = -1'000'000;
-  std::int64_t recallHoldUntilMs_ = 0;
+  std::int64_t recallHoldUntilMs_ = 0, revivedMs_ = -1'000'000;
   // Target
   std::uint32_t target_ = 0, targetTid_ = 0;
+  std::uint32_t detour_ = 0;  // the target the Navigator was sent round an obstacle for
   int targetLevel_ = 0;
   platform::Vec3 targetPos_{};
   std::int64_t engagedMs_ = 0, lastSelectMs_ = 0, lastAttackMs_ = 0, lastProgressMs_ = 0;
@@ -125,6 +151,8 @@ class FarmEngine {
   double bestDist_ = 1e9;
   int unreachableRow_ = 0;
   std::map<std::uint32_t, std::int64_t> skipUntil_;
+  std::uint32_t corpse_ = 0;  // the last mob killed
+  std::int64_t corpseUntilMs_ = 0;
   // The way back to the ground
   bool navUsed_ = false, navSwitched_ = false;
   double navX_ = 0, navZ_ = 0;

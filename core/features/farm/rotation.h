@@ -18,6 +18,8 @@ class Rotation {
   // Casts the first skill of the Rotation the Client takes; false: none now.
   bool cast(const FarmView& v);
   bool buff(const FarmView& v);
+  // Casts a shield when the fight goes badly; false: not needed, or none ready.
+  bool guard(const FarmView& v, int attackers);
 
  private:
   // Skills castable now, best first.

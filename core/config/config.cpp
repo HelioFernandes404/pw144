@@ -108,11 +108,20 @@ void readClient(const toml::table& doc, const fs::path& root, AccountConfig& c) 
 void readFarm(const toml::table& doc, const fs::path& root, AccountConfig& c) {
   auto& lv = section(doc, "farm", c.mode != AccountConfig::Mode::Gather);
   onlyKeys(lv, "farm",
-           {"ground", "radius_m", "skills", "hp_potions", "potion_hp_pct", "rest_hp_pct", "rest_mp_pct", "max_level_above",
-            "auto_rotation", "auto_points", "loot", "exclude_skills", "combo", "buffs", "buff_every_s", "mp_potion_pct",
-            "flee_hp_pct"});
+           {"ground",          "radius_m",      "skills",      "hp_potions", "potion_hp_pct",  "rest_hp_pct",     "rest_mp_pct",
+            "max_level_above", "auto_rotation", "auto_points", "loot",       "exclude_skills", "combo",           "buffs",
+            "buff_every_s",    "mp_potion_pct", "flee_hp_pct", "guards",     "guard_hp_pct",   "guard_attackers", "fast"});
   c.skillTable = root / "re" / "data" / "skills.jsonl";
   c.farm.autoRotation = opt<bool>(lv, "farm", "auto_rotation", c.farm.autoRotation);
+  if (opt<bool>(lv, "farm", "fast", false)) {  // the shortest pauses; the cast time of each skill still holds
+    c.farm.skillGapMs = 250;
+    c.farm.attackReissueMs = 600;
+    c.farm.selectTimeoutMs = 500;
+    c.farm.selectAttempts = 9;  // the same 4.5 s before a target counts as refused
+    c.farm.pickupReissueMs = 800;
+    c.farm.patrolWaitMs = 300;
+    c.tickMs = 10;
+  }
   c.farm.autoPoints = opt<bool>(lv, "farm", "auto_points", c.farm.autoPoints);
   c.farm.buffEveryMs = opt<std::int64_t>(lv, "farm", "buff_every_s", c.farm.buffEveryMs / 1000) * 1000;
   if (c.farm.buffEveryMs < 0) bad("farm", "buff_every_s must be >= 0");
@@ -141,6 +150,7 @@ void readFarm(const toml::table& doc, const fs::path& root, AccountConfig& c) {
   ints("exclude_skills", c.farm.excludeSkills);
   ints("buffs", c.farm.buffs);
   ints("combo", c.farm.combo);
+  ints("guards", c.farm.guards);
   auto pct = [&](const char* key, double& v) {
     v = opt<double>(lv, "farm", key, v);
     if (v < 0 || v > 100) bad("farm", std::string(key) + " must be 0..100");
@@ -148,6 +158,9 @@ void readFarm(const toml::table& doc, const fs::path& root, AccountConfig& c) {
   pct("potion_hp_pct", c.farm.potionHpPct);
   pct("mp_potion_pct", c.farm.mpPotionPct);
   pct("flee_hp_pct", c.farm.fleeHpPct);
+  pct("guard_hp_pct", c.farm.guardHpPct);
+  c.farm.guardAttackers = static_cast<int>(opt<std::int64_t>(lv, "farm", "guard_attackers", c.farm.guardAttackers));
+  if (c.farm.guardAttackers < 1 || c.farm.guardAttackers > 20) bad("farm", "guard_attackers must be 1..20");
   pct("rest_hp_pct", c.farm.restHpPct);
   pct("rest_mp_pct", c.farm.restMpPct);
   c.farm.maxLevelAbove = static_cast<int>(opt<std::int64_t>(lv, "farm", "max_level_above", c.farm.maxLevelAbove));
@@ -350,6 +363,22 @@ void readTk(const toml::table& doc, AccountConfig& c) {
   seconds("wait_return_cap_s", c.tk.waitReturnCapMs, 60, 7200);
 }
 
+void readQuest(const toml::table& doc, AccountConfig& c) {
+  auto& q = section(doc, "quest", false);
+  onlyKeys(q, "quest", {"active_only", "resume_delay_s", "hunt_range_m", "hand_in"});
+  c.questActiveOnly = opt<bool>(q, "quest", "active_only", c.questActiveOnly);
+  if (c.questActiveOnly && c.mode != AccountConfig::Mode::Farm) bad("quest", "active_only needs mode = \"farm\"");
+  auto handIn = opt<std::string>(q, "quest", "hand_in", c.questHandIn ? "auto" : "user");
+  if (handIn != "auto" && handIn != "user") bad("quest", "hand_in must be \"auto\" or \"user\"");
+  c.questHandIn = handIn == "auto";
+  auto delay = opt<std::int64_t>(q, "quest", "resume_delay_s", c.questResumeDelayMs / 1000);
+  if (delay < 5 || delay > 600) bad("quest", "resume_delay_s must be 5..600");
+  c.questResumeDelayMs = delay * 1000;
+  auto range = opt<std::int64_t>(q, "quest", "hunt_range_m", static_cast<std::int64_t>(c.questHuntRangeM));
+  if (range < 60 || range > 3000) bad("quest", "hunt_range_m must be 60..3000");
+  c.questHuntRangeM = static_cast<double>(range);
+}
+
 void readMarket(const toml::table& doc, AccountConfig& c) {
   auto& mk = section(doc, "market", false);
   onlyKeys(mk, "market", {"sell"});
@@ -359,6 +388,24 @@ void readMarket(const toml::table& doc, AccountConfig& c) {
       if (!n || *n <= 0) bad("market", "sell must list positive item ids");
       c.marketSell.push_back(static_cast<std::uint32_t>(*n));
     }
+}
+
+void readWorld(const toml::table& doc, AccountConfig& c) {
+  auto& w = section(doc, "world", false);
+  onlyKeys(w, "world", {"obstacles"});
+  c.worldObstacles = opt<bool>(w, "world", "obstacles", c.worldObstacles);
+}
+
+void readMount(const toml::table& doc, AccountConfig& c) {
+  auto& m = section(doc, "mount", false);
+  onlyKeys(m, "mount", {"ride", "feed", "min_m", "speed"});
+  c.mount.ride = opt<bool>(m, "mount", "ride", c.mount.ride);
+  c.mount.feed = opt<bool>(m, "mount", "feed", c.mount.feed);
+  auto min = opt<std::int64_t>(m, "mount", "min_m", static_cast<std::int64_t>(c.mount.minM));
+  if (min < 30 || min > 5000) bad("mount", "min_m must be 30..5000");
+  c.mount.minM = static_cast<double>(min);
+  c.mount.speedMps = opt<double>(m, "mount", "speed", c.mount.speedMps);
+  if (c.mount.speedMps < 3 || c.mount.speedMps > 20) bad("mount", "speed must be 3..20 (metres per second)");
 }
 
 void readObservability(const toml::table& doc, const fs::path& root, AccountConfig& c) {
@@ -374,6 +421,36 @@ void readObservability(const toml::table& doc, const fs::path& root, AccountConf
 
 }  // namespace
 
+namespace {
+// Lower case, without accents (UTF-8 Latin-1 letters), spaces or punctuation.
+std::string plainName(const std::string& text) {
+  static const std::string kPlain = "aaaaaaaceeeeiiiidnooooo_ouuuuyts";
+  std::string out;
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    auto c = static_cast<unsigned char>(text[i]);
+    if (c == 0xC3 && i + 1 < text.size())
+      out += kPlain[static_cast<unsigned char>(text[++i]) & 0x1F];
+    else if (std::isalnum(c))
+      out += static_cast<char>(std::tolower(c));
+  }
+  return out;
+}
+}  // namespace
+
+std::string accountNamed(const std::string& text, const fs::path& root) {
+  auto file = root / "config" / "names.toml";
+  if (text.empty() || std::all_of(text.begin(), text.end(), [](unsigned char c) { return std::isdigit(c); }) || !fs::exists(file))
+    return text;
+  auto doc = toml::parse_file(file.string());
+  const auto* names = doc["names"].as_table();
+  if (!names) return text;
+  for (const auto& [account, list] : *names)
+    if (const auto* words = list.as_array())
+      for (const auto& w : *words)
+        if (auto s = w.value<std::string>(); s && plainName(*s) == plainName(text)) return std::string(account.str());
+  return text;
+}
+
 AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   toml::table doc;
   try {
@@ -381,7 +458,9 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   } catch (const toml::parse_error& e) {
     bad(file.string(), std::string(e.description()));
   }
-  onlyKeys(doc, file.string(), {"account", "client", "route", "farm", "session", "challenge", "observability", "market", "tk"});
+  onlyKeys(
+      doc, file.string(),
+      {"account", "client", "route", "farm", "session", "challenge", "observability", "market", "tk", "quest", "world", "mount"});
   AccountConfig c;
   readAccount(doc, c);
   readClient(doc, root, c);
@@ -390,7 +469,10 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   readSession(doc, c);
   readChallenge(doc, c);
   readTk(doc, c);
+  readQuest(doc, c);
   readMarket(doc, c);
+  readWorld(doc, c);
+  readMount(doc, c);
   readObservability(doc, root, c);
   return c;
 }

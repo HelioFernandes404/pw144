@@ -24,11 +24,13 @@ struct NpcServiceConfig {
 };
 
 struct NpcRequest {
-  enum class Kind { Accept, Return, Buy };
+  enum class Kind { Accept, Return, Buy, Learn, Hatch };
   Kind kind = Kind::Accept;
-  std::uint32_t id = 0;  // the Task, or the item to buy
-  int shopIndex = 0;     // Buy: 0-based position in the NPC's sell list
-  int count = 1;         // Buy
+  std::uint32_t id = 0;      // the Task, the item to buy, the skill or the egg
+  int shopIndex = 0;         // Buy: 0-based position in the NPC's sell list
+  int count = 1;             // Buy
+  std::uint32_t choice = 0;  // Return: 0-based reward
+  int bagSlot = 0;           // Hatch: where the egg is
 };
 
 class NpcService {

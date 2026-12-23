@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Account 2's selling trip: stop the Route, fly to Cidade do Dragão, sell the mined materials to the player
+shops that pay most, fly back and mine again. Reuses quest-run's way of moving. Without --go: only the plan.
+  scripts/sell-trip [--go] [--skip OWNER]... [--home MAPX,MAPZ]   # --home: where to mine again, when it is not where it starts"""
+import json, subprocess, sys, time
+from pathlib import Path
+
+GO = "--go" in sys.argv
+REFUSED = {int(sys.argv[i + 1]) for i, v in enumerate(sys.argv) if v == "--skip"}  # owners out of gold, or closed
+HOME_AT = next((sys.argv[i + 1] for i, v in enumerate(sys.argv) if v == "--home"), None)
+B = Path("/home/helio/pw144-b")
+src = (B / "scripts/quest-run").read_text().split("\nmain()\n")[0].replace("Path(__file__)", f'Path("{B}/scripts/quest-run")')
+sys.argv = ["x", "--account", "4", "--check"]
+exec(src)
+HOME = Path("/home/helio/pw144")
+SELL = {803: "Liga de Aço", 808: "Pó de Corídon", 798: "Tábua de Qualidade", 818: "Coque"}
+KEEP = 0.95  # a shop paying less than this part of the best price is not worth a stop
+RUN, a.account, D.f = HOME / "runs/account-2", 2, None
+TCG2 = [str(HOME / "build/core/tcg")]
+
+
+def cli(*w, t=25):
+    out = subprocess.run([*TCG2, "--account", "2", *map(str, w)], capture_output=True, text=True, timeout=t, cwd=HOME).stdout
+    return json.loads(out or "{}")
+
+
+def held():
+    p = u32(raw_state()["pointers"]["host"] + 0xF98)
+    n = u32(p + off("inventory", "size"))
+    c = dict.fromkeys(SELL, 0)
+    for x in struct.unpack(f"<{n}I", read(u32(p + off("inventory", "items")), 4 * n)):
+        if x and (t := u32(x + off("item", "tid"))) in c:
+            c[t] += u32(x + off("item", "count"))
+    return c
+
+
+def plan():
+    """[(shop, owner, (x, z), {tid: price})], best payers first; and what the whole bag is worth there."""
+    have, shops, worth = held(), {}, 0
+    for t, n in have.items():
+        offers = cli("market", "--item", t, "--buying", "--top", 12).get("offers", []) if n else []
+        offers = [o for o in offers if o["owner"] not in REFUSED]
+        time.sleep(1)
+        for o in offers:
+            if n <= 0 or o["price"] < KEEP * offers[0]["price"]:
+                break
+            k = min(n, o["units"])
+            n -= k
+            worth += k * o["price"]
+            s = shops.setdefault(o["owner"], [o["shop"], o["owner"], ((o["map"][0] - 400) * 10, (o["map"][1] - 550) * 10), {}])
+            s[3][t] = o["price"]
+            if "x" in o:
+                s[2] = (o["x"], o["z"])
+    return have, sorted(shops.values(), key=lambda s: -len(s[3])), worth
+
+
+def sell(shop):
+    name, owner, at, prices = shop
+    payload("command", "Win_PShop2", "IDCANCEL")  # a shop window left open holds the character still
+    if not reach(at, 2.5) and math.dist(at, here(state())) > 4:
+        REFUSED.add(owner)
+        log("shop NOT reached", name)
+        return False
+    for _ in range(4):  # right after a login the first openings are refused
+        wanted = {w["tid"]: w["price"] for w in cli("booth", "--owner", owner).get("buying", [])}
+        if wanted:
+            break
+        time.sleep(3)
+    good = [t for t, p in prices.items() if wanted.get(t, 0) >= 0.98 * p]  # what it pays now, not what it advertised
+    got, r = 0, {}
+    if not good:
+        log("shop NOT buying at its price", name, prices, "now", wanted)
+    else:
+        r = cli("booth-sell", "--owner", owner, "--item", ",".join(map(str, good)))
+        got = r["money_after"] - r["money_before"] if "money_after" in r else 0
+        log("SOLD" if got > 0 else "NOT sold", name, [(SELL.get(i["tid"]), i["count"], i["price"]) for i in r.get("items", [])], "gold +", got, "" if got > 0 else r)
+    if got <= 0:
+        REFUSED.add(owner)
+    payload("command", "Win_PShop2", "IDCANCEL")
+    time.sleep(1.5)
+    if got <= 0 and r.get("sent"):  # refused: the server holds the character in that shop until a login
+        relog()
+    return got > 0
+
+
+def relog():
+    """The Client drops a whole pile after part of it is sold; the server keeps the rest, seen after a login."""
+    D.ask("route.stop", "ok")
+    cli("relog")
+    time.sleep(20)
+    wait(lambda s: True, 60)
+    time.sleep(3)
+
+
+have, shops, worth = plan()
+log("bag", {SELL[t]: n for t, n in have.items()}, "worth", worth)
+for s in shops:
+    log("  shop", s[0], s[1], spot(s[2]), {SELL[t]: p for t, p in s[3].items()})
+if not GO:
+    sys.exit()
+if not shops:
+    sys.exit("no buyers: the Route goes on")
+home = tuple((float(v) - o) * 10 for v, o in zip(HOME_AT.split(","), (400, 550))) if HOME_AT else here(state())
+D.ask("route.stop", "ok")
+log("route stopped at", spot(home))
+time.sleep(3)
+try:
+    for _ in range(6):
+        sold = [sell(s) for s in shops]
+        if any(sold):
+            land()
+            relog()
+        have, shops, worth = plan()
+        log("left over", {SELL[t]: n for t, n in have.items() if n}, "worth", worth, "at", [s[0] for s in shops])
+        if not shops:
+            break
+finally:
+    log("going back to mine at", spot(home), "bag", held())
+    try:
+        fly(home)
+    finally:
+        D.ask("route.start", "ok")
+        log("END route started, free slots", raw_state().get("inventory"))

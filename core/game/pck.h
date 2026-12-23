@@ -4,6 +4,7 @@
 // Trailer: 0xFDFDFEEE, version, tableOffset^KEY1, description, 0xF00DBEEF, entry count, version.
 // Entry: u32 len^KEY1, u32 len^KEY2, 276-byte record (zlib when shorter): path[260] GBK,
 // offset, size, compressed size, reserved.
+// An archive over 2 GB goes on in a .pkx next to it: one byte stream cut in two.
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -32,8 +33,11 @@ class Pck {
   void replace(const std::filesystem::path& out, const std::map<std::string, std::vector<std::byte>>& files);
 
  private:
+  std::vector<std::byte> readAt(std::uint64_t pos, std::size_t n);
+
   std::filesystem::path file_;
-  std::ifstream in_;
+  std::ifstream in_, rest_;  // the .pck and its .pkx (closed when there is none)
+  std::uint64_t firstSize_ = 0;
   std::uint64_t size_ = 0;
   std::uint32_t tableStart_ = 0;
   std::vector<std::byte> trailer_;

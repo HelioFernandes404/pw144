@@ -18,7 +18,7 @@ class Survival {
   bool needsRest(const game::Vitals& vit) const;
   void startRest(const game::Vitals& vit);
   // Meditates; true: over (recovered, or attacked).
-  bool rest(const game::Vitals& vit, bool attacked);
+  bool rest(const game::Vitals& vit, bool attacked, bool amulet = false);
 
   // HP critical, `attackers` mobs on us and no HP potion.
   bool mustFlee(const FarmView& v, int attackers) const;

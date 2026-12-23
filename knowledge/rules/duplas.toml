@@ -1,0 +1,6 @@
+[wbs]
+names = ["contas 1 e 3", "dupla", "WB", "Bárbaro"]
+classes = [4]
+text = "Os dois WBs fazem as mesmas missões ao mesmo tempo: um espera o outro antes de pegar a próxima."
+source = "user"
+date = 2026-12-23

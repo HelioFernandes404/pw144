@@ -28,7 +28,9 @@ NpcService::Send NpcService::send(const NpcRequest& r) {
   bool ok = false;
   switch (r.kind) {
     case NpcRequest::Kind::Accept: ok = exec_.taskAccept(r.id); break;
-    case NpcRequest::Kind::Return: ok = exec_.taskReturn(r.id, 0); break;
+    case NpcRequest::Kind::Return: ok = exec_.taskReturn(r.id, r.choice); break;
+    case NpcRequest::Kind::Learn: ok = exec_.learnSkill(static_cast<int>(r.id)); break;
+    case NpcRequest::Kind::Hatch: ok = exec_.hatchPet(r.bagSlot, r.id); break;
     case NpcRequest::Kind::Buy: ok = exec_.npcBuy(r.id, r.shopIndex, r.count); break;
   }
   if (!ok) return Send::Failed;

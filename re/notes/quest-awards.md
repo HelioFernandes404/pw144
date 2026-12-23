@@ -65,8 +65,25 @@ quests.md has "+0x08 [hyp: accept time]": it is +0x07.
   - entry `+6 & 2` set (succeeded) and child **+0x9d** set → parent succeeds too (0x921700(.., 1)).
   - otherwise, parent +0x9b set and the child has a next sibling (+0x558) not yet active → that
     sibling is started (0x923c70) = sequential steps; no sibling → parent closes.
+  - A parent that closes: with **+0x347** (finish type) != 0 it stays in the list, marked finished
+    (entry `+6 |= 1`), until its own return; with 0 its award is given and the walk goes on to its
+    own parent [static 0x924650]. "No sibling" also needs no other child still in the list
+    (parent entry `+5` first child == 0xff).
+  - So the return of a step is the final hand-in only when every container above it closes at once:
+    `closesOnReturn` in `core/features/quest/active_tasks.cpp`.
+  - Live 966 (account 4, 2026-12-22): `+0x9a..+0x9d` = 00 01 01 00, finish 0, steps 967 (method 2,
+    finish 1, NPC 2873), 968 (kill, finish 0), 969 (talk, finish 1, NPC 2873, `+0x9d` = 1).
   - Bit 2 = success follows 0x922de0 (it picks the success award); names [hyp].
   - Parent +0x10f / +0x14b gate a follow-up call 0x91e150 [unknown].
+
+### Finished list flags and retaking [decomp + live 2026-12-22]
+
+- Entry `{u16 id, u8 flags, u8 count}`. `0x927150(list, id, success)` writes flags bit 0 = `!success`:
+  the task failed or was abandoned. Live: 934 and 945 (abandoned, no exp) have it, 29 others do not.
+- Premises `0x606a00`: only entries with bit 0 clear count; template `+0x1ed` = how many are needed
+  (0 = all), else error 0xf.
+- Taking it again `0x606500`: after a success only with template `+0x9f`, after a failure only with
+  `+0xa0`, else error 6. Live 945: `+0x9f` = 0, `+0xa0` = 1.
 
 ## 3. Collect tasks (method 2)
 
@@ -100,7 +117,8 @@ Two mechanisms, both without an NPC.
   slot). Picking a waypoint runs 0x7374a0 mode 0x76 → **0x5ed400** → C2S 14 bytes:
   `{u32 0x0100006d, u16 slot, u32 item tid, u32 waypoint id}` ([hyp] = u16 opcode 0x6d, u8 where 0,
   u8 count 1). The waypoint id is
-  the dialog selection, checked against the waypoint table 0x10baa30. Not sent (no game commands).
+  the dialog selection, checked against the waypoint table 0x10baa30 [asm 0x737a11..0x737a75: slot, item tid, then
+  a pointer to the id and count 1]. `stone <pack slot> <item tid> <waypoint id>` sends it. Live 2026-12-23: 33916 in slot 12 to 3001, standing on the ground, arrived within 6 s, one stone taken, no gold [runtime].
   [hyp] Server takes one stone and may still require the waypoint activated; mode 0x76 skips the
   0x73bcb0 check of the NPC path.
 
@@ -136,3 +154,12 @@ Two mechanisms, both without an NPC.
   +0xf9c) and calls the last 0x6d field a "dialog/service id" (waypoint id); t02 says award type 3
   uses "level thresholds" (item-count thresholds); t01 "verbatim" paste of 0x928bd0 has
   `iVar10 + 10` where Ghidra gives `iVar10 + 5` (+0xa0 cleanup) [raw output not kept].
+
+## Reward choice in code (2026-12-22)
+
+- `+0x59` count and `+0x5d` list of choices (stride 0x11) are read for active Tasks
+  (`ActiveQuest.choices`) [decomp: 0x686910 sends choice 0 when the count is below 2]. The position in
+  the list is the choice the return packet carries [decomp]. The final return with choice 0 of a Task
+  with no choice was accepted live (task 407, exp 3052 → 6052, 2026-12-22).
+- A container that closes with its last step and has choices of its own: which index the server takes
+  is not known, so it is left to the user (`choice_unknown`).

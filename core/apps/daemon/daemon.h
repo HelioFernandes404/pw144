@@ -12,8 +12,9 @@ namespace tcg::daemon {
 
 struct Options {
   config::AccountConfig account;
-  double hours = 0;      // 0 = forever
-  bool observe = false;  // read-only: never launches, commands or answers
+  double hours = 0;         // 0 = forever
+  bool keepClient = false;  // leave the game open when the Daemon ends
+  bool observe = false;     // read-only: never launches, commands or answers
   bool startRoute = true;
   std::string version;
   // Challenge solver started and kept alive by the Daemon (empty = run it yourself).

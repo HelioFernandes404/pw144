@@ -117,6 +117,8 @@ bool PayloadExecutor::holdInput(int sub) { return sub >= -1 && sub <= 9 && raw("
 bool PayloadExecutor::flyTo(const platform::Vec3& d) { return raw("flyto\t" + num(d.x) + "\t" + num(d.z) + "\t" + num(d.y)); }
 bool PayloadExecutor::useItem(int slot) { return raw("useitem\t" + std::to_string(slot)); }
 bool PayloadExecutor::sit(bool down) { return raw(down ? "sit" : "stand"); }
+bool PayloadExecutor::mount(int slot) { return slot >= 0 && raw("mount\t" + std::to_string(slot)); }
+bool PayloadExecutor::dismount() { return raw("dismount"); }
 bool PayloadExecutor::pickup(std::uint32_t id) { return raw("pickup\t" + std::to_string(id)); }
 bool PayloadExecutor::marketSearch(int mode, const std::vector<std::uint32_t>& tids) {
   std::string line = "market\t" + std::to_string(mode);
@@ -125,6 +127,10 @@ bool PayloadExecutor::marketSearch(int mode, const std::vector<std::uint32_t>& t
 }
 bool PayloadExecutor::npcHello(std::uint32_t npcId) { return raw("npchello\t" + std::to_string(npcId)); }
 bool PayloadExecutor::taskAccept(std::uint32_t task) { return raw("taskaccept\t" + std::to_string(task)); }
+bool PayloadExecutor::learnSkill(int skill) { return skill > 0 && raw("learnskill\t" + std::to_string(skill)); }
+bool PayloadExecutor::hatchPet(int slot, std::uint32_t tid) {
+  return slot >= 0 && tid && raw("hatch\t" + std::to_string(slot) + "\t" + std::to_string(tid));
+}
 bool PayloadExecutor::transmit(int index) { return index >= 0 && raw("transmit\t" + std::to_string(index)); }
 bool PayloadExecutor::taskReturn(std::uint32_t task, std::uint32_t choice) {
   return raw("taskreturn\t" + std::to_string(task) + "\t" + std::to_string(choice));
@@ -132,6 +138,11 @@ bool PayloadExecutor::taskReturn(std::uint32_t task, std::uint32_t choice) {
 bool PayloadExecutor::npcBuy(std::uint32_t tid, int index, int count) {
   return index >= 0 && count > 0 &&
          raw("npcbuy\t" + std::to_string(tid) + "\t" + std::to_string(index) + "\t" + std::to_string(count));
+}
+bool PayloadExecutor::boothBuy(std::uint32_t crc, std::uint32_t tid, int slot, int count) {
+  return slot >= 0 && count > 0 &&
+         raw("boothbuy\t" + std::to_string(crc) + "\t" + std::to_string(tid) + "\t" + std::to_string(slot) + "\t" +
+             std::to_string(count));
 }
 bool PayloadExecutor::boothSell(std::uint32_t crc, const std::vector<std::array<std::uint32_t, 4>>& entries) {
   if (entries.empty()) return false;

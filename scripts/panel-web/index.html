@@ -1,0 +1,65 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Painel dos WBs</title>
+<style>
+:root{color-scheme:dark;--bg:#12302d;--deep:#0c2321;--line:#2b524d;--ink:#f3f6ef;--soft:#a9c4bc;--hot:#ff7d5c;--p0:#7cc8ff;--p1:#d6ef6a}
+*{box-sizing:border-box;min-width:0}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Red Hat Text",Inter,system-ui,sans-serif;overflow-x:clip}
+header,main{padding-inline:max(2.5vw,16px)}header{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;padding-block:18px 14px}
+h1{font-size:34px;line-height:1.1;margin:0}h2{font-size:26px;line-height:1.1;margin:0}h3{font-size:17px;margin:0 0 8px}
+#sum{font-size:18px;color:var(--soft)}#sum.bad{color:var(--hot);font-weight:600}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 24px;padding-bottom:40px}
+.shot{position:relative;background:var(--deep);min-height:180px;overflow:hidden;border-radius:6px}.shot img{width:100%;height:auto;max-height:80vh;object-fit:contain;display:block}.shot img[hidden]{display:none}
+.shot a{display:block}.shot small{position:absolute;right:8px;bottom:8px;background:#0c2321e0;padding:2px 8px;border-radius:4px;font-size:13px}
+.who{display:flex;flex-wrap:wrap;gap:0 14px;align-items:baseline;margin:0 0 10px}.who b{font-size:18px;font-weight:500;color:var(--soft)}
+.now{font-size:18px;margin:12px 0 10px}.now.bad{color:var(--hot);font-weight:600}
+.bar{display:grid;grid-template-columns:86px 1fr 118px;gap:10px;align-items:center;font-size:14px;margin:5px 0}.bar i{display:block;height:10px;background:var(--deep);border-radius:5px;overflow:hidden}.bar i u{display:block;height:100%;transition:width .4s}
+.bar span:last-child{text-align:right;font-variant-numeric:tabular-nums}.facts{color:var(--soft);font-size:15px;margin:10px 0 0}
+section{border-top:1px solid var(--line);padding-top:16px}ol{list-style:none;margin:0;padding:0;max-height:300px;overflow:auto}
+li{display:grid;grid-template-columns:76px 1fr;padding:4px 0;font-size:15px}li time{color:var(--soft);font-variant-numeric:tabular-nums}
+li.done{font-weight:600}li.bad,li.warn{color:var(--hot)}li.note,li.wait{color:var(--soft)}
+#radar,#diary{grid-column:1/-1}#dq{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px 24px}.q p{margin:0}.q p span{color:var(--soft)}.q i{display:flex;height:12px;margin:5px 0;border-radius:4px;overflow:hidden;background:var(--deep)}.q u{display:block}#key{margin:0 0 12px;display:flex;flex-wrap:wrap;gap:4px 16px}#key i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:6px}svg{display:block;width:100%;height:min(460px,70vw);background:var(--deep);border-radius:6px}svg text{font-size:13px;fill:var(--soft)}
+@media(max-width:560px){main{grid-template-columns:minmax(0,1fr)}h1{font-size:28px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><h1>Painel dos WBs</h1><span id="sum" role="status">Conectando…</span></header>
+<main id="m"><section id="radar"><h3>Onde eles estão</h3><svg id="svg" role="img" aria-label="Mapa com os dois personagens e os monstros em volta"></svg></section><section id="diary"><h3>Onde o tempo de cada missão foi gasto</h3><p class="facts" id="key"></p><div id="dq"></div></section></main>
+<script>{
+const NAMES={1:'heliowb',2:'Conta 2',3:'heliowbgod',4:'helioep'},$=s=>document.querySelector(s),COL=['var(--p0)','var(--p1)','#fff','#ffb3d1']
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),num=v=>v==null?'–':Number(v).toLocaleString('pt-BR'),name=d=>NAMES[d.account]||'Conta '+d.account
+const span=s=>s<60?s+' s':Math.round(s/60)+' min'
+const waits=d=>d.log?.at(-1)?.kind==='wait'
+const stuck=d=>d.online&&d.runner&&d.still_s>(waits(d)?300:50)
+function doing(d){if(!d.online)return['Fora do jogo'+(d.session==='logging_in'?', entrando agora':''),1];if(d.dead)return['Morto',1];if(stuck(d))return['Parado há '+span(d.still_s),1]
+ if(!d.runner)return['Script de missões desligado',1];if(d.phase==='fighting')return['Lutando',0];if(waits(d))return['Esperando o parceiro',0];if(d.moving)return['Andando',0]
+ return[d.quests?.some(q=>q.kills.length)?'Caçando':'Entre uma ação e outra',0]}
+const bar=(l,v,m,c)=>`<div class="bar"><span>${l}</span><i><u style="width:${m?Math.min(100,v/m*100):0}%;background:${c}"></u></i><span>${num(v)} / ${num(m)}</span></div>`
+const made=new Set
+function card(d,i){if(!made.has(d.account)){made.add(d.account);$('#radar').insertAdjacentHTML('beforebegin',`<article id="a${d.account}"><div class="who"><h2 style="color:${COL[i]}">${esc(name(d))}</h2><b></b></div><div class="shot"><a target="_blank" title="Abrir a imagem inteira" href="/shot/${d.account}.jpg"><img alt="Tela de ${esc(name(d))}" hidden></a><small>Sem imagem ainda</small></div><div class="body"></div></article>`)
+ $('#m').insertAdjacentHTML('beforeend',`<section><h3>O que ${esc(name(d))} fez</h3><ol id="l${d.account}"></ol></section>`)}
+ const el=$('#a'+d.account),[t,bad]=doing(d);el.querySelector('b').textContent=d.level?'nível '+d.level:''
+ const q=(d.quests||[]).map(q=>q.kills.map(k=>bar(esc('Caça'),k.killed,k.wanted,COL[i])).join('')+`<p class="facts">${esc(q.name)}: ${esc(q.step)}</p>`).join('')
+ const left=d.exp_need&&d.exp_hour?(d.exp_need-d.exp)/d.exp_hour*60:0
+ const f=[d.map&&`Coordenada ${Math.round(d.map[0])}, ${Math.round(d.map[1])}`,d.gold!=null&&num(d.gold)+' de ouro',d.bag_free!=null&&d.bag_free+' espaços livres na bolsa',d.exp_hour&&num(d.exp_hour)+' de exp por hora',left>1&&'próximo nível em cerca de '+(left<90?Math.round(left)+' min':(left/60).toFixed(1).replace('.',',')+' h')].filter(Boolean)
+ el.querySelector('.body').innerHTML=`<p class="now ${bad?'bad':''}">${esc(t)}</p>`+(d.online?bar('HP',d.hp,d.max_hp,'#ef5350')+bar('MP',d.mp,d.max_mp,'#4f9bff')+bar('Experiência',d.exp,d.exp_need,'#c9a7ff')+q+`<p class="facts">${esc(f.join(' · '))}</p>`:'')
+ const ol=$('#l'+d.account),h=[...(d.log||[])].reverse().map(e=>`<li class="${esc(e.kind)}"><time>${esc(e.at)}</time><span>${esc(e.text)}</span></li>`).join('');if(ol.dataset.h!==h){ol.dataset.h=h;ol.innerHTML=h}
+}
+const PH={travel:['andando','#ffb35c'],wait:['esperando o parceiro','#8fa9a2'],hunt:['caçando','#ff7d5c'],npc:['no NPC','#7cc8ff'],care:['skills e compras','#c9a7ff'],other:['outros','#4d6d67']}
+const mins=s=>s<60?s+' s':(s/60).toFixed(1).replace('.',',')+' min'
+function diary(ds){const q=ds.flatMap(d=>(d.journal||[]).map(j=>({...j,who:name(d)}))).sort((a,b)=>b.t-a.t).slice(0,16),el=$('#dq')
+ const h=q.length?q.map(j=>`<div class="q"><p><b>${esc(j.name)}</b> <span>${esc(j.who)}</span></p><i>${Object.entries(j.spent).map(([k,v])=>`<u title="${esc(PH[k][0])}: ${mins(v)}" style="width:${v/j.seconds*100}%;background:${PH[k][1]}"></u>`).join('')}</i><p class="facts">${esc([mins(j.seconds),j.exp?num(j.exp)+' de exp, '+num(Math.round(j.exp/j.seconds*60))+' por minuto':'',j.stuck?j.stuck+(j.stuck>1?' travadas':' travada'):'',j.stones?j.stones+' de teleporte':'',j.result==='done'?'':({later:'deixada para depois',skipped:'pulada',died:'morreu'}[j.result]||j.result)+(j.why?': '+j.why:'')].filter(Boolean).join(' · '))}</p></div>`).join(''):'<p class="facts">As missões aparecem aqui quando forem entregues.</p>'
+ if(el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h}}
+const got={}
+function shot(d,now){const el=$('#a'+d.account+' .shot'),im=el.querySelector('img');if(!d.shot_t)return
+ el.querySelector('small').textContent='Imagem de '+span(Math.max(0,Math.round(now-d.shot_t)))+' atrás'
+ if(got[d.account]!==d.shot_t){got[d.account]=d.shot_t;const n=new Image;n.onload=()=>{im.src=n.src;im.hidden=false};n.src=`/shot/${d.account}.jpg?${d.shot_t}`}}
+function radar(ds){const s=$('#svg'),w=s.clientWidth,h=s.clientHeight,on=ds.filter(d=>d.online&&d.map);if(!on.length){s.innerHTML='<text x="16" y="28">Ninguém no jogo agora</text>';return}
+ const xs=on.map(d=>d.map[0]),zs=on.map(d=>d.map[1]),mid=v=>(Math.min(...v)+Math.max(...v))/2,cx=mid(xs),cz=mid(zs),k=Math.min(w/(Math.max(...xs)-Math.min(...xs)+13),h/(Math.max(...zs)-Math.min(...zs)+13))
+ const X=p=>w/2+(p[0]-cx)*k,Y=p=>h/2-(p[1]-cz)*k,mobs=new Map(on.flatMap(d=>d.mobs||[]).map(m=>[m.name+m.map,m])),used=[]
+ let o=on.map(d=>[2.5,5].map(r=>`<circle cx="${X(d.map)}" cy="${Y(d.map)}" r="${r*k}" fill="none" stroke="var(--line)"/>`).join('')).join('')
+ const free=(x,y)=>{if(used.some(u=>Math.abs(u[0]-x)<150&&Math.abs(u[1]-y)<16))return 0;used.push([x,y]);return 1};on.forEach(d=>used.push([X(d.map)+13,Y(d.map)-8]))
+ for(const m of mobs.values()){const x=X(m.map),y=Y(m.map);o+=`<circle cx="${x}" cy="${y}" r="4" fill="var(--hot)"><title>${esc(m.name)}</title></circle>`;if(x<w-150&&free(x,y))o+=`<text x="${x+8}" y="${y+4}">${esc(m.name)} ${esc(m.level)}</text>`}
+ ds.forEach((d,i)=>{if(on.includes(d))o+=`<circle cx="${X(d.map)}" cy="${Y(d.map)}" r="8" fill="${COL[i]}"/><text x="${X(d.map)+13}" y="${Y(d.map)-8}" style="fill:${COL[i]};font-size:16px;font-weight:600">${esc(name(d))}</text>`})
+ s.innerHTML=o+'<text x="14" y="24">Anéis de 25 e 50 metros, norte para cima</text>'}
+async function tick(){if(!document.hidden)try{const r=await(await fetch('/state')).json(),ds=r.accounts,s=$('#sum');ds.forEach((d,i)=>{card(d,i);shot(d,r.now)});radar(ds);diary(ds)
+ const bad=ds.filter(d=>doing(d)[1]),on=ds.filter(d=>d.map&&d.online),far=on.length===2?Math.round(10*Math.hypot(on[0].map[0]-on[1].map[0],on[0].map[1]-on[1].map[1])):null
+ s.className=bad.length?'bad':'';s.textContent=bad.length?bad.map(d=>name(d)+': '+doing(d)[0].toLowerCase()).join(' · '):far==null?'Tudo certo':`Tudo certo, a ${far} m um do outro`;document.title=(bad.length?'⚠ ':'')+'Painel dos WBs'
+ }catch(e){$('#sum').className='bad';$('#sum').textContent='O painel parou de responder'}setTimeout(tick,2000)}
+$('#key').innerHTML=Object.values(PH).map(p=>`<span><i style="background:${p[1]}"></i>${p[0]}</span>`).join('');document.addEventListener('visibilitychange',()=>{if(!document.hidden)$('#sum').textContent='Atualizando…'});tick()
+}</script></body></html>

@@ -49,6 +49,8 @@ TEST_CASE("active quests: 0x20-byte entries with template, parent link and kill 
   w.mem.put<std::uint32_t>(kTempl + tt::level_max, 150);
   w.mem.put<std::uint32_t>(kTempl + tt::monster_count, 1);
   w.mem.put<std::uint32_t>(kTempl + tt::monsters, kMonsters);
+  w.mem.put<std::uint8_t>(kTempl + tt::steps_in_order, 1);
+  w.mem.put<std::uint32_t>(kTempl + tt::finish_type, 1);
   w.mem.put<std::uint32_t>(kMonsters, 9013);
   w.mem.put<std::uint32_t>(kMonsters + 4, 10);
 
@@ -70,6 +72,12 @@ TEST_CASE("active quests: 0x20-byte entries with template, parent link and kill 
   CHECK(a.monsters[0].tid == 9013);
   CHECK(a.monsters[0].wanted == 10);
   CHECK(a.monsters[0].killed == 3);
+  CHECK(a.flow.known);
+  CHECK(a.flow.sequential);
+  CHECK(a.flow.returned);
+  CHECK_FALSE(a.flow.hasNext);
+  CHECK_FALSE(a.flow.closesParent);
+  CHECK_FALSE((*q)[1].flow.known);  // no template
   CHECK((*q)[1].id == 405);
   CHECK((*q)[1].parent == 0);
   CHECK((*q)[1].name.empty());
@@ -83,7 +91,10 @@ TEST_CASE("finished quests: u16 count then {u16 id, u16 flag}") {
   w.mem.put<std::uint32_t>(kFinished + k::finished_entries + 4, 0x10000u | 8433);
   auto f = game::readFinishedQuests(w.mem, test::WorldFixture::kHost);
   REQUIRE(f);
-  CHECK(*f == std::set<std::uint32_t>{6940, 8433});
+  CHECK(*f == std::set<std::uint32_t>{6940});  // 8433 failed or was abandoned
+  auto h = game::readQuestHistory(w.mem, test::WorldFixture::kHost);
+  REQUIRE(h);
+  CHECK(h->failed == std::set<std::uint32_t>{8433});
 }
 
 TEST_CASE("task file: fixed blocks at the offset table, names XOR'ed with the id") {
@@ -159,6 +170,49 @@ TEST_CASE("task facts: template table lookup by id, award exp/gold and wanted mo
   CHECK(tasks[0].gold == 170);
   CHECK(tasks[0].monsterTids == std::vector<std::uint32_t>{2650, 2651});
   CHECK(tasks[1].exp == 0);
+
+  // Two rewards to pick from: a sword, or 3 potions and a rolled item.
+  constexpr std::uint32_t kCands = 0x232b000, kAwItems = 0x232c000;
+  for (auto b : {kCands, kAwItems}) w.zero(b, 0x1000);
+  auto activeChoices = [&] {
+    setupTasks(w);
+    w.mem.put<std::uint8_t>(kActive, 1);
+    w.mem.put<std::uint16_t>(kActive + k::active_entries + k::active_id, 20072);
+    w.mem.put<std::uint8_t>(kActive + k::active_entries + k::active_parent, 0xff);
+    w.mem.put<std::uint8_t>(kActive + k::active_entries + k::active_child, 0xff);
+    w.mem.put<std::uint32_t>(kActive + k::active_entries + k::active_template, kT);
+    auto q = game::readActiveQuests(w.mem, test::WorldFixture::kHost);
+    REQUIRE(q);
+    REQUIRE(q->size() == 1);
+    return q->front().choices;
+  };
+  w.mem.put<std::uint32_t>(kAw + k::award_choice_count, 1);
+  w.mem.put<std::uint32_t>(kAw + k::award_choices, kCands);
+  w.mem.put<std::uint32_t>(kCands, 1);
+  w.mem.put<std::uint32_t>(kCands + k::choice_items, kAwItems);
+  w.mem.put<std::uint32_t>(kAwItems + k::item_tid, 12500);
+  w.mem.put<std::uint32_t>(kAwItems + k::item_wanted, 1);
+  CHECK(activeChoices().empty());  // a single one is no choice
+  w.mem.put<std::uint32_t>(kAw + k::award_choice_count, 2);
+  w.mem.put<std::uint32_t>(kCands + k::choice_size, 1);
+  w.mem.put<std::uint32_t>(kCands + k::choice_size + k::choice_items, kAwItems + 0x100);
+  w.mem.put<std::uint8_t>(kCands + k::choice_size + k::choice_random, 1);
+  w.mem.put<std::uint32_t>(kAwItems + 0x100 + k::item_tid, 8);
+  w.mem.put<std::uint32_t>(kAwItems + 0x100 + k::item_wanted, 3);
+  auto choices = activeChoices();
+  REQUIRE(choices.size() == 2);
+  REQUIRE(choices[0].items.size() == 1);
+  CHECK(choices[0].items[0].tid == 12500);
+  CHECK_FALSE(choices[0].random);
+  REQUIRE(choices[1].items.size() == 1);
+  CHECK(choices[1].items[0].count == 3);
+  CHECK(choices[1].random);
+  auto awards = game::taskAwards(w.mem, 20072);
+  REQUIRE(awards);
+  REQUIRE(awards->size() == 1);
+  CHECK((*awards)[0].exp == 840);
+  CHECK((*awards)[0].choices.size() == 2);
+  CHECK_FALSE(game::taskAwards(w.mem, 4));
 
   // A container task: an item given on accept, a prerequisite and two steps.
   constexpr std::uint32_t kS1 = 0x2328000, kS2 = 0x2329000, kItems = 0x232a000;

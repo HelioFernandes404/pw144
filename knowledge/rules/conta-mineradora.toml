@@ -1,0 +1,17 @@
+[bolsa-cheia]
+names = ["conta 2", "mineração", "inventário", "vender"]
+text = "Bolsa cheia: parar a rota, pesquisar quem paga mais, vender na Cidade do Dragão, voltar ao ponto e religar a mineração. Avisar o usuário."
+source = "user"
+date = 2026-12-22
+
+[nao-parar]
+names = ["conta 2", "mineração", "reinício"]
+text = "O minerador não deve parar por causa de outro trabalho: versão nova entra só num reinício combinado."
+source = "user"
+date = 2026-12-22
+
+[sem-voo]
+names = ["conta 2", "mineração", "voo"]
+text = "Sem item de voo equipado o minerador para de render e morre a pé: coletas caíram de cerca de 65 por hora para 1. Se as coletas pararem com a conta conectada, confira o espaço de voo primeiro."
+source = "live"
+date = 2026-12-22

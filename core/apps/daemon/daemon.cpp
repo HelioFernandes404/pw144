@@ -21,6 +21,7 @@
 #include "platform/unix_socket.h"
 
 #include <unistd.h>
+#include <cstdlib>
 
 #include <iostream>
 #include <memory>
@@ -31,9 +32,6 @@ using nlohmann::json;
 namespace ev = tcg::events;
 
 namespace {
-
-// Each tick reads the Client (~6 ms) and runs the activity; the socket wait sets the pace.
-constexpr int kTickMs = 20;
 
 std::vector<std::string> splitLines(const std::string& chunk, std::string& carry) {
   std::vector<std::string> out;
@@ -64,6 +62,35 @@ json minesJson(const std::vector<game::Mine>& mines) {
   return out;
 }
 
+// The state every 10 s, and old files away every hour.
+class LogKeeper {
+ public:
+  LogKeeper(observability::EventLog& log, const platform::Clock& clock)
+      : log_(log), clock_(clock), nextPruneMs_(clock.monoMs() + 3600'000) {}
+  void tick(const World& world, const std::function<json()>& status) {
+    if (clock_.monoMs() >= nextSnapshotMs_) {
+      auto s = status();
+      if (world.view.mines) s["mines"] = minesJson(*world.view.mines);
+      log_.snapshot(s);
+      nextSnapshotMs_ = clock_.monoMs() + 10'000;
+    }
+    if (clock_.monoMs() >= nextPruneMs_) {
+      log_.pruneOldLogs();
+      nextPruneMs_ = clock_.monoMs() + 3600'000;
+    }
+  }
+
+ private:
+  observability::EventLog& log_;
+  const platform::Clock& clock_;
+  std::int64_t nextSnapshotMs_ = 0, nextPruneMs_;
+};
+
+std::unique_ptr<features::PayloadExecutor> makePayload(const Options& o, const platform::Clock& clock) {
+  if (o.account.executor != config::AccountConfig::Executor::Payload || o.observe) return nullptr;
+  return std::make_unique<features::PayloadExecutor>(o.account.payloadPort, clock);
+}
+
 }  // namespace
 
 int run(const Options& o, const std::atomic<bool>& stop) {
@@ -80,14 +107,12 @@ int run(const Options& o, const std::atomic<bool>& stop) {
 
   // How the Daemon acts on the Client: the Payload, the Lua Bridge, or nothing (observe).
   features::BridgeExecutor bridge(acc.logsDir(), clock);
-  std::unique_ptr<features::PayloadExecutor> payload;
-  if (acc.executor == config::AccountConfig::Executor::Payload && !o.observe)
-    payload = std::make_unique<features::PayloadExecutor>(acc.payloadPort, clock);
+  auto payload = makePayload(o, clock);
   NullExecutor nullExec(bridge);
   features::ActionExecutor& exec = o.observe ? static_cast<features::ActionExecutor&>(nullExec)
                                    : payload ? static_cast<features::ActionExecutor&>(*payload)
                                              : static_cast<features::ActionExecutor&>(bridge);
-  WineClient wine(acc);
+  WineClient wine(acc, exec, clock);
   PassiveClient passive(wine);
   features::ClientControl& control = o.observe ? static_cast<features::ClientControl&>(passive) : wine;
 
@@ -97,7 +122,9 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   features::ChallengeCoordinator challenge(acc.challenge, exec, ai.solver(), bus, clock, !o.observe);
   features::HostMonitor hostMonitor({}, exec, bus, clock);
 
-  Services services{acc, o.observe, o.startRoute && !o.observe, exec, bus, incidents, ai, clock};
+  auto watch = std::make_unique<TickWatch>(log, stop, [] { std::_Exit(1); });
+  wine.onWait([&] { watch->tick(); });
+  Services services{acc, o.observe, o.startRoute && !o.observe, exec, bus, incidents, ai, clock, watch.get()};
   auto activity = makeActivity(services);
 
   World world;
@@ -121,13 +148,16 @@ int run(const Options& o, const std::atomic<bool>& stop) {
   const auto endMs = o.hours > 0 ? clock.monoMs() + static_cast<std::int64_t>(o.hours * 3600'000) : INT64_MAX;
   platform::FileTail ecTail(acc.logsDir() / "EC.log", false);
   std::string ecCarry;
-  std::int64_t nextSnapshotMs = 0, nextPruneMs = clock.monoMs() + 3600'000;
+  LogKeeper logs(log, clock);
 
   while (!stop && clock.monoMs() < endMs) {
     platform::reapChildren();
-    control_server.serve(world, kTickMs);  // the loop: one tick per kTickMs at most
+    watch->tick();
+    watch->phase("socket");
+    control_server.serve(world, acc.tickMs);  // the pace: one tick (~6 ms of reading the Client) per tickMs at most
     ai.supervise();
 
+    watch->phase("session");
     // Client signals, then memory.
     auto ecLines = splitLines(ecTail.readNew(), ecCarry);
     world.exec = exec.poll();
@@ -140,27 +170,25 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     auto pid = session.pid();
     incidents.setClientPid(pid);
     challenge.setClientPid(pid);
+    watch->phase("memory");
     world.refresh(pid, clock);
 
     // What every mode does, then the activity.
+    watch->phase("challenge");
     challenge.tick(world.exec && world.exec->challengeVisible);
     TickState t{session.ready() && world.exec.has_value(), challenge.active(), &hostMonitor};
     if (t.ready) hostMonitor.tick(world.vitals, world.inventory);
     if (hostMonitor.takeRelogRequest()) session.requestRelog("still dead after revive attempts");
+    watch->phase("activity");
     activity->tick(world, t);
+    watch->phase("log");
 
-    if (clock.monoMs() >= nextSnapshotMs) {
-      auto s = status();
-      if (world.view.mines) s["mines"] = minesJson(*world.view.mines);
-      log.snapshot(s);
-      nextSnapshotMs = clock.monoMs() + 10'000;
-    }
-    if (clock.monoMs() >= nextPruneMs) {
-      log.pruneOldLogs();
-      nextPruneMs = clock.monoMs() + 3600'000;
-    }
+    logs.tick(world, status);
   }
+  watch->tick();
+  watch->phase("shutdown");
   activity->shutdown();
+  if (!o.keepClient && session.leave()) control.closeClient();  // what Wine leaves behind; a Client that stays is not killed
   ai.shutdown();
   bus.emit(ev::DaemonStopped{stop ? "signal" : "time_limit"});
   return 0;

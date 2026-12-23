@@ -60,6 +60,7 @@ void TkActivity::tick(const World& w, const TickState& t) {
   if (!hunt_ && kit_.farm().phase() != features::FarmEngine::Phase::Stopped) kit_.farm().stop("tk_service");
   kit_.runFarm(w, t, hunt_.has_value());
   kit_.serveNav(w, false);  // TK: no AI in its flow
+  kit_.serveMount(t);
 }
 
 std::optional<json> TkActivity::handle(const Command& c, const World&) {

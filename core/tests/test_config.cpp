@@ -64,6 +64,13 @@ TEST_CASE("mode and [farm]") {
   CHECK(c.farm.z == -2870.5);
   CHECK(c.farm.radiusM == 50);
   CHECK(c.farm.hpPotions == std::vector<std::uint32_t>{8617});
+  CHECK(c.tickMs == 20);
+  CHECK(c.farm.skillGapMs == 1500);
+  auto fast = config::loadAccount(write(level + "[farm]\nground = [1, 2]\nfast = true\n"), "/r");
+  CHECK(fast.tickMs == 10);
+  CHECK(fast.farm.skillGapMs == 250);
+  CHECK(fast.farm.attackReissueMs == 600);
+  CHECK(fast.farm.selectTimeoutMs * fast.farm.selectAttempts == c.farm.selectTimeoutMs * c.farm.selectAttempts);
   CHECK_THROWS(config::loadAccount(write(level + "[farm]\nground = [1, 2]\nskills = [-1]\n"), "/r"));
   std::string badMode = std::string(kBase);
   badMode.replace(badMode.find("role = \"Nick\""), 13, "role = \"Nick\"\nmode = \"pvp\"");
@@ -119,4 +126,54 @@ TEST_CASE("config: Route trails (with optional heights) and avoid zones") {
   CHECK(c.route.air.trails[0][1].alt == 120);
   CHECK(c.route.air.avoid.size() == 1);
   CHECK_THROWS(config::loadAccount(write(std::string(kBase) + "avoid = [[[1, 1], [2, 1]]]\n"), "/r"));
+}
+
+TEST_CASE("[mount]: off by default, strict") {
+  auto d = config::loadAccount(write(kBase), "/r");
+  CHECK_FALSE(d.mount.ride);
+  CHECK_FALSE(d.mount.feed);
+  auto c = config::loadAccount(write(std::string(kBase) + "[mount]\nride = true\nfeed = true\nmin_m = 120\nspeed = 9.5\n"), "/r");
+  CHECK(c.mount.ride);
+  CHECK(c.mount.feed);
+  CHECK(c.mount.minM == 120);
+  CHECK(c.mount.speedMps == 9.5);
+  CHECK_THROWS(config::loadAccount(write(std::string(kBase) + "[mount]\nmin_m = 5\n"), "/r"));
+  CHECK_THROWS(config::loadAccount(write(std::string(kBase) + "[mount]\nwater = true\n"), "/r"));
+}
+
+TEST_CASE("[quest]: off by default, needs mode = \"farm\", strict") {
+  auto d = config::loadAccount(write(kBase), "/r");
+  CHECK_FALSE(d.questActiveOnly);
+  CHECK_FALSE(d.worldObstacles);  // off unless asked for
+  CHECK(d.questResumeDelayMs == 20'000);
+  CHECK_THROWS_WITH(config::loadAccount(write(std::string(kBase) + "[quest]\nactive_only = true\n"), "/r"),
+                    Catch::Matchers::ContainsSubstring("mode"));
+  std::string farm = kBase;
+  farm.replace(farm.find("role = \"Nick\""), 13, "role = \"Nick\"\nmode = \"farm\"");
+  farm += "[farm]\nground = [1, 2]\nskills = [1]\n[quest]\nactive_only = true\n";
+  auto c = config::loadAccount(write(farm + "resume_delay_s = 30\n"), "/r");
+  CHECK(c.questActiveOnly);
+  CHECK(c.questResumeDelayMs == 30'000);
+  CHECK_THROWS(config::loadAccount(write(farm + "resume_delay_s = 1\n"), "/r"));
+  CHECK(c.questHuntRangeM == 500);
+  CHECK_FALSE(c.questHandIn);
+  CHECK(config::loadAccount(write(farm + "hand_in = \"auto\"\n"), "/r").questHandIn);
+  CHECK_THROWS(config::loadAccount(write(farm + "hand_in = \"yes\"\n"), "/r"));
+  CHECK(config::loadAccount(write(farm + "hunt_range_m = 800\n"), "/r").questHuntRangeM == 800);
+  CHECK_THROWS(config::loadAccount(write(farm + "hunt_range_m = 10\n"), "/r"));
+  CHECK_THROWS_WITH(config::loadAccount(write(farm + "typo = 1\n"), "/r"), Catch::Matchers::ContainsSubstring("unknown key"));
+}
+
+TEST_CASE("an Account is found by its name as written, as spoken and as speech recognition hears it") {
+  auto root = std::filesystem::temp_directory_path() / ("tcg-names-" + std::to_string(::getpid()));
+  std::filesystem::create_directories(root / "config");
+  std::ofstream(root / "config/names.toml") << "[names]\n1 = [\"heliowb\", \"LWB\"]\n3 = [\"H\u00e9lio WB God\", \"LWB God\"]\n";
+  using tcg::config::accountNamed;
+  CHECK(accountNamed("heliowb", root) == "1");
+  CHECK(accountNamed("lwb", root) == "1");
+  CHECK(accountNamed("LWB-god", root) == "3");
+  CHECK(accountNamed("HelioWBGod", root) == "3");
+  CHECK(accountNamed("3", root) == "3");
+  CHECK(accountNamed("nobody", root) == "nobody");
+  std::filesystem::remove_all(root);
 }

@@ -30,6 +30,8 @@ ctest --test-dir build --output-on-failure
 
 step "Python (re/tests)"
 python3 -I -m unittest discover -s re/tests -q
+python3 -B scripts/test_journal.py
+python3 -B scripts/test_quest_rules.py
 
 step "Lua (luacheck)"
 LUACHECK=$(command -v luacheck || echo "$HOME/.luarocks/bin/luacheck")

@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Puts the characters of accounts 1 and 3 in one party, so that kills count for both.
+
+Exit 0: they are in the same party, seen from both sides. Exit 1: they are not; the reason is printed.
+Account 1 invites account 3 by player id, and account 3 accepts only that id (re/notes/party.md). A party with
+anybody else is never left. --check only reads.
+"""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TCG = os.environ.get("WB_PARTY_TCG", str(ROOT / "build/keep/party/tcg"))
+INVITER, GUEST = 1, 3
+LIMIT_S, ATTEMPTS = 80, 3
+INVITE_WAIT_S, JOIN_WAIT_S, POLL_S = 12, 8, 0.7
+ASK_LIMIT_S = 6
+
+
+def ask(account, *args):
+    try:
+        out = subprocess.run([TCG, "--account", str(account), "party", *args], cwd=ROOT, capture_output=True,
+                             text=True, timeout=ASK_LIMIT_S, check=False).stdout
+        return json.loads(out)
+    except (OSError, ValueError, subprocess.TimeoutExpired) as e:
+        return {"error": f"tcg: {type(e).__name__}"}
+
+
+def view():
+    """Both sides now, and why they cannot be read (empty when they can)."""
+    sides = {a: ask(a, "state") for a in (INVITER, GUEST)}
+    for a, s in sides.items():
+        if s.get("error") or not s.get("player") or "team" not in s:
+            return sides, f"account {a}: {s.get('error') or 'party not readable'}"
+    return sides, ""
+
+
+def members(side):
+    return {m["id"] for m in side["team"]["members"]} if side["team"]["leader"] else set()
+
+
+def together(sides):
+    both = {s["player"]["id"] for s in sides.values()}
+    return (len(both) == 2 and all(both <= members(s) for s in sides.values())
+            and len({s["team"]["leader"] for s in sides.values()}) == 1)
+
+
+def with_others(sides):
+    both = {s["player"]["id"] for s in sides.values()}
+    for a, s in sides.items():
+        others = [m["name"] or str(m["id"]) for m in s["team"]["members"] if m["id"] not in both]
+        if members(s) and others:
+            return f"account {a} is in a party with somebody else ({', '.join(others)}); not leaving it"
+    return ""
+
+
+def wait(until, seconds, end):
+    """Polls both sides until `until(sides)`; the last readable sides and whether it came true."""
+    stop, sides = min(end, time.monotonic() + seconds), None
+    while time.monotonic() < stop:
+        now, error = view()
+        if not error:
+            sides = now
+            if until(sides):
+                return sides, True
+        time.sleep(POLL_S)
+    return sides, False
+
+
+def attempt(sides, end):
+    """One invite and its answer; empty when they are together."""
+    own = sides[INVITER]["player"]["id"]
+    sent = ask(INVITER, "invite", str(sides[GUEST]["player"]["id"]))
+    if not sent.get("sent"):
+        return f"invite refused: {sent.get('error', 'not sent')}"
+    known = {(i["from"], i["seq"]) for i in sides[GUEST].get("team_invites", [])}
+
+    def arrived(s):
+        return together(s) or any(i["from"] == own and (i["from"], i["seq"]) not in known
+                                  for i in s[GUEST].get("team_invites", []))
+
+    now, ok = wait(arrived, INVITE_WAIT_S, end)
+    if not ok:
+        return "the invite did not arrive"
+    if together(now):
+        return ""
+    answer = ask(GUEST, "accept", "--from", str(own))
+    if not answer.get("sent"):
+        return f"accept refused: {answer.get('error', 'not sent')}"
+    return "" if wait(together, JOIN_WAIT_S, end)[1] else "accepted, but the party did not form"
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--check", action="store_true", help="only read")
+    check = p.parse_args().check
+    end, reason = time.monotonic() + LIMIT_S, "no time"
+    for n in range(1, ATTEMPTS + 1):
+        sides, reason = view()
+        while reason and not check and time.monotonic() < end - INVITE_WAIT_S:
+            time.sleep(POLL_S)
+            sides, reason = view()
+        if reason:
+            break
+        others = with_others(sides)
+        if together(sides):
+            print("together: " + ", ".join(m["name"] or str(m["id"]) for m in sides[INVITER]["team"]["members"]))
+            return 0
+        if others or check:
+            reason = others or "not in the same party"
+            break
+        reason = attempt(sides, end)
+        if not reason:
+            print(f"together after {n} invite(s)")
+            return 0
+        print(f"attempt {n}: {reason}", file=sys.stderr)
+        if time.monotonic() >= end - INVITE_WAIT_S:
+            break
+    print(f"NOT together: {reason}")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

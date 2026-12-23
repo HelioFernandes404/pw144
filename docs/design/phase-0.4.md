@@ -19,6 +19,9 @@ Decisions from the design session (2026-12-17). Terms: GLOSSARY.md.
    RE of the client's skill tables. Mercenary now: normal attack + skill 1111 "Ataque
    Contínuo" (3 s cooldown). Skill 167 "Portal da Cidade" (1 h) is reserved for a future
    emergency (out of potions / very low HP → town to buy potions).
+   In the TOML (`[farm]`): `skills` / `auto_rotation`, or `combo` (exactly these, in order); `buffs` between
+   fights, every `buff_every_s`; `guards` (shields) inside a fight, before the next attack, when HP is below
+   `guard_hp_pct` (70) or `guard_attackers` (2) monsters are on the character, off cooldown and MP allowing.
 5. **Recovery**: HP < 50% in combat → HP potion, MP < 30% → MP potion (thresholds/items in
    config, cooldowns respected); out of combat below 70% HP / 50% MP → meditate. No potion and
    critical HP → walk away from mobs and meditate.

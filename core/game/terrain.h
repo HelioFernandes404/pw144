@@ -43,6 +43,11 @@ struct TerrainRouteOptions {
   // a road or ramp between two walkable cells is never too steep for the height grid; water is
   // still swum. Returns nullopt where it has no data.
   std::function<std::optional<bool>(float x, float z)> walkable;
+  // Something stands on the ground at (x, z) (a building, a rock, a carcass; obstacles.h). Not a wall: gates,
+  // stairs and floors look the same there. Gone round when the detour is a fair one.
+  std::function<bool(float x, float z)> solid;
+  float solidCost = 6, besideSolidCost = 2;
+  std::function<bool()> stop;  // asked now and then: true gives the search up (no route)
 };
 struct TerrainLeg {
   float x = 0, z = 0;

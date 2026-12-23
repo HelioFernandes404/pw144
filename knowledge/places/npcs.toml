@@ -1,0 +1,37 @@
+[turien]
+names = ["mestra", "instrutor", "skill", "LP", "Sacerdote"]
+classes = [7]
+at = [[327, 426], [530, 620], [451, 571]]
+text = "Sacerdotisa Mestre Turien ensina as skills do LP. Outros instrutores: 530,620 e 451,571."
+source = "live"
+date = 2026-12-22
+
+[instrutor-dos-coelhos]
+names = ["Coelho Fofinho", "instrutor"]
+at = [[637, 562]]
+text = "Evitar o instrutor de 637,562: em 2026-12-22 havia vários Coelho Fofinho de nível 75, agressivos, ao lado. Dois golpes de cerca de 700 mataram o LP. Parecem de evento."
+source = "live"
+date = 2026-12-22
+
+[comercio-614-717]
+names = ["ferreiro", "alfaiate", "poções", "loja"]
+at = [[614, 717]]
+text = "Em 614,717 ficam juntos o ferreiro, o alfaiate e o vendedor de poções fortes. Estoque de cada um: tcg npc shop."
+source = "live"
+date = 2026-12-23
+
+[boticario-tarin]
+names = ["boticário", "poções"]
+tids = [8620]
+at = [[313, 424]]
+text = "Boticário Tarin, na região inicial dos elfos, vende a Poção Refinada de Cura."
+source = "live"
+date = 2026-12-22
+
+[banqueiro-helmond]
+names = ["banco", "banqueiro"]
+at = [[249, 973]]
+text = "Banqueiro Helmond, perto de 249,973, abriu o banco sem senha."
+source = "live"
+date = 2026-12-22
+ref = "re/notes/bank.md"

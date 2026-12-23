@@ -83,4 +83,21 @@ bool Rotation::buff(const FarmView& v) {
   return false;
 }
 
+bool Rotation::guard(const FarmView& v, int attackers) {
+  if (c_.guards.empty() || !v.skills || !v.vitals || v.vitals->maxHp <= 0) return false;
+  bool hurt = v.vitals->hp * 100.0 < c_.guardHpPct * v.vitals->maxHp;
+  if (attackers <= 0 || (!hurt && attackers < c_.guardAttackers)) return false;
+  auto now = clock_.monoMs();
+  if (now - lastCastMs_ < c_.skillGapMs || now < nextCastMs_) return false;
+  for (int id : c_.guards) {
+    const auto* s = learned(*v.skills, id);
+    if (!s || s->level <= 0 || s->cooldownMs > 0 || !affordable(id, v) || !exec_.castSkill(id)) continue;
+    lastCastMs_ = now;
+    const auto* i = info(id);
+    nextCastMs_ = now + (i ? i->executeMs : 0);
+    return true;
+  }
+  return false;
+}
+
 }  // namespace tcg::features

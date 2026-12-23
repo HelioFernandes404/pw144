@@ -1,6 +1,7 @@
 #include "apps/daemon/gather_activity.h"
 
 #include "apps/daemon/hazard_store.h"
+#include "apps/daemon/trip_planner.h"
 #include "features/air_path.h"
 #include "game/map_mines.h"
 
@@ -14,8 +15,6 @@ using nlohmann::json;
 namespace ev = tcg::events;
 
 namespace {
-
-constexpr float kWaterLevel = 216;  // sea surface; the terrain goes on under it (per map later)
 
 features::NavConfig routeNavConfig(const config::AccountConfig& acc) {
   features::NavConfig c;

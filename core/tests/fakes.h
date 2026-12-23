@@ -40,6 +40,8 @@ struct FakeExecutor : features::ActionExecutor {
   }
   bool useItem(int slot) override { return combat && (log.push_back("useitem " + std::to_string(slot)), true); }
   bool sit(bool down) override { return combat && (log.push_back(down ? "sit" : "stand"), true); }
+  bool mount(int slot) override { return combat && (log.push_back("mount " + std::to_string(slot)), true); }
+  bool dismount() override { return combat && (log.push_back("dismount"), true); }
   bool addStatusPoints(int vit, int intel, int str, int agi) override {
     return combat && (log.push_back("points " + std::to_string(vit) + " " + std::to_string(intel) + " " + std::to_string(str) +
                                     " " + std::to_string(agi)),
@@ -51,6 +53,10 @@ struct FakeExecutor : features::ActionExecutor {
   bool taskAccept(std::uint32_t t) override { return combat && (log.push_back("accept " + std::to_string(t)), true); }
   bool taskReturn(std::uint32_t t, std::uint32_t c) override {
     return combat && (log.push_back("return " + std::to_string(t) + " " + std::to_string(c)), true);
+  }
+  bool learnSkill(int s) override { return combat && (log.push_back("learn " + std::to_string(s)), true); }
+  bool hatchPet(int slot, std::uint32_t tid) override {
+    return combat && (log.push_back("hatch " + std::to_string(slot) + " " + std::to_string(tid)), true);
   }
   bool npcBuy(std::uint32_t tid, int index, int count) override {
     return combat &&
@@ -72,7 +78,8 @@ struct FakeSolver final : features::SolverLink {
 };
 
 struct FakeClient final : features::ClientControl {
-  int launches = 0, closes = 0, clicks = 0;
+  int launches = 0, closes = 0, clicks = 0, exits = 0;
+  bool exitWorks = true;
   std::optional<int> pid;
   int nextPid = 100;
   bool startsProcess = true;
@@ -85,6 +92,11 @@ struct FakeClient final : features::ClientControl {
   void closeClient() override {
     ++closes;
     pid.reset();
+  }
+  bool exitClient() override {
+    ++exits;
+    if (exitWorks) pid.reset();
+    return exitWorks;
   }
   void clickChoose() override { ++clicks; }
 };

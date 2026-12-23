@@ -1,0 +1,67 @@
+[plataforma-468-568]
+names = ["plataforma", "NPC no alto"]
+quests = [1333, 1334, 1336]
+at = [[468, 568]]
+text = "O NPC da Árvore-Monstro, Alma da Terra e Ameaça das Aranhas fica numa plataforma no céu, na altura 472, sobre um rio em 214. Mire no centro dela; quem erra cai no rio e precisa nadar para fora antes de decolar."
+source = "live"
+date = 2026-12-22
+
+[laje-325-424]
+names = ["telhado", "teto"]
+quests = [6]
+at = [[325, 424]]
+text = "O NPC da Ódio! fica debaixo de uma laje: o telhado está a 288 e o chão a 219. Não pouse em cima; desça em céu aberto ao lado."
+source = "live"
+date = 2026-12-22
+
+[plataforma-116-256]
+names = ["plataforma"]
+quests = [22388, 22389, 22390]
+at = [[116, 256]]
+text = "Os NPCs em volta de 116,256 ficam numa plataforma cerca de 3 m acima do chão. Do chão embaixo eles recusam; pouse ao lado deles."
+source = "live"
+date = 2026-12-23
+
+[balcao-126-589]
+names = ["telhado", "teto"]
+at = [[126, 589]]
+text = "O ponto 126,589 fica sob um telhado: pouse ao lado e termine a pé."
+source = "live"
+date = 2026-12-23
+
+[gruta]
+names = ["montanha", "caverna", "preso"]
+text = "Uma subida limitada a 200 m fez o LP voar para dentro de uma gruta sob uma montanha de 650 m e ficar preso 18 minutos. Suba acima de toda a montanha antes de avançar. O que o tirou foi o Portal da Cidade."
+source = "live"
+date = 2026-12-23
+
+[agua]
+names = ["rio", "voo", "nadar"]
+text = "Dentro da água não se decola, nem na superfície: nade até terra firme primeiro."
+source = "live"
+date = 2026-12-22
+ref = "re/notes/flight.md"
+
+[portal-da-cidade]
+names = ["preso", "skill"]
+tids = [167]
+text = "Preso sem saída, a skill Portal da Cidade (167) leva à cidade. Não custa ouro nem pedra, e só volta em 1 hora."
+source = "live"
+date = 2026-12-23
+
+[carcaca-250-634]
+names = ["carcaça", "ossada", "preso", "travado"]
+at = [[250, 634]]
+text = "Ossada gigante perto de 250,634, no caminho a pé para a Cidade das Feras. O mapa de caminhada passa entre as costelas, mas o personagem fica preso lá dentro. Contorne pelo sul e pelo leste: 243,633, 248,632, 253,634, 253,638."
+source = "live"
+date = 2026-12-23
+ref = "re/notes/walking.md"
+
+[pilares-251-648]
+names = ["pilares", "praça", "Cidade das Feras", "preso", "travado"]
+tids = [2202]
+at = [[251, 648]]
+text = "Na praça da Cidade das Feras, entre os pilares de 251,648, o personagem entra e não sai nem pulando; só uma pedra de teleporte tirou. Da chegada do teleporte (252,649) ao NPC 2202, dê a volta pelo leste: 253,649, 254,649, 254,647, 252,647."
+source = "live"
+date = 2026-12-23
+ref = "re/notes/walking.md"

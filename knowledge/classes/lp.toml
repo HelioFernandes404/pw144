@@ -1,0 +1,52 @@
+[pontos]
+names = ["LP", "Sacerdote", "distribuição de pontos"]
+classes = [7]
+text = "FOR só até o que a arma e a roupa do nível pedem; todo o resto em INT. Nada em VIT nem AGI."
+source = "user"
+date = 2026-12-22
+
+[combo]
+names = ["LP", "Sacerdote", "rotação", "skill"]
+classes = [7]
+text = "Combo de combate, sempre em ciclo: Relâmpago Sagrado (128), Tornado (127), Flecha de Pena (125)."
+source = "user"
+date = 2026-12-22
+
+[sem-laminas]
+names = ["LP", "Sacerdote", "skill"]
+classes = [7]
+text = "Não usar nem subir Lâminas de Penas (126): ela é cancelada quando o LP é atacado."
+source = "user"
+date = 2026-12-22
+
+[barreira]
+names = ["LP", "Sacerdote", "escudo", "skill"]
+classes = [7]
+text = "Barreira de Penas (19) entra quando vários monstros atacam ou o dano está alto."
+source = "user"
+date = 2026-12-22
+
+[elemento-metal]
+names = ["LP", "Sacerdote", "resistência", "dano"]
+classes = [7]
+text = "Os três ataques do LP parecem ser de Metal. Alvo com pouca resistência a Metal cai bem mais rápido: Aranhas em cerca de 7 s, contra 18 s ou mais de um Esqueleto Pirata. Compare a resistência antes de escolher a caça."
+source = "inferred"
+date = 2026-12-23
+ref = "re/notes/quests.md"
+
+[arqueiros-em-grupo]
+names = ["LP", "Sacerdote", "morte", "caça"]
+quests = [1513]
+classes = [7]
+at = [[323, 845], [326, 850]]
+text = "Grupo de arqueiros é o pior alvo para o LP: no nível 46, com 1.100 de HP, um grupo tirou quase tudo em uns 10 s e o matou três vezes. Preferir alvos de corpo a corpo ou pacíficos, e arqueiros só isolados."
+source = "live"
+date = 2026-12-23
+
+[skills-cultivo-3]
+names = ["LP", "Sacerdote", "skill"]
+classes = [7]
+text = "O cultivo 3 libera Carícia do Vento 129, Maestria de Metal 11, Explosão de Chi 232, Dissipar 189, Fervor 193 e Proteção das 5 Formas 117. As três últimas pedem outra skill antes: Prece da Vida 18, Conselho Imortal 192 e Proteção dos 5 Elementos 17. O usuário vai dizer quais valem a pena."
+source = "game-data"
+date = 2026-12-23
+ref = "re/data/skill-learning.jsonl"

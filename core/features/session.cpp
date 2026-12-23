@@ -61,12 +61,21 @@ void SessionSupervisor::loginFailed(const std::string& reason) {
   bus_.emit(ev::SessionReloginFailed{attempts_, wait, loginStage_, reason});
 }
 
+bool SessionSupervisor::leave() {
+  const auto t0 = clock_.monoMs();
+  if (observe_ || state_ != State::InWorld || t0 - lastExecutorMs_ > c_.exitStaleMs) return false;
+  const bool clean = control_.exitClient();
+  bus_.emit(ev::ClientExit{clean, clock_.monoMs() - t0});
+  return clean;
+}
+
 void SessionSupervisor::dropped(const std::string& reason, const std::string& detail) {
   if (state_ != State::InWorld) return;
   lastDropReason_ = reason;
   downSinceMs_ = clock_.monoMs();
   attempts_ = 0;
   bus_.emit(ev::SessionDisconnected{reason, detail});
+  if (reason == "requested") leave();  // still connected: the settings can be saved
   startLogin();
 }
 

@@ -4,6 +4,71 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 
 ## [Unreleased]
 
+### Added
+- Auto Quest on the active Tasks only (`[quest] active_only = true`, `mode = "farm"`): the user
+  accepts Tasks; Auto Quest does the objectives, nearest first, and the talks in the middle of a
+  Task. The return that closes it is the user's, or with `hand_in = "auto"` its own: it flies to an
+  NPC farther than 60 m when a flight item is worn, and leaves a Task with more than one reward as
+  `needs_choice` until one is given (`tcg quest choose TASK N`). With nothing left it stands still, sends
+  `quest.all_done` and a desktop notification, and goes on once new Tasks are active and the user
+  has stopped accepting and moving for `resume_delay_s` (20). `tcg status` and `tcg quests` list the
+  Tasks being worked on, ready to hand in, and blocked with the reason.
+- Its hunts patrol: a loop over the spawns within `[quest] hunt_range_m` (500) of the first one,
+  snapped to walkable ground, with the places where the monsters were really seen instead of the
+  spawn data. Every tick, walking or not, the nearest wanted monster the Client has loaded within
+  that range is fought; no fight starts below 50% HP, and it stands to rest only below
+  `rest_hp_pct`, near aggressive monsters or with a single spawn.
+- Jobs: the character by command, one thing at a time, with the outcome read back from memory
+  (`tcg quest list | accept | deliver | do | goto | only | choose`, `tcg go X,Z | npc NAME`,
+  `tcg job`, `tcg watch`, `tcg stop`; [docs/protocol/socket.md](docs/protocol/socket.md)). A job
+  pauses while the user steers the character.
+- `tcg char`, `tcg quest rewards ID` (each reward with what wearing it needs and what it replaces),
+  `tcg equip SLOT|ITEM`, `tcg teleport list`, `tcg teleport to NAME [--dry-run]`.
+- `tcg quest suggest [--minutes 60]` (the Tasks with the most exp for the time, with the assumptions),
+  `tcg quest why ID`, `tcg npc list | shop | buy`, `tcg mobs`, `tcg kill`, `tcg use`, `tcg points`.
+  What spends gold, items or points has `--dry-run`.
+- Map obstacles (`[world] obstacles`, off by default): `tcg world-obstacles` reads the collision hulls
+  of buildings and rocks ([re/notes/world-obstacles.md](re/notes/world-obstacles.md)); the flights of the
+  farm mode cruise over them and land beside a roof, then walk in. The Route does not use it yet.
+- The mount (`[mount]`, off by default; [re/notes/pet.md](re/notes/pet.md)): `ride = true` takes ground trips of
+  `min_m` (80) and more on it, and a trip that would fly goes by ground instead when the real route is faster
+  than the flight with its climb and landing (`nav.ride_choice`); it gets off for a fight, an NPC, a takeoff or a
+  swim, and never gets on with a monster on it. `feed = true` gives one Água Fresca when the hunger state
+  leaves 0 and waits for 0 again (`mount.fed`, `mount.food_out`, `mount.feed_failed`). `tcg status` shows
+  `mount`. New Payload verbs `mount` and `dismount`: the Client copy needs the new `version.dll`.
+- `[farm] guards`: shields cast inside a fight, before the next attack, below `guard_hp_pct` (70) or with
+  `guard_attackers` (2) monsters on the character.
+- A flight that cannot start where the character is (swimming, or under a roof) goes to the shore or to open
+  sky first (`nav.fly_launch`); a high climb is given the time it takes.
+- `Pck` reads archives split in `.pck` and `.pkx`.
+- `tcg skill list` and `tcg skill learn ID|NAME` or `--all`, with `--dry-run`: skills from the class
+  trainer. New Payload verb `learnskill`, so the Client copy needs the new `version.dll`.
+- With wings, Auto Quest on the active Tasks flies to a hunting ground farther than 120 m too, climbs
+  whenever the ground comes within 22 m, and steps aside and comes again when an NPC does not answer.
+- `tcg quests` lists the service NPCs nearby (`npcs` was always empty).
+- It never teleports by itself: such a Task is blocked as `needs_teleport`, with hops and fee.
+- RE: the rewards to choose from on a return (award `+0x59`, `+0x5d`), the flight item slot of the
+  equipment, names, prices, slots and requirements of items ([re/notes/items.md](re/notes/items.md)).
+- RE: learning a skill, what it needs per level and who teaches it ([re/notes/skills.md](re/notes/skills.md)).
+- RE: what each NPC sells and how the shop index counts pages ([re/notes/items.md](re/notes/items.md)).
+- RE: how a finished step closes its container (template `+0x9b`, `+0x9d`, `+0x347`;
+  [re/notes/quest-awards.md](re/notes/quest-awards.md)); what the move work is walking to
+  ([re/notes/movement.md](re/notes/movement.md)).
+
+### Fixed
+- The Daemon froze for minutes when the only Tasks left needed a way to another island: the route search ran
+  inside the tick and re-read two movemap regions for every cell. Searches now run on their own threads, with
+  a time limit, while the character stands; several regions stay in memory; a site around the whole world
+  is no place to go to. A tick over 5 s emits `daemon.tick_stalled`, and SIGTERM always ends the Daemon.
+- Tasks of another class were offered: `list`, `suggest`, `why` and `accept` now read the classes of a Task.
+- A long trip by flight or teleport first planned its walk, which could hold the Daemon for most of a
+  minute; the walk is now planned only when it is walked.
+- Auto Quest walked on to the NPC of a Task that had left the active list; on the active Tasks only,
+  it also dragged the character back after the user teleported or steered it. The trip is now dropped
+  (`quest.trip_dropped`), and in the second case it waits `resume_delay_s` of calm.
+- Failed and abandoned Tasks no longer count as finished: they can be taken again and do not meet the
+  premises of others.
+
 ## [0.6.0] - 2026-12-19
 
 ### Added

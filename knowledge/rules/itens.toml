@@ -1,0 +1,6 @@
+[pergaminho-de-treino]
+names = ["Pergaminho de Treino", "mobada"]
+tids = [63210, 12967]
+text = "O bot nunca usa o Pergaminho de Treino: ele fica na bolsa para as mobadas do usuário."
+source = "user"
+date = 2026-12-23

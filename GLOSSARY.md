@@ -74,8 +74,12 @@ The mode in which an Account levels its character by killing mobs, choosing wher
 _Avoid_: Auto Cultivo, cultivo, grind, farm, hunt, update
 
 **Auto Quest**:
-The mode in which an Account takes tasks from NPCs, carries out their objectives and returns them for the reward, one after another, on its own.
+The mode in which an Account takes tasks from NPCs, carries out their objectives and returns them for the reward, one after another, on its own. On the active Tasks only, the user accepts, and Auto Quest does the rest; the final hand-in is its own or the user's, as configured.
 _Avoid_: auto missão, quest bot, questing
+
+**Job**:
+One thing asked of the character by command (go somewhere; accept, deliver or do one Task), with an id, a progress and an outcome read back from memory. One at a time.
+_Avoid_: command, action, errand
 
 **Task**:
 A quest as the game defines it: given by one NPC, with objectives, returned at an NPC for a reward; it may hold sub-tasks.
@@ -88,6 +92,18 @@ _Avoid_: área de mobs, spot, farm area, map zone
 **Rotation**:
 The ordered, conditional list of skills a class uses in combat.
 _Avoid_: combo, macro, sequência
+
+**Mobada**:
+Gathering several monsters together and killing them at once, in a group with other players. The user plays it by hand; it is not automated.
+_Avoid_: pull, AoE farm, trem
+
+**Mount**:
+The pet of the corral that the character rides (not a fighting pet); it is fed Água Fresca.
+_Avoid_: horse, montaria (in code and docs), ride (as a noun)
+
+**Knowledge Tree**:
+What the user said and what play showed about the game, one sourced and dated entry at a time (`knowledge/`, `tcg know`).
+_Avoid_: wiki, memory, base de conhecimento, notes (those are `re/notes/`)
 
 **TK**:
 The repeatable Task "Castigo e Louvor", available from level 60, which an Account accepts by spending a token bought from the Task's NPC; one Tier per 5-level band.

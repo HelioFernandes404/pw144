@@ -15,7 +15,7 @@
 namespace tcg::daemon {
 
 struct World {
-  std::unique_ptr<platform::ProcMemory> memory;
+  std::shared_ptr<const platform::Memory> memory;  // the Client's; a memory image in tests
   std::optional<features::ExecutorState> exec;
   features::WorldView view;  // host, action, nearby Mines, motion, hp (mapList: the Route's own)
   std::optional<game::Vitals> vitals;
@@ -34,10 +34,16 @@ struct World {
 
   // Re-reads everything for the Client `pid` (nullopt: no Client).
   void refresh(std::optional<int> pid, const platform::Clock& clock);
+  // Re-reads everything from `memory`.
+  void readAll();
   // The character's part of the status: position, vitals, inventory, motion, players in view.
   void describe(nlohmann::json& status) const;
 
+  // The own player id, the party and the invites waiting.
+  void describeParty(nlohmann::json& out) const;
+
  private:
+  int pid_ = 0;  // memory is of
   std::int64_t memoryWarnMs_ = 0;
 };
 

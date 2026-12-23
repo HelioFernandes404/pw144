@@ -49,6 +49,9 @@ class ActionExecutor {
   virtual bool flyTo(const platform::Vec3& /*destination*/) { return false; }
   virtual bool useItem(int /*slot*/) { return false; }
   virtual bool sit(bool /*down*/) { return false; }
+  // Ride the pet of a corral slot, or get off (re/notes/pet.md). The host's `riding` tells the outcome.
+  virtual bool mount(int /*slot*/) { return false; }
+  virtual bool dismount() { return false; }
   // Spend attribute points (C2S 0x16); the server checks the unspent count.
   virtual bool addStatusPoints(int /*vit*/, int /*intel*/, int /*str*/, int /*agi*/) { return false; }
   // Market search (TC144 busca): mode 1 selling, 2 buying; results land in the Client's memory.
@@ -60,9 +63,15 @@ class ActionExecutor {
   virtual bool npcHello(std::uint32_t /*npcId*/) { return false; }
   virtual bool taskAccept(std::uint32_t /*task*/) { return false; }
   virtual bool taskReturn(std::uint32_t /*task*/, std::uint32_t /*choice*/) { return false; }
+  // Learn a skill, or its next level, from the trainer greeted with npcHello (re/notes/skills.md).
+  virtual bool learnSkill(int /*skill*/) { return false; }
+  // Hatch the pet egg `tid` of bag slot `slot` at the pet NPC greeted with npcHello (re/notes/pet.md).
+  virtual bool hatchPet(int /*slot*/, std::uint32_t /*tid*/) { return false; }
   // Buy `count` of item `tid` from the NPC shop entry `index` (0-based) after npcHello.
   virtual bool npcBuy(std::uint32_t /*tid*/, int /*index*/, int /*count*/) { return false; }
   // Sell to the open player booth: crc = its booth crc, entries {tid, booth slot, pack slot, count}.
+  // Buy from the open booth: its crc, the item, its slot in the booth, how many.
+  virtual bool boothBuy(std::uint32_t /*crc*/, std::uint32_t /*tid*/, int /*slot*/, int /*count*/) { return false; }
   virtual bool boothSell(std::uint32_t /*crc*/, const std::vector<std::array<std::uint32_t, 4>>& /*entries*/) { return false; }
   // Teleport at the NPC greeted with npcHello: index into its transmit list (re/notes/quests.md).
   virtual bool transmit(int /*index*/) { return false; }

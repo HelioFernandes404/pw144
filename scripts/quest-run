@@ -14,6 +14,7 @@ import subprocess, argparse, json, math, socket, struct, sys, time, tomllib
 import fcntl
 import os
 import threading
+import traceback
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,6 +30,8 @@ ap.add_argument("--stones", action="store_true", help="Teleport stones on long t
 ap.add_argument("--partner", type=int, default=0, metavar="N", help="do each quest together with Account N's runner: wait for it before every one")
 ap.add_argument("--fast", action="store_true", help="shortest waits between looks and orders")
 ap.add_argument("--walk", action="store_true", help="no wings: every trip on foot (or by stone)")
+ap.add_argument("--sell-old", action="store_true", help="sell the gear named in OLD to an NPC that buys, when one is near")
+ap.add_argument("--pvp", action="store_true", help="PvP mode on from level 30, for the server's exp bonus")
 ap.add_argument("--suggest", type=int, default=0, metavar="M", help="empty queue: take the Daemon's best Task with its giver within M metres")
 ap.add_argument("--points", action="store_true", help="at each level up: what the gear needs, rest INT (class 4: rest VIT)")
 ap.add_argument("--check", action="store_true", help="print the plan read from the Client and exit")
@@ -133,7 +136,15 @@ def quest_mode(on):
     D.ask("quest.start" if on else "quest.stop", "ok")
 
 
-PAIR = {"n": 0, "saw": 0, "t": 0, "quest": 0, "rank": -1, "stage": 0, "pos": None, "dead": False, "over": [], "open": [], "begun": []}  # this side of the meeting, in runs/shared/pair-N.json: n names the wait, saw the partner's last
+def drop_all():
+    """After a death or a Skip: no hunt, Auto Farm, trip or wait of the quest goes on; a trip left running holds every other order."""
+    quest_mode(False)
+    D.ask("farm.stop", "ok")
+    D.ask("job.stop", "ok")
+    HOLD[0] = 0
+
+
+PAIR = {"lost": [], "ground": None, "gave": [], "n": 0, "saw": 0, "t": 0, "quest": 0, "rank": -1, "stage": 0, "pos": None, "dead": False, "over": [], "open": [], "begun": []}  # this side of the meeting, in runs/shared/pair-N.json: n names the wait, saw the partner's last
 BORN = time.time()
 
 
@@ -168,7 +179,7 @@ def partner_runs():
 def behind(root, rank, stage, h, now):
     """Whether to wait for the partner here: "" when it is as far, or the reason to wait; None: no use waiting."""
     age = now - h.get("t", 0)
-    if not h or root in h["over"] or (age > GONE_S and not partner_runs()):
+    if not h or root in h["over"] or root in h.get("gave", ()) or (age > GONE_S and not partner_runs()):
         return None
     if h["quest"] == root:
         if (h["rank"], h["stage"]) >= (rank, stage):
@@ -179,38 +190,60 @@ def behind(root, rank, stage, h, now):
     return "it is dead, coming back" if h["dead"] else "it is not in this quest yet"
 
 
+def help_partner(tids, h, ground):
+    """The own count is done: the kills still count for the partner, so fight the same monsters beside it (user, 2026-12-23).
+    Returns the ground being fought on."""
+    at = here(state())
+    if h.get("pos") and math.dist(h["pos"], at) > (45 if ground else 25):
+        if ground:
+            D.ask("farm.stop", "ok")
+        go(h["pos"], 8, seconds=12)
+        ground, at = None, here(state())
+    if not ground:
+        D.ask("quest.stop", "ok")
+        D.ask("farm.start", "ok", here=True, monsters=sorted(tids))
+        ground = at
+    return ground
+
+
 def abreast(root, rank, stage, what, near=None):
     """Marks this side at (rank of the step, stage: 0 begun, 1 counted, 2 at the NPC) and waits for the partner to get there.
-    `near`: stand next to it (after a hunt); hit meanwhile, it fights back."""
+    `near`: the hunt's monsters: help the partner with its count; hit meanwhile, it fights back."""
     if not a.partner:
         return
     pair_put(quest=root, rank=rank, stage=stage)
     t0, dead, hp, foe = time.time(), 0, state()["vitals"]["hp"], 0
-    said = False
-    while True:
-        h, now = partner(), time.time()
-        why = behind(root, rank, stage, h, now)
-        dead = (dead or now) if h.get("dead") else 0
-        over = "the partner is there" if why == "" else "the partner is not coming" if why is None else "5 minutes dead" if dead and now - dead > 300 else "15 minutes" if now - t0 > 900 else ""
-        if over:
-            if said or why is None:
-                log("wait over:", what, "-", over, f"after {now - t0:.0f} s")
-            break
-        if not said and now - t0 > 0.7:
-            log("waiting:", what, "-", why)
-            said = True
-        s = state()
-        if s["vitals"]["hp"] < hp - 3:
-            if not foe:
-                quest_mode(True)
-            foe = now
-        hp = s["vitals"]["hp"]
-        if foe and now - foe > 6 and not s["farm"].get("target"):
-            quest_mode(False)
-            foe = 0
-        if near and not foe and h.get("quest") == root and h.get("rank") == rank and h.get("pos") and math.dist(h["pos"], here(s)) > 14:
-            go(h["pos"], 8, seconds=6)
-        time.sleep(0.2)
+    said, ground = False, None
+    try:
+        while True:
+            h, now = partner(), time.time()
+            why = behind(root, rank, stage, h, now)
+            dead = (dead or now) if h.get("dead") else 0
+            over = "the partner is there" if why == "" else "the partner is not coming" if why is None else "5 minutes dead" if dead and now - dead > 300 else "15 minutes" if now - t0 > 900 else ""
+            if over:
+                if said or why is None:
+                    log("wait over:", what, "-", over, f"after {now - t0:.0f} s")
+                break
+            if not said and now - t0 > 0.7:
+                log("waiting:", what, "-", why)
+                said = True
+            if near and why and h.get("quest") == root and h.get("rank") == rank and not h.get("dead"):
+                ground = help_partner(near, h, ground)
+                time.sleep(0.4)
+                continue
+            s = state()
+            if s["vitals"]["hp"] < hp - 3:
+                if not foe:
+                    quest_mode(True)
+                foe = now
+            hp = s["vitals"]["hp"]
+            if foe and now - foe > 6 and not s["farm"].get("target"):
+                quest_mode(False)
+                foe = 0
+            time.sleep(0.2)
+    finally:  # a death or a Skip too
+        if ground:
+            D.ask("farm.stop", "ok")
     if foe:
         quest_mode(False)
 
@@ -222,7 +255,7 @@ def meet(**mine):
     said = 0
     while True:
         h = partner()
-        if h.get("quest") and not h.get("waiting") and time.time() - h["t"] < 15 and h["quest"] in mine["open"] and h["quest"] not in mine["over"]:
+        if h.get("quest") and not h.get("waiting") and time.time() - h["t"] < 15 and h["quest"] in mine["open"] and h["quest"] not in mine["over"] and h.get("saw") != PAIR["n"]:
             log("joining the partner in", h["quest"])
             pair_put(waiting=False, saw=h["n"])
             return {**h, "join": h["quest"]}
@@ -256,7 +289,8 @@ def decide(one, two):
                 ranks[1].append(t)
             elif t in y["over"]:
                 ranks[2].append(t)
-    return next((r[0] for r in ranks if r), pair[0]["pick"] or pair[1]["pick"])
+    both = [x["pick"] for x, y in (pair, pair[::-1]) if x["pick"] and x["pick"] in y["open"] + y["begun"]]
+    return next((r[0] for r in [*ranks, both] if r), pair[0]["pick"] or pair[1]["pick"])
 
 
 def together(**mine):
@@ -293,6 +327,9 @@ def state():
             finish("asked to stop")
         if time.time() > END:
             finish("time is over")
+        if STALL[0] and threading.current_thread() is threading.main_thread():
+            why, STALL[0] = STALL[0], ""
+            raise Skip(why)
         s = raw_state()
         if a.partner and time.time() - PAIR["t"] > 1:
             v = s.get("vitals") or {}
@@ -325,6 +362,51 @@ def state():
 
 class Died(Exception):
     pass
+
+
+class Refused(Skip):
+    """The server says no to the quest itself (its time of the day...): not tried again in this run."""
+
+
+STALL = [""]  # why the quest under way must be left; set by `stall_watch`, raised by `state`
+STALL_S = 90
+HOLD = [0.0]  # until when standing still is what the step asks for
+
+
+def timed(t):
+    """Open only at certain hours (+0x6d of the template: how many windows): refused outside them, "Tempo decorrido da missão está incorreto"."""
+    at = template(t)
+    return bool(at) and 0 < u32(at + 0x6D) < 25
+
+
+def stall_watch(tick=3):
+    """A quest with nothing happening for 90 s (same 8 m, exp and HP, no fight, not waiting for the partner on purpose) is
+    left for another one, and the log says where the runner was held (user, 2026-12-23)."""
+    link, main_id = Link(), threading.main_thread().ident
+    was, since, told = None, time.time(), 0
+    while True:
+        time.sleep(tick)
+        try:
+            s, (phase, quest) = link.ask("status")["status"], J.now()
+            p, v = s.get("position"), s.get("vitals") or {}
+            if not p or not quest or phase == "wait" or v.get("dead") or time.time() < HOLD[0] or s["challenge"]["active"] or (s.get("farm") or {}).get("phase") == "fighting":
+                was, since, told, STALL[0] = None, time.time(), 0, ""
+                continue
+            now = (quest, s["character"]["exp"], v.get("hp"))
+            # on a trip 30 m: less in 90 s is to and fro at one spot (Portão Sul da Cidade do Dragão, 2026-12-23)
+            if not was or was[1] != now or math.dist(was[0], p) > (30 if (s.get("nav") or {}).get("status") == 1 else 8):
+                was, since, told, STALL[0] = (p, now), time.time(), 0, ""
+                continue
+            held = time.time() - since
+            if held > STALL_S and (not told or held - told > 60):
+                told = held
+                stack = [f"{f.name}:{f.lineno}" for f in traceback.extract_stack(sys._current_frames()[main_id])][-7:]
+                STALL[0] = f"nothing happened for {held:.0f} s at {spot((p[0], p[2]))}"
+                J.note("stalled", at=spot((p[0], p[2])), quest_id=quest, why=" > ".join(stack))
+                log("STALLED", quest, "-", STALL[0], "- phase", phase, "- held in", " > ".join(stack))
+        except Exception as e:  # the watch must never stop the quests
+            print("stall watch:", repr(e)[:120], flush=True)
+            time.sleep(20)
 
 
 def spot(p):
@@ -734,10 +816,46 @@ def deadly(p, q):
 LEAVING = [False]  # just finished a hunt: aggressive monsters all around
 
 
+def on_us():
+    """Kinds of the living monsters within 30 m that attack this character."""
+    return {m["tid"] for m in raw_state().get("attackers") or [] if m["distance_m"] < 30}
+
+
+NOTHING = [1]  # a kind that does not exist: the farm only hits back at what attacks it. Given the attackers' own kind it
+# pulled two quiet wolves after the first and the stone was refused for a minute (heliowb, 2026-12-23 17:05)
+
+
+def clear_foes(seconds=45):
+    """Kills what is still on the character: with it no mount and no stone, and it follows along (user, 2026-12-23). True: it fought."""
+    if not a.walk or raw_state().get("motion", {}).get("env") != 0 or not on_us():
+        return False
+    foes, until, clear = set(), time.time() + seconds, 0
+    log("still attacked: fighting it before leaving")
+    try:
+        while time.time() < until and clear < 4:  # 4 looks in a row: the next one may be a step behind
+            now = on_us()
+            clear = 0 if now else clear + 1
+            if now - foes:
+                foes |= now
+                D.ask("quest.stop", "ok")
+                D.ask("farm.stop", "ok")
+                D.ask("farm.start", "ok", here=True, monsters=NOTHING)
+            elif not now and clear == 1:
+                D.ask("farm.stop", "ok")
+                foes = set()
+            state()  # raises on death
+            time.sleep(0.2)
+    finally:
+        D.ask("farm.stop", "ok")
+    log("nothing on it any more" if clear >= 4 else "still attacked after 45 s: leaving anyway")
+    return True
+
+
 def ride(p, again=False, patience=40):
     """The Daemon's own trip (`[mount] ride`: mount or wings, whichever is faster); False: go the old way."""
     if not (a.ride or a.walk) or state()["motion"]["env"] != 0:
         return False
+    clear_foes()
     d = math.dist(p, here(state()))
     fly = not a.walk and (deadly(p, here(state())) or LEAVING[0])
     LEAVING[0] = False
@@ -754,11 +872,25 @@ def ride(p, again=False, patience=40):
         return False
     log("trip by the Daemon,", round(d), "m to", spot(p), "by air" if fly else "on foot" if a.walk else "")
     until = time.time() + 120 + d / 3
+    # the way may be three times the straight line (round Cidade do Dragão to 513,597, 1.1 km for 335 m): cut there it went
+    # back by stone and began again (2026-12-23). Going on, it has up to 15 minutes.
+    most, mark, marked = time.time() + 900, here(state()), time.time()
     still, last = 0, state()["position"]
     while time.time() < until and not STOP.exists():
         nap(1.5, 0.3)
         s = state()  # raises on death
         q, v = here(s), s["vitals"]
+        if math.dist(q, mark) > 40:
+            mark, marked = q, time.time()
+        if time.time() - marked < 25:
+            until = min(max(until, marked + 65), most)  # past the 60 s of the check below
+        elif time.time() - marked > 60 and math.dist(p, q) > 40 and a.walk:
+            log("to and fro at", spot(q))
+            lose(p)
+            break
+        if a.walk and a.partner and given_up(p):
+            log("the partner found no way to", spot(p))
+            break
         if not fly and not a.walk and v["hp"] < 0.6 * v["max_hp"] and math.dist(p, q) > 60:
             log("hurt on the way, hp", v["hp"], "- on by air from", spot(q))
             D.ask("job.stop", "ok")
@@ -792,7 +924,7 @@ def ride(p, again=False, patience=40):
 
 STONE, STONE_SAVES, STONES_KEPT = 33916, 500, 10  # item; metres of flight one must save (about 95 s); left in the bag
 if a.walk:
-    STONE_SAVES = 300  # on foot at 4.4 m/s: 68 s, against about 12 s for the stone
+    STONE_SAVES = 150  # 31 s of riding at 4.8 m/s, against 6-20 s for the stone and about 5 to mount again (user, 2026-12-23)
 STONE_FAILS = [0]
 
 
@@ -845,6 +977,7 @@ def stone(p, stuck=False):
         return False
     if state()["motion"]["env"] == 2:
         land()
+    clear_foes()
     dismount()
     payload("stop")
     time.sleep(1.2)
@@ -853,11 +986,9 @@ def stone(p, stuck=False):
     for n in range(8):  # refused in combat: it goes once the character is out of it; 5 minutes on foot otherwise (2026-12-23)
         now_hp = raw_state().get("vitals", {}).get("hp", 0)
         if n and now_hp < hp:  # something still hits it: finish that first
-            D.ask("farm.start", "ok", here=True)
-            time.sleep(10)
-            D.ask("farm.stop", "ok")
+            clear_foes(20)
             payload("stop")
-            time.sleep(4)
+            time.sleep(1.5)
         hp = raw_state().get("vitals", {}).get("hp", 0)
         payload("stone", slot, STONE, index)
         until = time.time() + 7
@@ -871,7 +1002,7 @@ def stone(p, stuck=False):
                 log("arrived at", spot(here(state())), "stones", bag(STONE))
                 return True
     STONE_FAILS[0] += 1
-    log("stone NOT done: still at", spot(here(state())), "stones", bag(STONE), raw_state().get("executor_last", {}).get("error"))
+    log("stone NOT done: still at", spot(here(state())), "stones", bag(STONE), (raw_state().get("executor_last") or {}).get("error"))
     return False
 
 
@@ -973,11 +1104,11 @@ def around(p, reach_m=4):
     return ok
 
 
-def at_npc(tid, done, *verb, gate=None):
-    ring = []
+def at_npc(tid, done, *verb, gate=None, tries=4):
+    ring, asked = [], 0
     if tid not in SPAWNS:
         raise Skip(f"NPC {tid} has no known place")
-    for attempt in range(4):
+    for attempt in range(tries):
         p = min(SPAWNS[tid], key=lambda q: math.dist(q, here(state())))
         if attempt == 0 or math.dist(p, here(state())) > 90:
             reach(p, 3)
@@ -1003,8 +1134,10 @@ def at_npc(tid, done, *verb, gate=None):
         if not a.walk and (attempt or off > 1.5) and math.dist(found[0][1:], here(state())) > 3.5:  # on a deck no path climbs (116,255): from the air
             log("landing next to NPC", tid, "-", round(math.dist(found[0][1:], here(state()))), "m away,", round(off, 1), "m below it")
             fly(p)
-        if gate and not attempt:
+        if gate:  # not `attempt == 0`: that one ends early while the NPC is not loaded
             gate()
+            gate = None
+        asked += 1
         settle() if a.fast else time.sleep(1.5)  # the server ignores a hello from someone still moving
         payload("npchello", found[0][0])
         nap(1.6, 0.9)
@@ -1022,6 +1155,8 @@ def at_npc(tid, done, *verb, gate=None):
         if ok:
             return
         log(verb[0], "not confirmed, attempt", attempt + 1, "at", spot(state()["position"]))
+        if verb[0] == "taskaccept" and asked >= 2 and math.dist(found[0][1:], here(state())) < 4.5:  # asked 4 times from beside it
+            raise Refused(f"NPC {tid} refuses it")
         x, z = here(state())
         aside = 5 if a.walk else 15  # on foot 15 m can be the other side of a wall (48 s around it, 2026-12-23)
         go((x + aside, z + aside), 3, seconds=6 if a.walk else None)  # maybe on a roof or behind something: come again from the side
@@ -1273,6 +1408,49 @@ def air_hunt(root, step, until):
     raise Skip("took too long")
 
 
+def no_way(p):
+    """In runs/shared/no-way.txt, or a trip there failed in this run: beyond the Portão Sul both ran to and fro (2026-12-23)."""
+    known = []
+    try:
+        lines = (ROOT / "runs/shared/no-way.txt").read_text().splitlines()
+    except (OSError, ValueError):
+        lines = []
+    for x in lines:
+        try:
+            u, v, r = map(float, x.split("#")[0].split())
+            known.append(((u, v), r))
+        except ValueError:  # a comment, an empty line or one half written: never a reason to end the run
+            continue
+    return any(math.dist((p[0] / 10 + 400, p[1] / 10 + 550), k) <= r for k, r in known) or given_up(p)
+
+
+LOST = []  # where a trip of this run ended to and fro or blocked; the partner reads it from the pair file
+
+
+def given_up(p):
+    theirs = partner().get("lost") or [] if a.partner else []
+    return any(math.dist(p, q) < 40 for q in [*LOST, *theirs])
+
+
+def lose(*ps):
+    LOST.extend(p for p in ps if p not in LOST)
+    if a.partner:
+        pair_put(lost=[list(p) for p in LOST])
+
+
+def common_ground(step, pts):
+    """The place both hunt at: what the partner chose for this step in the last 10 minutes, else the easiest, told to it."""
+    m = partner().get("ground") if a.partner else None
+    if m and m[0] == step and time.time() - m[2] < 600:
+        same = [p for p in pts if math.dist(p, m[1]) < 1]
+        if same:
+            return same[0]
+    n = easiest(pts)
+    if a.partner:
+        pair_put(ground=[step, list(n), time.time()])
+    return n
+
+
 def hunt(root, step, until):
     visit, avoid, idle, last, near0 = {}, {}, None, None, True
     kill_at = held = time.time()
@@ -1298,16 +1476,27 @@ def hunt(root, step, until):
             raise Skip(f"flying monsters {list(left)}")
         pts = [p for t in left for p in SPAWNS.get(t, [])]
         pts = [p for p in pts if all(math.dist(p, d) > 60 for d in DEADLY)] or pts  # a group that killed it: other spots first
+        if near0:
+            open_ = [p for p in pts if not no_way(p)]
+            if pts and not open_:
+                raise Skip("no way to any place of these monsters")
+            pts = open_
         if not pts:
             raise Skip(f"no known place of monsters {list(left)}")
         if near0:  # first trip to the ground
             quest_mode(False)
-            n = easiest(pts)
+            n = common_ground(step, pts)
             if math.dist(n, here(s)) > 120 or cliff(n):
                 if a.walk:  # the nearest may have no way on foot (turtles at 243,549, 2026-12-23): the next ones, before the straight line
                     stone(n)
                     near = [n] + sorted((p for p in pts if 15 < math.dist(p, n) < 300), key=lambda p: math.dist(p, n))[:3]
-                    there = any(ride(p, patience=12) for p in near)
+                    there = any(not no_way(p) and ride(p, patience=12) for p in near)
+                    if not there:
+                        others = [p for p in pts if p not in near and not no_way(p)]
+                        if others:
+                            lose(*near)
+                        if others or no_way(n):
+                            continue  # another ground of the same monster, or none: the check above leaves the quest
                 if not a.walk or not there:
                     reach(n, 18)
             quest_mode(True)
@@ -1333,7 +1522,8 @@ def hunt(root, step, until):
             held, idle = time.time(), None
             continue
         hp0 = s["vitals"]["hp"]
-        if f.get("target") or f["phase"] not in ("seeking", "returning", "stopped"):
+        walking = a.walk and f["phase"] == "returning" and (s.get("nav") or {}).get("status") == 1  # the Daemon is on its way to the next one: leave it
+        if f.get("target") or walking or f["phase"] not in ("seeking", "returning", "stopped"):
             idle = None
             nap(1.2, 0.2)
             continue
@@ -1385,6 +1575,9 @@ AREAS = {5367: ("Rio da Alegria, west bank (precinct.clt)", [(x * 10 - 4000, z *
     (281, 403), (262, 402), (276, 402), (290, 414), (270, 416), (276, 430), (291, 432), (291, 447), (279, 447), (280, 462), (291, 462),
     (292, 478), (286, 478), (291, 494), (305, 440), (308, 455), (322, 466), (310, 480), (335, 486), (350, 494))])}
 GROUND[(-1190, -1470)] = 223  # plant 6768 "Celestial", seen there on 2026-12-22
+# Step -> its own plant (elements.data, task fields at +0x1b8): each race of "O Equilíbrio Celestial" has another one; the WBs
+# were sent to the EP's (2026-12-23): 1935 EA/EP, 1936 humans, 1937 Selvagens (Praia dos Pardais). Places: coord_data.
+PLANTS = {1935: 6768, 1936: 6769, 1937: 6767}
 COMMON = {int(line.split("\t")[0]) for line in (ROOT / "core/game/data/mines.tsv").read_text().splitlines() if line[:1].isdigit()}
 
 
@@ -1429,26 +1622,41 @@ def wanted(root, step):
 
 def collect(root, step, until):
     """Sweeps the item's area and gathers what is not an ordinary Mine until the item is in the bag."""
-    item = wanted(root, step)[0]
-    if item not in AREAS:
+    item, plant = wanted(root, step)[0], PLANTS.get(step)
+    if plant in SPAWNS:
+        name, places = f"the places of plant {plant}", list(SPAWNS[plant])
+        first = easiest(places)
+        places.sort(key=lambda p: math.dist(p, first))
+    elif item in AREAS:
+        name, places = AREAS[item]
+    else:
         raise Skip(f"no known source of item {item}")
-    log("looking for item", item, "in", AREAS[item][0])
+    log("looking for item", item, "in", name)
     tried = {}
-    for q in AREAS[item][1]:
+    have = lambda: item not in wanted(root, step) or leaf_id(step) != step
+    for q in places * 2:  # the second round: someone else's gather takes a plant away for a while
         if time.time() > until:
             break
+        if have():  # it may arrive when this one had already left (heliowb, 2026-12-23)
+            return log("got item", item)
+        if a.walk:
+            stone(q)  # 2.6 km were ridden for 978 (2026-12-23); it goes only when it saves enough
         fly(q)
         for thing in sorted(plants(), key=lambda m: math.dist((m[2], m[4]), here(state()))):
             key, tid, x, y, z = thing
-            if tried.get(tid, 0) >= 3:
+            if (not plant and tried.get(tid, 0) >= 3) or (plant and tid != plant):
                 continue
             tried[tid] = tried.get(tid, 0) + 1
             log("found", tid, "at", spot((x, z)), "height", round(y))
             GROUND[x, z] = y
             if not reach((x, z), 3):
                 log("not reached", tid, "from", spot(here(state())))
+            dismount()
+            settle() if a.fast else time.sleep(1.5)
             payload("gather", struct.unpack("<i", struct.pack("<I", key))[0])
-            if wait(lambda _: item not in wanted(root, step) or (leaf_id(step) != step), 25):
+            # 30 s for these plants (elements.data +0x58): 25 s left just before the end (2026-12-23)
+            HOLD[0] = time.time() + 45  # two of these are the 90 s of the stall watch
+            if wait(lambda _: have(), 45):
                 log("got item", item, "from", tid, "at", spot((x, z)))
                 return
     raise Skip(f"item {item} not found; seen {tried}")
@@ -1488,6 +1696,8 @@ def magic(tid):
 
 def wear_better():
     if a.cls == 4:
+        wear_rings()
+        wear_trinkets()
         return wear_heavy()
     c, worn = state()["character"], pack(0xF9C).get(0)
     now = (magic(worn) or (0,))[0] if worn else 0
@@ -1504,6 +1714,8 @@ def wear_better():
 
 HEAVY = (127, 163, 217, 318, 347)  # sub types of heavy armour
 PLACE = {125: 4, 150: 6, 216: 7, 346: 8, 316: 1}  # armour type -> equipment slot
+RINGS = {}  # item -> (physical attack, level)
+TRINKETS = {}  # item -> (equipment slot, defence, level) of pendants and belts
 GEAR = {}  # item -> (slot, worth, level, STR, AGI, INT, VIT) of what a WB wears: axes, hammers (major type 9) and heavy armour
 
 
@@ -1525,6 +1737,56 @@ def load_gear(bit=4):
         st, ag, it, vit, mask, level = struct.unpack_from("<6i", data, at + 0x174)
         if major in PLACE and sub in HEAVY and mask >> bit & 1:
             GEAR[tid] = (PLACE[major], struct.unpack_from("<i", data, at + 0x194)[0] or level, level, st, ag, it, vit)
+
+
+def load_rings(bit=4):
+    """DECORATION_ESSENCE, 0x494 bytes: major type 247 = ring, physical attack at +0x1f0 (Símbolo Militar Inicial 24416 = 17)."""
+    data = (ROOT / "The Classic PW 1.4.4/data/elements.data").read_bytes()
+    first, size = 0x5C4EFC, 0x494  # item 301
+    plain = lambda at: 0 < struct.unpack_from("<I", data, at)[0] < 80000 and 0 < struct.unpack_from("<I", data, at + 4)[0] < 70000
+    while plain(first - size):
+        first -= size
+    while plain(first):
+        tid, major = struct.unpack_from("<2I", data, first)
+        mask, level = struct.unpack_from("<2i", data, first + 0x1E0)
+        attack = struct.unpack_from("<i", data, first + 0x1F0)[0]
+        if major == 247 and attack > 0 and mask >> bit & 1:
+            RINGS[tid] = (attack, level)
+        guard = struct.unpack_from("<i", data, first + 0x200)[0]
+        if major in (171, 234) and guard > 0 and mask >> bit & 1:
+            TRINKETS[tid] = ({171: 2, 234: 5}[major], guard, level)
+        first += size
+
+
+def wear_trinkets():
+    """The pendant (slot 2) and the belt (slot 5) with the most defence at +0x200; both lay in the bag unused (user, 2026-12-23)."""
+    if not RINGS:
+        load_rings()
+    level = state()["character"]["level"]
+    for slot, tid in sorted(pack(0xF98).items(), key=lambda x: -TRINKETS.get(x[1], (0, 0))[1]):
+        t, worn = TRINKETS.get(tid), pack(0xF9C)
+        if t and t[2] <= level and t[1] > TRINKETS.get(worn.get(t[0]), (0, 0))[1]:
+            payload("useitem", slot)
+            ok = wait(lambda _, t=t, tid=tid: pack(0xF9C).get(t[0]) == tid, 6)
+            log("ring slot", t[0], worn.get(t[0]), "->", tid, "defence", t[1], "" if ok else "NOT worn")
+
+
+def wear_rings():
+    """The strongest physical ring of the bag goes on an empty finger, or on the one the Client swaps, while it is better than the worst worn."""
+    if not RINGS:
+        load_rings()
+    for _ in range(2):
+        level, worn, bagged = state()["character"]["level"], pack(0xF9C), pack(0xF98)
+        on = [RINGS.get(worn.get(k), (0, 0))[0] for k in (9, 10)]
+        best = max(((RINGS[t][0], slot, t) for slot, t in bagged.items() if t in RINGS and RINGS[t][1] <= level), default=None)
+        if not best or best[0] <= min(on) or (min(on) and best[0] <= on[0]):  # both worn: the Client takes finger 9 off (seen 2026-12-23)
+            return
+        payload("useitem", best[1])
+        now = lambda: [pack(0xF9C).get(k) for k in (9, 10)]
+        ok = wait(lambda _: now() != [worn.get(9), worn.get(10)], 6)
+        log("ring", best[2], "attack", best[0], "- rings", now(), "" if ok else "NOT worn")
+        if not ok or sum(RINGS.get(t, (0, 0))[0] for t in now()) <= sum(on):  # it took the better one off: leave it
+            return
 
 
 def wear_heavy():
@@ -1597,7 +1859,8 @@ def study_by_daemon():
     global no_lessons
     for i in lessons():
         plan, lv = cli("skill", "learn", i, "--dry-run"), skill_levels().get(i, 0)
-        far = (plan.get("trainer") or (plan.get("what") or {}).get("trainer") or {}).get("distance_m")
+        trainer = plan.get("trainer") or (plan.get("what") or {}).get("trainer") or {}
+        far = trainer.get("distance_m")
         if far is None or far > 500:
             if far is None:
                 log("LESSON", i, "no trainer in", json.dumps(plan)[:300])
@@ -1605,8 +1868,21 @@ def study_by_daemon():
             return
         log("lesson", i, "with a trainer", round(far), "m away")
         got = cli("skill", "learn", i)
-        if not wait(lambda _: skill_levels().get(i, 0) > lv, 60 + far / 3):
+        up = lambda: skill_levels().get(i, 0) > lv
+        over = lambda: (D.ask("job.status", "job").get("job") or {}).get("state") not in ("running", "paused")
+        wait(lambda _: up() or over(), 60 + far / 3)
+        if up():
+            wait(lambda _: over(), 8)  # still closing: the next lesson would be refused, "a job is running"
+        else:
             D.ask("job.stop", "ok")
+            # the trip ended on a step 4 m from the trainer, and the rest of the wait held both for a minute (2026-12-23 17:31)
+            if any(math.dist(p, here(state())) < 12 for p in SPAWNS.get(trainer.get("npc"), [])):
+                dismount()
+                try:
+                    at_npc(trainer["npc"], up, "learnskill", i)
+                except Skip as e:
+                    log("LESSON", i, e)
+        if not up():
             no_lessons = time.time() + 600  # another town may have one
             return log("LESSON failed", i, json.dumps(got)[:200])
         close_window()
@@ -1617,6 +1893,87 @@ def study_by_daemon():
 EGG, WATER, WATERS, WATER_GOLD = 59027, 8796, 100, 5_500
 PET_NPCS = (11534, 11561, 11562, 11563, 11564, 11565, 11566, 11567, 11568)  # Domesticadora: hatches and sells the water
 horse_after = 0.0
+
+
+# The only things it may sell: gear the WBs outgrew, freed by the user on 2026-12-23. Others only after a new yes.
+OLD = {12839: "Martelo Duplo da Chama Férrea", 12835: "Machado Crescente", 12498: "Martelo de Ferro Grande", 2258: "Porrete com Espinhos",
+       12528: "Braceletes de Ferro Pesado", 12593: "Anel de Ferro Refinado", 12587: "Colar de Ouro Vermelho", 12590: "Cinturão de Ouro Vermelho"}
+sell_after = 0.0
+
+
+def buyers():
+    """NPCs that buy: NPC_ESSENCE +0x2e8; not those with +0x2dc, a Castelão answers "Serviço não disponível" (re/notes/items.md)."""
+    b = Path("/home/helio/pw144/The Classic PW 1.4.4/data/elements.data").read_bytes()
+    at, size = 0x175AED2, 0x370
+    n = struct.unpack_from("<I", b, at)[0]
+    rec = (at + 4 + i * size for i in range(n))
+    return {struct.unpack_from("<I", b, r)[0] for r in rec if struct.unpack_from("<I", b, r + 0x2E8)[0] and not struct.unpack_from("<I", b, r + 0x2DC)[0]}
+
+
+def old_items():
+    """[(tid, slot, count, price)] of OLD in the main pack; what is worn is not in it."""
+    pack, out = u32(raw_state()["pointers"]["host"] + 0xF98), []
+    size = u32(pack + off("inventory", "size"))
+    if not 0 < size <= 256:
+        return out
+    for slot, it in enumerate(struct.unpack(f"<{size}I", read(u32(pack + off("inventory", "items")), 4 * size))):
+        tid = u32(it + off("item", "tid")) if it else 0  # read once: the slot may get another item between two reads
+        if tid in OLD:
+            out.append((tid, slot, u32(it + off("item", "count")), u32(it + 0x1C)))
+    return out
+
+
+def sell_old():
+    """Sells OLD to an NPC near its way, one first: what has a price must bring gold before the next goes. Quest gear is
+    worth 0 (item +0x1c, read live 2026-12-23): it only frees the slot, and the user freed these for that."""
+    global sell_after
+    if not a.sell_old or time.time() < sell_after or not old_items():
+        return
+    at = here(state())
+    near = min(((math.dist(p, at), t) for t in buyers() for p in SPAWNS.get(t, [])), default=(1e9, 0))
+    if near[0] > 300:
+        return
+    gold = lambda: u32(raw_state()["pointers"]["host"] + off("host", "money"))
+    start, sold = gold(), []
+    log("selling", len(old_items()), "old items to NPC", near[1], round(near[0]), "m away")
+    while old_items():
+        tid, slot, count, price = old_items()[0]
+        had, before = len(old_items()), gold()
+
+        def still(what=(tid, slot, count, price)):
+            if what not in old_items():
+                raise Skip("the bag changed on the way")
+        try:
+            at_npc(near[1], lambda: len(old_items()) < had, "npcsell", tid, slot, count, price, tries=1, gate=still)
+        except Skip as e:
+            log("SELL failed", OLD[tid], e)
+            sell_after = float("inf")  # one try a run: four of them held both for a minute (2026-12-23)
+            break
+        if price and not wait(lambda _: gold() > before, 5):
+            log("SELL failed:", OLD[tid], "left the bag and the gold stayed", before)
+            sell_after = float("inf")
+            break
+        sold.append(OLD[tid])
+    close_window()
+    log("SOLD", sold, "gold", start, "->", gold())
+
+
+PVP_ON, PVP_LEVEL = 0x658, 30  # host + (re/notes/pvp.md)
+pvp_after = 0.0
+
+
+def pvp():
+    """At level 30 PvP mode goes on: this server gives more exp from every source while it is (user, 2026-12-23)."""
+    global pvp_after
+    if not a.pvp or time.time() < pvp_after or state()["character"]["level"] < PVP_LEVEL:
+        return
+    on = lambda _=None: read(raw_state()["pointers"]["host"] + PVP_ON, 1)[0] == 1
+    if on():
+        return
+    payload("pvp", 1)
+    ok = wait(on, 8)
+    log("PVP mode on" if ok else "PVP mode NOT on: " + str((raw_state().get("executor_last") or {}).get("error")))
+    pvp_after = 0.0 if ok else time.time() + 600
 
 
 def horse():
@@ -1658,6 +2015,59 @@ POTION, POTIONS, POTION_COST = 8612, 25, 396  # Poção Pequena da Recuperação
 POTION_GOLD = 20_000  # all the user allowed for potions (10,000 on 2026-12-22 and again on 2026-12-23)
 SELLERS = (4156, 4464, 36372, 4442, 23671, 7426, 4443)
 no_shop = 0.0
+
+
+GUIDE, FIRST_BOX_TASK = 3517, 19000  # Guia at 422,835: "Suprimento Escondido" gives the level 5 box at once
+BOXES = {24390: 5, 24389: 10, 24391: 15, 24392: 20, 24393: 25, 24394: 30, **{24395 + k: 35 + 5 * k for k in range(10)}}
+box_tries = 0
+
+
+def boxes():
+    """Caixa Perfeita (user, 2026-12-23): fetch the first one once, then open each at its level; every box holds the next one."""
+    global box_tries
+    if a.cls != 4 or box_tries >= 2:
+        return
+    try:
+        if not any(bag(t) for t in BOXES):
+            if FIRST_BOX_TASK in (D.ask("quest.list").get("finished") or []):
+                return
+            box_tries += 1
+            log("BOX: to the Guia at", spot(SPAWNS[GUIDE][0]))
+            at_npc(GUIDE, lambda: bag(24390) > 0, "taskaccept", FIRST_BOX_TASK)
+            log("BOX: got the first one")
+        level = state()["character"]["level"]
+        while t := next((t for t, lv in BOXES.items() if lv <= level and bag(t)), None):
+            if raw_state()["inventory"]["free"] < 6:
+                return log("BOX Error: fewer than 6 free slots, not opened")
+            before = {i["item"]: bag(i["item"]) for i in cli("char").get("bag") or []}
+            got = cli("use", t)
+            if not wait(lambda _: not bag(t), 20):
+                D.ask("job.stop", "ok")
+                box_tries = 2
+                return log("BOX Error: not opened", t, json.dumps(got)[:300])
+            time.sleep(1.5)
+            new = {i["item"]: bag(i["item"]) for i in cli("char").get("bag") or []}
+            log("BOX DONE: level", BOXES[t], "gave", {i: n - before.get(i, 0) for i, n in new.items() if n > before.get(i, 0)})
+    except (Skip, subprocess.TimeoutExpired, ValueError, KeyError) as e:
+        box_tries += 1
+        log("BOX Error:", e)
+
+
+MAILBOX, PEACE, PEACE_TASK = 8542, 35657, 27153
+peace_tries = 0
+
+
+def peace():
+    """"Paz na Terra", one of five random rewards of 978: a mailbox changes it at once for Anel Único (physical 13), a pendant and a belt."""
+    global peace_tries
+    if a.cls != 4 or peace_tries >= 2 or not bag(PEACE):
+        return
+    peace_tries += 1
+    try:
+        at_npc(MAILBOX, lambda: not bag(PEACE), "taskaccept", PEACE_TASK)
+        log("BOX DONE: Paz na Terra changed for ring, pendant and belt")
+    except Skip as e:
+        log("BOX Error:", e)
 
 
 def stock():
@@ -1811,9 +2221,14 @@ def play(root, choice, d):
     if a.partner:
         pair_put(quest=root, rank=-1, stage=0)
     while time.time() < until:
+        HOLD[0] = 0
         q = leaf(root)
         if not q:
             if accepted:
+                done = lambda _: root in (D.ask("quest.list").get("finished") or [])
+                again = read(template(root) + off("task_template", "retake_done"), 1)[0]  # these never enter the finished list (18990)
+                if not again and not wait(done, 15):  # out of the active list is not the same as finished: failed or given up
+                    raise Skip("left the active list without being finished")
                 if a.partner:
                     pair_put(rank=999, stage=0)
                 return
@@ -1837,8 +2252,9 @@ def play(root, choice, d):
             pair_put(quest=root, rank=rank, stage=0)
         if q["method"] == 1 and missing(q):
             log("hunting for step", step)
+            prey = {m["tid"] for m in q["monsters"]}
             hunt(root, step, until)
-            abreast(root, rank, 1, "both have the count", near=True)
+            abreast(root, rank, 1, "both have the count", near=prey)
         elif q["method"] == 2 and wanted(root, step):
             collect(root, step, until)
         elif q["method"] in (0, 1, 2, 3) and q["deliver_npc"]:  # 0: 2161 is only "go and tell" (2026-12-23)
@@ -1848,12 +2264,14 @@ def play(root, choice, d):
         elif q["method"] == 4 and (box := site(root, step)):  # be inside a place; it closes by itself
             if not any(box):  # 6936: a place with no coordinates; probing it held the runner for a minute
                 log("step", step, "has no place: waiting for it to close by itself")  # 60 s on both WBs
+                HOLD[0] = time.time() + 120
                 if not wait(lambda _: gone(), 120):
                     raise Skip(f"step {step} does not close")
                 continue
             if box[3] - box[0] > 15000:  # the whole world: a window the Client opens every 60 s; closing it closes the step
                 log("step", step, "is a system message: closing its window")
                 t0 = time.time()
+                HOLD[0] = t0 + 150
                 while not gone() and time.time() - t0 < 150:  # another Task's message may come first
                     payload("command", "Win_NPC", "IDCANCEL")
                     time.sleep(3)
@@ -1931,7 +2349,7 @@ def offers(skip):
     return [
         (t["task"], bool(t.get("active")))
         for t in order
-        if t["task"] not in skip and all(x.get("level", 0) <= level + 1 for x in t["stops"]) and mine(info(t["task"])) and not dead_end(t["task"])
+        if t["task"] not in skip and all(x.get("level", 0) <= level + 1 for x in t["stops"]) and mine(info(t["task"])) and (t.get("active") or not timed(t["task"])) and not dead_end(t["task"])
     ]
 
 
@@ -2043,6 +2461,7 @@ def main():
     only_one()
     STOP.unlink(missing_ok=True)
     threading.Thread(target=stop_watch, daemon=True).start()
+    threading.Thread(target=stall_watch, daemon=True).start()
     payload("command", "Win_NPC", "IDCANCEL")  # a run stopped while talking leaves it open: no move, no takeoff
     D.ask("job.stop", "ok")
     log("START", "until", time.strftime("%H:%M", time.localtime(END)) if a.hours else "stopped", [t for t, _ in queue()])
@@ -2051,7 +2470,15 @@ def main():
         try:
             spend_points()
             horse()
+            boxes()
+            peace()
+            pvp()
+            sell_old()
             wear_better()
+            hold = ROOT / "runs/shared/pause-after.txt"  # a quest id: stop here once it is finished (user, 2026-12-23)
+            if a.partner and hold.exists() and int(hold.read_text()) in (D.ask("quest.list").get("finished") or []):
+                log("BOX DONE: PAUSED for the user after", hold.read_text().strip())
+                return finish("paused for the user")
             arms()
             robes()
             study()
@@ -2059,7 +2486,7 @@ def main():
             s = state()["character"]
             lists = D.ask("quest.list")
             finished, running = set(lists.get("finished") or []), {e["id"] for e in lists.get("active") or [] if e["parent"] < 0}
-            left = [(t, c) for t, c in queue() if (t not in finished or t in running or t in FORCED) and tries.get(t, 0) < 2]
+            left = [(t, c) for t, c in queue() if (t not in finished or t in running or t in FORCED) and (t in running or t not in REDONE) and tries.get(t, 0) < 2]
             plan = {t: info(t) for t, _ in left}
             left = [(t, c) for t, c in left if mine(plan[t])]
             fits = [(t, c) for t, c in left if t in running or (plan[t]["min"] <= s["level"] and (not plan[t]["max"] or s["level"] <= plan[t]["max"]))]
@@ -2100,8 +2527,10 @@ def main():
             idle = False
             t, c = min(fits, key=lambda x: (last.get(x[0], 0), x[0] not in running))
         except Died:
+            drop_all()  # the trip to a lesson may still run
             continue
         except Skip as e:
+            drop_all()
             log("queue error", e)
             time.sleep(30)
             continue
@@ -2121,12 +2550,12 @@ def main():
             J.end("done", n["level"], n["exp"], XP["sum"] - xp0)
         except Died:
             J.end("died")
-            quest_mode(False)
+            drop_all()
         except Skip as e:
-            quest_mode(False)
+            drop_all()
+            tries[t], last[t] = 2 if isinstance(e, Refused) else tries.get(t, 0) + 1, time.time()
             if a.partner:
-                pair_put(quest=0)
-            tries[t], last[t] = tries.get(t, 0) + 1, time.time()
+                pair_put(quest=0, gave=[q for q, n in tries.items() if n >= 2])
             J.end("later" if tries[t] < 2 else "skipped", why=str(e))
             log("LATER" if tries[t] < 2 else "SKIPPED", t, plan[t]["name"], "-", e)
 

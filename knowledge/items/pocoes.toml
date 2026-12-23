@@ -1,0 +1,13 @@
+[cura]
+names = ["poção de HP", "Poção Pequena da Recuperação", "Poção Refinada de Cura"]
+tids = [8612, 8620]
+text = "Poção Pequena da Recuperação (nível 40) cura 580 de HP e custou cerca de 390 de ouro com a taxa da loja. A Poção Refinada de Cura cura 270 e custou 160."
+source = "live"
+date = 2026-12-23
+
+[vale-a-pena]
+names = ["poção de HP", "morte"]
+classes = [7]
+text = "Nas caças difíceis, poção forte foi o que mais evitou mortes do LP; sem elas, as caças de alvos acima do nível 47 pararam depois de mortes seguidas."
+source = "inferred"
+date = 2026-12-23

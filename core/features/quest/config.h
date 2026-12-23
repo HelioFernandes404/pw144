@@ -5,6 +5,7 @@
 #include "game/mobs.h"
 #include "game/quests.h"
 #include "game/reader.h"
+#include "game/teleports.h"
 
 #include <cstdint>
 #include <functional>
@@ -43,11 +44,28 @@ struct QuestConfig {
   std::int64_t deliverRetryMs = 3 * 60'000;       // stuck walking to a deliverer: retry this soon (x2 each time)
   std::int64_t stuckMs = 30'000;                  // no 3 m of progress toward the NPC in this long: stuck
   std::int64_t unreachableSkipMs = 6 * 3600'000;  // another island, cliffs: retry much later
+  // [quest] active_only: the user accepts Tasks and hands them in; only the objectives of the active
+  // ones are worked on (quest/active_tasks.h), and with handIn the last return.
+  bool activeOnly = false;
+  bool handIn = false;  // active_only: finished Tasks are returned too
+  // Trips on wings (QuestView::canFly, live with scripts/quest-run): to an NPC from flyMinM, to a
+  // hunting ground from FarmConfig::flyMinM; this far above both ends and never lower than flyClearM.
+  double flyMinM = 60, flyHeightM = 45, flyClearM = 22;
+  double asideM = 15;                   // an NPC that did not answer: step aside and come again
+  std::int64_t asideMs = 12'000;        // at most this long
+  double huntRangeM = 500;              // the hunt patrols the spawns this close to the first one
+  double activeMaxDistM = 3000;         // replaces giverMaxDistM: the user chose these Tasks
+  std::int64_t resumeDelayMs = 20'000;  // idle: the user stopped accepting and moving this long
   // Whether the character can walk from a to b (same island); unset: everything is reachable.
   std::function<bool(const QuestPoint& a, const QuestPoint& b)> reachable;
+  // Where the character can stand nearest to `p`, coming from `from`; nullopt: nowhere near it. coord_data
+  // spawns are approximate. Unset: every spawn is fine as it is.
+  std::function<std::optional<QuestPoint>(const QuestPoint& from, const QuestPoint& p)> standable;
   // Another island that a planned trip (swims included) gets to. Asked only when nothing is left to
   // do on this one. It may be slow: the Daemon caches it.
   std::function<bool(const QuestPoint& a, const QuestPoint& b)> crossable;
+  // An answer of `crossable` is still being searched: false may turn into true.
+  std::function<bool()> deciding;
   int crossMinExp = 1000;                  // returns worth less do not cross to another island
   std::int64_t siteWaitMs = 3 * 60'000;    // standing in a site: the Client reports it within a minute or so
   std::int64_t closeWaitMs = 60'000;       // a step without deliverer closes by itself
@@ -63,6 +81,9 @@ struct QuestConfig {
   int eliteMaxAbove = 2;
   int monsterMaxAbove = 5;           // any wanted monster this far over the character: not for us
   std::int64_t planWaitMs = 60'000;  // a plan was asked for: wait this long before the nearest task
+  // A teleport route worth taking from a to b, with what the character has now. With activeOnly a
+  // trip that has one is not made: the user decides (needs_teleport).
+  std::function<std::optional<game::TeleportRoute>(const QuestPoint& a, const QuestPoint& b)> teleportRoute;
   // Trips longer than navMinM go through the Navigator (legs, recovery, advisor); unset: straight.
   Navigator* nav = nullptr;
   double navMinM = 30;
@@ -74,9 +95,17 @@ struct QuestView {
   std::optional<game::Character> character;
   std::optional<std::vector<game::ActiveQuest>> active;
   std::optional<std::set<std::uint32_t>> finished;
+  std::optional<std::set<std::uint32_t>> failed;  // failed or abandoned
   std::optional<std::vector<game::ServiceNpc>> npcs;
   std::optional<std::vector<game::InventoryItem>> items;
   std::optional<game::Motion> motion;
+  std::optional<game::MoveOrder> move;                   // where the Client is walking to
+  bool canFly = false;                                   // a flight item is worn
+  std::optional<std::vector<game::InventoryItem>> worn;  // by equipment slot
+  std::optional<int> money;
+  std::optional<std::vector<game::Skill>> skills;  // learned, the passive ones too
+  std::optional<game::PetCorral> pets;
+  bool farmJump = false;  // Auto Farm may make the character jump now (FarmEngine::jumping)
 };
 
 }  // namespace tcg::features

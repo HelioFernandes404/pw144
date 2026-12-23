@@ -30,7 +30,7 @@ build 2457.
   the **current altitude** toward X/Z. Live: at y 330, `moveto 950 -1850` flew 141 m at
   ~5.15 m/s with y constant 330.25 and stopped at the destination. `stop` before `land`
   avoids the path work fighting the fall work.
-- **Ground probe / landing**: `host + 0xdd0` ground height updates while flying; `probe`
+- **Ground probe / landing**: `host + 0xdd0` keeps the takeoff height while flying (corrected 2026-12-22, world-obstacles.md); `probe`
   from y 300 at (779,-2029) returned ground 221.62 (no ceiling there, the stall was the
   timer issue above). `VertRayTrace` 0x4674a0 unchanged.
 - **Up input during the auto-move is ignored** [runtime, 2026-12-22 UTC, account 2]: `hold 8` for
@@ -85,3 +85,9 @@ least `flyMinWalkM` (1200 m) take off when no worthwhile teleport route was chos
 altitude, then `stop` + `land` and wait for the ground. Teleports keep priority when the
 route saves at least `teleportMinSaveM` (800 m). The Navigator advisor has the `fly` action
 for a stuck trip. Events: `nav.fly_started`, `nav.fly_landed`, `nav.fly_failed`.
+
+## No takeoff while swimming (2026-12-22)
+
+With `move_env` 1 the takeoff is refused, at the surface too — runtime, account 4 (seen by
+`scripts/quest-run`, which swims ashore first). The Navigator goes to dry, even ground 1.5 to 12 m over the
+swimmer (`launchSpot`, core/features/flight_shape.cpp), and only without any in reach swims up and tries.

@@ -113,6 +113,15 @@ The Daemon asked the solver to read the Challenge. Component: `challenge`.
 | `challenge_id` | string |
 | `attempt` | int |
 
+## `client.exit`
+
+The Daemon left the game by its exit window, which saves the user's settings; clean = false: the Client did not end in time. Component: `session`.
+
+| Field | Type |
+|---|---|
+| `clean` | bool |
+| `ms` | int |
+
 ## `client.exited`
 
 The Client process disappeared. Component: `session`.
@@ -147,6 +156,15 @@ The Daemon is exiting. Component: `daemon`.
 | Field | Type |
 |---|---|
 | `reason` | string |
+
+## `daemon.tick_stalled`
+
+One turn of the Daemon's loop has taken over 5 s and still runs: the phase it is in. Component: `daemon`.
+
+| Field | Type |
+|---|---|
+| `phase` | string |
+| `ms` | int |
 
 ## `executor.command_failed`
 
@@ -258,6 +276,17 @@ HP is low and there is no HP potion left: Auto Farm goes on, meditating at low H
 |---|---|
 | `hp` | int |
 | `max_hp` | int |
+
+## `farm.patrol_stop`
+
+A quest hunt walks on to another spawn of its monsters: nothing to fight at the last one. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `x` | float |
+| `z` | float |
+| `distance_m` | float |
+| `stops` | int |
 
 ## `farm.points_failed`
 
@@ -477,6 +506,27 @@ Few free inventory slots left. Component: `host`.
 | `free` | int |
 | `capacity` | int |
 
+## `job.ended`
+
+A job is over: done, failed or cancelled, as read back from memory. Component: `job`.
+
+| Field | Type |
+|---|---|
+| `id` | int |
+| `kind` | string |
+| `state` | string |
+| `reason` | string |
+
+## `job.started`
+
+Someone asked the character for one thing (tcg go, quest accept, deliver, do). Component: `job`.
+
+| Field | Type |
+|---|---|
+| `id` | int |
+| `kind` | string |
+| `what` | string |
+
 ## `map.respawn_observed`
 
 Respawn time of a gathered Mine, from the first map list entry after the Gathering. Component: `gathering`.
@@ -486,6 +536,61 @@ Respawn time of a gathered Mine, from the first map list entry after the Gatheri
 | `tid` | uint |
 | `name` | string |
 | `respawn_s` | int |
+
+## `mount.fed`
+
+The mount was hungry and took one food item: how many are left, its hunger state (0 fed) and loyalty now. Component: `mount`.
+
+| Field | Type |
+|---|---|
+| `item` | uint |
+| `left` | int |
+| `hunger` | int |
+| `loyalty` | int |
+
+## `mount.feed_failed`
+
+The food was given several times and the hunger state did not go down: no more until it does. Component: `mount`.
+
+| Field | Type |
+|---|---|
+| `item` | uint |
+| `hunger` | int |
+
+## `mount.food_out`
+
+The mount is hungry and there is no food for it in the bag. Component: `mount`.
+
+| Field | Type |
+|---|---|
+| `item` | uint |
+| `hunger` | int |
+
+## `mount.left`
+
+The character got off its mount; ms since it was asked for. Component: `mount`.
+
+| Field | Type |
+|---|---|
+| `ms` | int |
+
+## `mount.refused`
+
+Getting on or off (action: mount or dismount) was not answered; the trip goes on without it. tries: in a row. Component: `mount`.
+
+| Field | Type |
+|---|---|
+| `action` | string |
+| `tries` | int |
+
+## `mount.riding`
+
+The character got on its mount; ms since it was asked for. Component: `mount`.
+
+| Field | Type |
+|---|---|
+| `name` | string |
+| `ms` | int |
 
 ## `nav.advice_applied`
 
@@ -550,6 +655,17 @@ The flight reached its destination and landed. Component: `nav`.
 | `ms` | int |
 | `altitude` | float |
 
+## `nav.fly_launch`
+
+No takeoff from where the character is (reason: water or roof): it goes to (x, z) first and flies from there. Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `purpose` | string |
+| `reason` | string |
+| `x` | float |
+| `z` | float |
+
 ## `nav.fly_started`
 
 A far goal: the trip takes off and climbs to the safe altitude before cruising. Component: `nav`.
@@ -580,9 +696,21 @@ Portal da Cidade cast to get out: teleported, or still here (cooldown or interru
 |---|---|
 | `result` | string |
 
+## `nav.ride_choice`
+
+A trip that could fly was compared with the ride there (by: mount or air). Seconds are estimates; path_m is the ground route, 0 when there is none. Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `purpose` | string |
+| `by` | string |
+| `ride_s` | int |
+| `fly_s` | int |
+| `path_m` | int |
+
 ## `nav.started`
 
-The Navigator planned a trip: legs from the movemap or the terrain, or a straight line when neither knows the ground. Component: `nav`.
+The Navigator planned a trip: legs from the movemap or the terrain, a straight line when neither knows the ground, or later (no legs yet) when it is to be flown or teleported. Component: `nav`.
 
 | Field | Type |
 |---|---|
@@ -637,6 +765,27 @@ A transmit landed: the character jumped from the teleporter to the waypoint. Com
 | `x` | float |
 | `z` | float |
 
+## `nav.trail_followed`
+
+After a stuck, or past a place that caused one: the trip goes along a trail that was walked before without one. Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `purpose` | string |
+| `points` | int |
+| `x` | float |
+| `z` | float |
+
+## `nav.trail_learned`
+
+A trip on foot arrived; the way since its start or last stuck is kept as a trail (shared by every Account). Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `points` | int |
+| `x` | float |
+| `z` | float |
+
 ## `quest.accepted`
 
 A task was accepted at its giver NPC (it appeared in the active list). Component: `quest`.
@@ -646,6 +795,15 @@ A task was accepted at its giver NPC (it appeared in the active list). Component
 | `task` | uint |
 | `name` | string |
 | `npc_tid` | uint |
+
+## `quest.all_done`
+
+Auto Quest on the active tasks only: nothing left to do; the ready ones wait for the user (hand_in, or a reward to choose). Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `ready` | int |
+| `blocked` | int |
 
 ## `quest.bought`
 
@@ -758,6 +916,15 @@ Auto Quest walks to an NPC to accept or deliver a task. Component: `quest`.
 | `x` | float |
 | `z` | float |
 | `distance_m` | float |
+
+## `quest.trip_dropped`
+
+A trip was given up: its task left the active list (task_gone), or the user took the character (user_jumped, user_steering). Component: `quest`.
+
+| Field | Type |
+|---|---|
+| `task` | uint |
+| `reason` | string |
 
 ## `route.evade`
 
@@ -980,4 +1147,13 @@ TK stopped: stopped, tier_exit, no_money, max_cycles, too_many_deaths, box_missi
 |---|---|
 | `reason` | string |
 | `cycles` | int |
+
+## `world.obstacles_loaded`
+
+[world] obstacles is on and the obstacle map was read at start (result: loaded, missing or corrupt; the last two fly on terrain heights alone). Component: `nav`.
+
+| Field | Type |
+|---|---|
+| `result` | string |
+| `cells` | int |
 

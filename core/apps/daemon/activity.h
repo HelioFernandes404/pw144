@@ -3,6 +3,7 @@
 // The Daemon runs exactly one; it owns its engines, its socket commands and its status.
 #include "apps/daemon/ai_hub.h"
 #include "apps/daemon/daemon_bus.h"
+#include "apps/daemon/tick_watch.h"
 #include "apps/daemon/world.h"
 #include "config/config.h"
 #include "features/executor.h"
@@ -28,6 +29,12 @@ struct Services {
   Incidents& incidents;
   AiHub& ai;
   const platform::Clock& clock;
+  TickWatch* watch = nullptr;
+
+  // What the tick does now, for daemon.tick_stalled.
+  void phase(const char* name) const {
+    if (watch) watch->phase(name);
+  }
 };
 
 // What the Daemon knows this tick, besides the World.

@@ -71,3 +71,15 @@ names = ["1589", "4359"]
 text = "Chefe da 1589, em 567,762: 95.904 de HP. O LP no nível 51 o matou sozinho no chão em menos de 3 min, com amuleto de HP, poções 1801 e 1809 e o combo normal, mas morreu junto no último golpe. Contou mesmo assim. Os golpes tiram de 160 a 460. Atacar do ar não deu certo: o voo acabou no primeiro golpe."
 source = "live"
 date = 2026-12-23
+
+[etiqueta-afiada]
+names = ["Etiqueta Afiada", "troca no correio", "arma do nível 20"]
+text = "As etiquetas da Caixa Perfeita trocam por missão na Caixa de Correio (NPC 8542, a mais perto da área atual em 391,520): 18990 Etiqueta Afiada II usa a Alma da Lâmina (2); escolha 0 = Marreta Dupla do Guarda 24387 (nível 20, força 62, agilidade 13, ataque 199-299, contra 100-150 do Martelo Duplo da Chama Férrea). 18989 = arma de nível 5; 22545 Pena Imortal = voo de 3 dias; 22543 = amuleto."
+source = "live"
+date = 2026-12-23
+
+[equilibrio-celestial-plantas]
+names = ["O Equilíbrio Celestial", "planta celestial WB", "Praia dos Pardais"]
+text = "O Equilíbrio Celestial tem uma planta por raça, e só a da própria raça deixa coletar: WB/selvagens (978, etapa 1937) = planta 6767 na Praia dos Pardais, em 374,648, 354,669 e 367,685; EP/EA (977, etapa 1935) = 6768 no Rio da Alegria, em 281,404; humanos (etapa 1936) = 6769 em 544,901. Testado em 2026-12-23: a planta do EP recusa a coleta do WB a 0,5 m. O texto da própria missão diz a região certa."
+source = "live"
+date = 2026-12-23

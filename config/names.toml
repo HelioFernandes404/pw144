@@ -1,0 +1,7 @@
+# Spoken and written names of the Accounts, for `tcg --account NAME` and for reading voice transcripts.
+# Compared without case, accents, spaces or punctuation. "LWB" is what speech recognition makes of "heliowb" (2026-12-23).
+# An Account's `role` is always one of its names; add here what else a transcript shows.
+[names]
+1 = ["heliowb", "Hélio WB", "LWB", "L WB", "Elio WB", "Hélio W B"]
+3 = ["heliowbgod", "Hélio WB God", "LWB God", "LWB Gods", "Elio WB God", "Hélio W B God"]
+4 = ["helioep", "Hélio EP", "LEP", "LP"]

@@ -38,13 +38,18 @@ class PayloadExecutor final : public ActionExecutor {
   bool flyTo(const platform::Vec3& destination) override;
   bool useItem(int slot) override;
   bool sit(bool down) override;
+  bool mount(int slot) override;
+  bool dismount() override;
   bool pickup(std::uint32_t itemId) override;
   bool addStatusPoints(int vit, int intel, int str, int agi) override;
   bool marketSearch(int mode, const std::vector<std::uint32_t>& tids) override;
   bool npcHello(std::uint32_t npcId) override;
   bool taskAccept(std::uint32_t task) override;
+  bool learnSkill(int skill) override;
+  bool hatchPet(int slot, std::uint32_t tid) override;
   bool taskReturn(std::uint32_t task, std::uint32_t choice) override;
   bool npcBuy(std::uint32_t tid, int index, int count) override;
+  bool boothBuy(std::uint32_t crc, std::uint32_t tid, int slot, int count) override;
   bool boothSell(std::uint32_t crc, const std::vector<std::array<std::uint32_t, 4>>& entries) override;
   bool transmit(int index) override;
 

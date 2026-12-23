@@ -88,6 +88,16 @@ type    = "u32"
 status  = "confirmed"
 note    = "bit 0x40 = map Mine list supported"
 
+[globals.ui_questions]
+address = 0x010b1ea0
+type    = "ui_question*"
+status  = "confirmed"
+note    = "list 2 of the array at 0x10b1e80 (16 bytes a list: data, end, capacity, count), asm 0x7dc1b4; where party invites wait; live empty"
+[globals.ui_question_count]
+address = 0x010b1eac
+type    = "u32"
+status  = "confirmed"
+
 [globals.player_wrapper_root]
 address  = 0x0108b70c
 type     = "struct*; +0x24 = CECPlayerWrapper*"
@@ -122,12 +132,16 @@ status = "confirmed"
 ui_holder = { offset = 0x10, type = "ptr", status = "confirmed", note = "active UI manager holder; re/notes/login-dialogs.md" }
 world = { offset = 0x14, type = "ptr", status = "confirmed" }
 host  = { offset = 0x28, type = "ptr", status = "confirmed" }
+name_buckets      = { offset = 0x38, type = "ptr", status = "confirmed", note = "player id -> name map at +0x2c (0x4c4860, lookup 0x4a3210): node {next, name**, id}; live on accounts 1 and 3" }
+name_bucket_count = { offset = 0x44, type = "u32", status = "confirmed", note = "live 1543" }
 
 [structs.host]
 vtable = 0xdeaec0
 status = "confirmed"
 note   = "re/notes/object-graph.md"
 [structs.host.fields]
+pvp_on   = { offset = 0x658, type = "u8", status = "hypothesis", note = "PvP (PK) mode on: 0x6a47f0 shows Game_PVPClose when set; not yet read live" }
+pvp_wait = { offset = 0x65c, type = "i32", status = "hypothesis", note = "not 0: 0x6a47f0 offers no way to turn PvP off yet" }
 position       = { offset = 0x3c,   type = "vec3f", status = "confirmed" }
 action_manager = { offset = 0x13f8, type = "ptr",   status = "confirmed" }
 cur_hp         = { offset = 0x4cc,  type = "i32",   status = "confirmed", note = "live 281/281 = UI; re/notes/host-vitals-inventory.md" }
@@ -142,29 +156,39 @@ booth_sell_pack       = { offset = 0xfec, type = "ptr", status = "hypothesis", n
 booth_buy_pack        = { offset = 0xff0, type = "ptr", status = "hypothesis", note = "own booth: items wanted" }
 other_booth_sell_pack = { offset = 0xff4, type = "ptr", status = "confirmed", note = "the booth open with npchello <owner>: items it sells; live Jeferson 808 x41 @7900; re/notes/booth.md" }
 other_booth_buy_pack  = { offset = 0xff8, type = "ptr", status = "confirmed", note = "the booth open with npchello <owner>: items it buys; live 808/803/818/798 x100 @7075 = market search" }
-equip_pack     = { offset = 0xf9c,  type = "ptr",   status = "confirmed", note = "equipment pack; slot 0 = weapon (tid 25767, re/notes/weapon-requirements.md)" }
+equip_pack     = { offset = 0xf9c,  type = "ptr",   status = "confirmed", note = "equipment pack; slot 0 = weapon (tid 25767, re/notes/weapon-requirements.md), slot 12 = flight item (live 2096)" }
 id             = { offset = 0x4b8,  type = "u32",   status = "confirmed", note = "live 0x8d4c0; npc.target becomes it when a mob attacks us" }
 level          = { offset = 0x4c4,  type = "i32",   status = "confirmed", note = "live 8" }
 exp            = { offset = 0x4d4,  type = "i32",   status = "confirmed", note = "live +37 / +39 per lv7 kill" }
+spirit         = { offset = 0x4d8,  type = "i32",   status = "confirmed", note = "decomp 0x508e60 passes it as LearnRequirement's 2nd field, whose shortfall the DLL reports as 1 = spirit; live 27813 -> 29772 while leveling, and enough of it let 5 of 5 lessons through (account 4, 2026-12-22)" }
+cultivation    = { offset = 0x4c8,  type = "i32",   status = "confirmed", note = "decomp 0x508e60 passes it as LearnRequirement's 5th field, below the skill's rank = 7; re/notes/skills.md, combat-natives.md" }
+team           = { offset = 0x7a8,  type = "ptr",   status = "confirmed", note = "CECTeam, 0 without a party: asm 0x4e6789 / 0x4e6898; live on accounts 1 and 3; re/notes/party.md" }
 unspent_points = { offset = 0x4dc,  type = "i32",   status = "confirmed", note = "live 25" }
 vit            = { offset = 0x508,  type = "i32",   status = "confirmed", note = "live 7/5/7/16 VIT/INT/STR/AGI" }
 int_           = { offset = 0x50c,  type = "i32",   status = "confirmed" }
 str_           = { offset = 0x510,  type = "i32",   status = "confirmed" }
 agi            = { offset = 0x514,  type = "i32",   status = "confirmed" }
+profession     = { offset = 0x6dc,  type = "i32",   status = "confirmed", note = "class id; 0x5062e0 (may wear) tests 1 << it against the item's class mask; live 7 = cleric, account 4" }
 selected_target = { offset = 0x59c, type = "u32",   status = "confirmed", note = "set by host_select_target; cleared by the Client when the mob dies" }
 skills         = { offset = 0x1424, type = "ptr",   status = "confirmed", note = "CECSkill* array; live [167 Portal da Cidade, 1111 Ataque Continuo]" }
 skill_count    = { offset = 0x1428, type = "i32",   status = "confirmed" }
+passive_skills = { offset = 0x143c, type = "ptr",   status = "confirmed", note = "CECSkill* array of the types 5, 7 and 9 (0x508600, picked by 0x508dc0); live: 190 lv1, account 4" }
+passive_skill_count = { offset = 0x1440, type = "i32", status = "confirmed" }
 money          = { offset = 0x5a0,  type = "i32",   status = "confirmed", note = "live 12352 -> 12152 after a 200 fee transmit; cap at +0x5a4 = 2e9; re/notes/quests.md" }
 waypoints      = { offset = 0x1480, type = "ptr",   status = "confirmed", note = "u16 ids of activated waypoints (list at +0x147c, data here); filled by msg 0xb4/0xb3; live 73 on account 3" }
 waypoint_count = { offset = 0x1484, type = "i32",   status = "confirmed" }
 task_interface = { offset = 0x1400, type = "ptr",   status = "confirmed", note = "CECTaskInterface; live vtable 0xe2db50; re/notes/quests.md" }
-move_mode      = { offset = 0x6e4,  type = "i32",   status = "confirmed", note = "0 on ground, 1 flying (live in air), 3 airborne (live during a jump); 4 slide (static, re/notes/movement.md)" }
+move_mode      = { offset = 0x6e4,  type = "i32",   status = "confirmed", note = "0 on ground, but 1 also seen there with env 0 (live 2026-12-22, mounting works): env tells ground from air; 1 flying (live in air), 3 airborne (live during a jump); 4 slide (static, re/notes/movement.md)" }
 move_env       = { offset = 0x6e8,  type = "i32",   status = "confirmed", note = "0 ground (live); 1 water, 2 air (live flying)" }
 ground_height  = { offset = 0xdd0,  type = "f32",   status = "confirmed", note = "live 236.51 = VertRayTrace hit under the host" }
 water_height   = { offset = 0xdd4,  type = "f32",   status = "hypothesis", note = "0 on dry land (live); static: water object height" }
 blocked_count  = { offset = 0xa88,  type = "i32",   status = "hypothesis", note = "set to 5 by GroundMove 0x4e42a0 when < 0.5 m in 1 s (static); CECHPWorkMove stops moving at >= 3" }
 input_bits     = { offset = 0xaf8,  type = "u32",   status = "confirmed", note = "live: ECMSG 0xdd ORs 0x1/0x2/0x4/0x8 (8-way), 0x10 up, 0x20 down; cleared to 0 each host tick 0x501f60, so a hold must be posted every frame; re/notes/flight.md" }
 fly_speed      = { offset = 0x534,  type = "f32",   status = "confirmed", note = "live 7.5 while env=2; CECHPWorkMove 0x51c6f0 uses it as the speed cap" }
+run_speed      = { offset = 0x52c,  type = "f32",   status = "confirmed", note = "asm 0x5160f6: the ground speed while host+0x6ec (running) is set, else +0x528 walk; live 8.0 with the mount Cavalo Inicial, whose record says 8.0; re/notes/pet.md" }
+riding         = { offset = 0x68c,  type = "u32",   status = "confirmed", note = "tid of the pet ridden, 0 on foot. decomp: set by 0x52af50 and by the player packet (0x4d37ea), cleared by the dismount 0x52b012; the cancel-ride action 0x4d0b50 needs it, host_can_do 0, 2, 7, 8 refuse with it. Not read live yet; re/notes/pet.md" }
+pet_corral     = { offset = 0x1410, type = "ptr",   status = "confirmed", note = "CECPetCorral; live vtable on accounts 3 and 4; re/notes/pet.md" }
+item_cooldown_pet_food = { offset = 0xbd4, type = "i32", status = "confirmed", note = "ms left; decomp 0x5776a0, the cooldown getter of CECIvtrPetFood (its maximum at +0xbd8)" }
 
 [structs.task_interface]
 vtable = 0xe2db50                     # CECTaskInterface
@@ -203,6 +227,14 @@ items          = { offset = 0x35f, type = "ptr", status = "confirmed", note = "0
 sites          = { offset = 0x37f, type = "ptr", status = "confirmed", note = "method 4: boxes of f32[6] min xyz, max xyz; 0x92029d" }
 site_count     = { offset = 0x383, type = "u32", status = "confirmed", note = "0x92028d" }
 site_map       = { offset = 0x387, type = "u32", status = "confirmed", note = "world id the site is in (1 = world); 0x920281" }
+steps_in_order = { offset = 0x09b, type = "u8", status = "confirmed", note = "0 = all steps at once; 0x923c70, 0x924650; live 966 = 1" }
+closes_parent  = { offset = 0x09d, type = "u8", status = "confirmed", note = "its success finishes the parent, 0x924650; live 969 (last step) = 1, 967/968 = 0" }
+finish_type    = { offset = 0x347, type = "u32", status = "confirmed", note = "0 closes by itself, 1 waits for the return at its NPC; 0x924650; live 967/969 = 1 (deliver NPC 2873), 966/968 = 0" }
+retake_done    = { offset = 0x09f, type = "u8", status = "confirmed", note = "may be taken again after a success; 0x606500 (error 6 when 0); live 945 = 0, 8815 = 1" }
+retake_failed  = { offset = 0x0a0, type = "u8", status = "confirmed", note = "may be taken again after a failure or abandon; 0x606500; live 945 = 1" }
+class_count    = { offset = 0x204, type = "u32", status = "confirmed", note = "classes that may take it, then u32[8] class ids; found by comparing Tasks the server accepted from a priest ({6, 7}) with 736, which it refused ({3, 4}); live 2026-12-22, account 4" }
+classes        = { offset = 0x208, type = "u32", status = "confirmed", note = "u32[8], see class_count" }
+premises_needed = { offset = 0x1ed, type = "u32", status = "confirmed", note = "how many of the premises must have succeeded, 0 = all; 0x606a00 (error 0xf)" }
 next_sibling   = { offset = 0x558, type = "ptr", status = "confirmed", note = "ATaskTempl*; live 20195 -> 20196" }
 first_child    = { offset = 0x55c, type = "ptr", status = "confirmed", note = "ATaskTempl* (+0x550 = parent); live 20128 -> 20195" }
 award_type     = { offset = 0x400, type = "u32", status = "confirmed", note = "0x922de0: 0/1 fixed (award_success), 2 by time ratio (award_by_ratio), 3 by item count (award_by_item); +0x404 = failure type" }
@@ -323,6 +355,14 @@ id            = { offset = 0x04, type = "u32", status = "confirmed" }
 gather_active = { offset = 0x28, type = "u8",  status = "confirmed" }
 gather_tid    = { offset = 0x2c, type = "u32", status = "confirmed" }
 
+[structs.move_work]
+vtable = 0xdeb360                     # CECHPWorkMove (action id 1)
+status = "confirmed"
+note   = "re/notes/movement.md; fields written by SetDestination 0x51af00"
+[structs.move_work.fields]
+destination = { offset = 0x20, type = "u32", status = "confirmed", note = "f32[3]; a direction for type 2" }
+kind        = { offset = 0x2c, type = "u32", status = "confirmed", note = "0 straight line (click), 1 3D line (flyto), 2 pushed direction, 3 held keys, 5 auto path (auto_move_xyz)" }
+
 [structs.challenge_dialog]
 vtable = 0xe7213c
 status = "confirmed"
@@ -384,6 +424,8 @@ active_accept_time = 0x07 # u32 unix seconds, confirmed live (re/notes/quest-awa
 active_kills    = 0x15    # u16 per wanted monster
 finished_entries = 0x04   # FinishedTaskList: u16 count at +0, {u16 id, u16 flag} from +4
 finished_size   = 0x04
+monster_drop_chance = 0x11  # f32 in a wanted-monster entry: chance of the drop item per kill
+finished_flags  = 0x02   # bit 0: the last time it failed or was abandoned (0x927150 writes !success; 0x606a00, 0x606500 read it)
 method_kill     = 1
 method_collect  = 2       # items (0x35b list)
 method_talk     = 3
@@ -399,13 +441,20 @@ award_type_ratio = 2
 award_type_item  = 3
 award_gold      = 0x00    # AWARD_DATA
 award_exp       = 0x04
+award_choice_count = 0x59 # reward choices (0x686910: fewer than 2 sends choice 0)
+award_choices   = 0x5d    # AWARD_CAND*
+choice_size     = 0x11    # AWARD_CAND {u32 count, .., ITEM* items +0x0c, u8 random +0x10}
+choice_items    = 0x0c
+choice_random   = 0x10    # 1: the server rolls one item
 monster_size    = 0x1e    # {u32 tid, u32 count, u32 drop item, u32 drop count, u8 common, ...}
 item_size       = 0x11    # given and wanted items {u32 tid, u8 common, u32 count, f32 prob, i32 period}; 0x929860/0x606120, live 24755 wants 20582, 20595 at stride 0x11
 item_tid        = 0x00
 item_wanted     = 0x05
 site_size       = 0x18
 nsev_task_return = 6      # C2S 0x25 service {u32 type, u32 len, data}
+nsev_pet_hatch = 0x1c      # data {u32 pack slot, u32 egg tid} (asm 0x69feb2)
 nsev_task_accept = 7
+nsev_learn_skill = 9      # {u32 skill}; 0x7c54b0; runtime 2026-12-22, account 4: 5 of 5 lessons
 opcode_npc_hello = 0x23
 opcode_npc_serve = 0x25
 
@@ -443,9 +492,91 @@ note   = "CECIvtrItem; re/notes/combat-natives.md"
 [structs.item.fields]
 tid   = { offset = 0x0c, type = "u32", status = "confirmed", note = "live 8617 Pocao Pequena de Cura" }
 count = { offset = 0x14, type = "i32", status = "confirmed", note = "live 10 -> 9 after UseItem" }
+equip_mask = { offset = 0x28, type = "u32", status = "confirmed", note = "bit n: goes to equipment slot n (0x500280); live weapon 1, head 2, wings 0x1000; 0: not worn" }
 price = { offset = 0x1c, type = "i32", status = "confirmed", note = "unit price of a booth item (set by AddBoothItem 0x55a0c0); live 7075 = market search" }
 
+[structs.team]
+vtable = 0xdef37c
+status = "confirmed"
+note   = "CECTeam, 0x38 bytes (created at 0x4e66ae); re/notes/party.md"
+[structs.team.fields]
+leader       = { offset = 0x04, type = "u32", status = "confirmed", note = "player id; asm 0x712f78 compares it with host+0x4b8; live" }
+members      = { offset = 0x14, type = "ptr", status = "confirmed", note = "CECTeamMember* array (0x54a290), the host included; live 2 members" }
+member_count = { offset = 0x18, type = "i32", status = "confirmed" }
+
+[structs.team_member]
+vtable = 0xdef374
+status = "confirmed"
+note   = "CECTeamMember, 0x68 bytes; re/notes/party.md"
+[structs.team_member.fields]
+id = { offset = 0x0c, type = "u32", status = "confirmed", note = "player id; asm 0x54a2a8; live" }
+
+[structs.ui_question]
+status = "confirmed"
+note   = "an entry (0x1c bytes) of the lists of questions waiting for the player (0x651fc0, filled by 0x7dc060); re/notes/party.md"
+[structs.ui_question.fields]
+name  = { offset = 0x00, type = "ptr", status = "confirmed", note = "char*, e.g. Game_InviteGroup" }
+data  = { offset = 0x10, type = "u32", status = "confirmed", note = "Game_InviteGroup: the inviter's player id (asm 0x7d4174)" }
+data2 = { offset = 0x14, type = "u32", status = "confirmed", note = "Game_InviteGroup: the invite's sequence (asm 0x7d4171)" }
+
+[structs.pet_corral]
+vtable = 0xdebc2c
+status = "confirmed"
+note   = "CECPetCorral at host+0x1410; re/notes/pet.md"
+[structs.pet_corral.fields]
+active = { offset = 0x08, type = "i32", status = "confirmed", note = "slot of the summoned pet, -1 none: constructor 0x524df5 and packet 0xea write -1, packet 0xe9 the slot (decomp); live 0 with the only pet" }
+capacity = { offset = 0x0c, type = "i32", status = "confirmed", note = "how many of the slots are open: the hatch dialog 0x69fda0 looks for a free one among them; live 1 on two new Barbaros, 2026-12-23" }
+slots  = { offset = 0x10, type = "u32", status = "confirmed", note = "CECPetData* x 21 (AddPet 0x525030); live on accounts 3 and 4" }
+
+[structs.pet_data]
+vtable = 0xdebc34
+status = "confirmed"
+note   = "CECPetData, 0x1ac bytes; re/notes/pet.md"
+[structs.pet_data.fields]
+loyalty  = { offset = 0x04, type = "i32", status = "confirmed", note = "0..999; live 293 = panel, 7 -> 15 on a feed" }
+hunger   = { offset = 0x08, type = "i32", status = "confirmed", note = "0 fed; live 0 -> 1, then 1 -> 0 on one Agua Fresca, account 4 2026-12-22; names and loyalty tables in re/notes/pet.md" }
+species  = { offset = 0x0c, type = "u32", status = "confirmed", note = "live 66212 Cavalo Inicial" }
+kind     = { offset = 0x18, type = "i32", status = "confirmed", note = "0 mount (the panel text 3621 of kind 0 shows the riding speed; live: the horse), 1 fighter (live: the scorpion)" }
+hp_ratio = { offset = 0x1c, type = "f32", status = "confirmed", note = "decomp: zeroed when the pet dies (0xf7); the summon refuses 0" }
+level    = { offset = 0x24, type = "i32", status = "confirmed", note = "live 9 on the scorpion" }
+name     = { offset = 0x34, type = "ptr", status = "confirmed", note = "wchar*, its length at -8 (ACString); decomp: the species name when the player gave none" }
+
+[structs.pet_egg]
+vtable = 0xdf1fb8
+status = "confirmed"
+note   = "CECIvtrPetEgg (a CECIvtrItem); filled by 0x5763e0 from the server's data; re/notes/pet.md, Hatching"
+[structs.pet_egg.fields]
+level      = { offset = 0x6c, type = "i32", status = "confirmed", note = "level to hatch it; live 20 on Cavalo Inicial 59027, two accounts" }
+class_mask = { offset = 0x70, type = "u32", status = "confirmed", note = "bit n: class n may hatch it (0x69fda0); live 0x3ffff" }
+pet_level  = { offset = 0x88, type = "i16", status = "confirmed", note = "level of the pet inside, the character needs it too (0x69fda0); live 1" }
+record     = { offset = 0xac, type = "ptr", status = "confirmed", note = "its record of elements.data; live" }
+
+[structs.pet_egg_record]
+status = "confirmed"
+note   = "elements.data, 19 x 0x75c, count at 0x2b8abfc; re/notes/pet.md"
+[structs.pet_egg_record.fields]
+species    = { offset = 0x144, type = "u32", status = "confirmed", note = "live 66212 for 59027" }
+hatch_cost = { offset = 0x148, type = "i32", status = "confirmed", note = "coins, compared with the host's money (0x69fda0); live 0 for 59027" }
+
 # ---------------------------------------------------------------- functions
+[functions.pet_hatch_confirm]
+address   = 0x69fda0
+signature = "void __fastcall CDlgPetHatch::OnCommandConfirm(this)"
+status    = "confirmed"
+found_by  = "decomp: checks egg kind, class, level, money and a free corral slot, then C2S {u16 0x25, u32 0x1c, u32 8, u32 pack slot, u32 egg tid}; its class name is inferred. Not run live; re/notes/pet.md"
+
+[functions.host_summon_pet]
+address   = 0x50ee00
+signature = "bool __thiscall CECHostPlayer::SummonPet(int slot) // RET 4"
+status    = "confirmed"
+found_by  = "decomp: CECActionRide (0x4d0cd0) and the pet shortcut CECSCPet::Execute (0x57ca00) call it; checks host_can_do(0x11), HP, level, stops the walk, sends C2S {u16 0x64, u32 slot}. Not run live by the Payload yet; re/notes/pet.md"
+
+[functions.host_recall_pet]
+address   = 0x50f080
+signature = "bool __thiscall CECHostPlayer::RecallPet() // RET"
+status    = "confirmed"
+found_by  = "decomp: CECActionCancelRide (0x4d0bc0) and the pet shortcut call it; stops the walk, sends C2S {u16 0x65}. Not run live by the Payload yet; re/notes/pet.md"
+
 [functions.deal_add_booth_item]
 address   = 0x0055a0c0
 signature = "int __thiscall CECDealInventory::AddBoothItem(CECIvtrItem* item, int origin, int amount, int price)"
@@ -640,6 +771,18 @@ signature = "bool __thiscall CECHostPlayer::CmdFly(int unused /*RET 4; callers p
 status    = "confirmed"
 found_by  = "decomp: needs host_can_do(4) and an item in equip slot 12 (flag +0x38 bit 13 clear); sends the generic use-item C2S 0x28 {pack 1, slot 12, tid} via 0x836b50, which toggles flight; the server answers S2C 0x3c takeoff / 0x3d landing (re/notes/flight.md). Live 2026-12-21: see flight.md"
 
+[functions.host_learn_check]
+address   = 0x508e60
+signature = "int __thiscall CECHostPlayer::CheckSkillLearnCondition(u32 skill, int unused /*callers push a dummy*/) // RET 8; 0 = may learn the next level"
+status    = "confirmed"
+found_by  = "decomp: both skill dialogs (0x6e94e0, 0x7122b0) and the confirm handler 0x7cb9a0 ask it before sending; takes the book from the pack, then ElementSkill::LearnCondition. Run before each lesson, runtime 2026-12-22, account 4: 5 of 5 lessons; re/notes/skills.md"
+
+[functions.send_learn_skill]
+address   = 0x7c54b0
+signature = "void __cdecl SendLearnSkill(u32 skill)"
+status    = "confirmed"
+found_by  = "asm: C2S {u16 0x25, u32 9, u32 4, u32 skill}; only caller is the confirm box of Game_TeachSkill / Game_LearnSkill (0x7cb9a0); the same service sent by the Payload, runtime 2026-12-22, account 4: 5 of 5 lessons"
+
 [functions.host_can_do]
 address   = 0x50b650
 signature = "bool __thiscall CECHostPlayer::CanDo(int what /*0 sit, 2 melee, 8 skill, 9 item, 0x12 select*/)"
@@ -675,6 +818,18 @@ address   = 0x51af00
 signature = "void __thiscall CECHPWorkMove::SetDestination(int type, const float* xyz) // RET 8"
 status    = "confirmed"
 found_by  = "decomp: type 0 straight 2D, 1 straight 3D, 2 direction, 3 manual input, 5 auto path. Live 2026-12-22: Payload flyto, re/notes/flight.md"
+
+# Leaving the game with the settings saved (re/notes/client-exit.md)
+[functions.save_configs_to_server]
+address   = 0x4c2bc0
+signature = "int __thiscall CECGameRun::SaveConfigsToServer() // 2: sent, the caller waits for the answer"
+status    = "confirmed"
+found_by  = "asm/decomp: names itself in its log lines; called by every logout"
+[functions.exit_dialog_confirm]
+address   = 0x608220
+signature = "void __thiscall CDlgExit::OnConfirm() // Win_Message2 \"confirm\": saves, then logs out for good"
+status    = "confirmed"
+found_by  = "decomp: command map 0x10af458 filled by 0x418ee0"
 
 # Login screens (re/notes/login-dialogs.md): asm/decomp of 0x76e8f0, 0x805bb0, 0x805d30, 0x7718b0.
 [globals.login_selected_server]
@@ -739,6 +894,44 @@ stride      = 0x680
 fields      = "id +0x0, name wchar[32] +0x8, element text +0x68, level +0x220, life +0x22c, exp +0x24c, spirit +0x250, damage +0x26c/+0x270, aggressive +0x2b8"
 status      = "confirmed"
 found_by    = "file decode, 5444 records; island mobs match in-game names/levels"
+
+[files.level_exp]
+file        = "data/elements.data"
+md5         = "8caf00d0662d0ca9e94815c3457c3a96"
+at          = 0x245d528
+format      = "\"Curva de Evolução do Jogador 1\": u32 exp to leave level 1, 2, 3...; level 9 = 4635 at 0x245d548"
+status      = "confirmed"
+found_by    = "file decode; levels 9, 13, 15 and 17 checked against real gains"
+
+[files.npc_essence]
+file        = "data/elements.data"
+md5         = "8caf00d0662d0ca9e94815c3457c3a96"
+count_at    = 0x175aed2
+stride      = 0x370
+fields      = "id +0x0, name wchar[32] +0x4"
+status      = "confirmed"
+found_by    = "file decode, 3591 records; 3165 Nana Johnson and 3167 Guarda Jeroth match the Tasks that name them"
+
+[files.items]
+file        = "data/elements.data"
+md5         = "8caf00d0662d0ca9e94815c3457c3a96"
+format      = "lists {u32 count, count x record}, record = {u32 id, ..., wchar[32] name}; offsets in core/game/items.cpp"
+status      = "confirmed"
+found_by    = "file decode: consecutive lists joined by their strides; live 2026-12-22: names, shop price (item +0x20) and equip mask (item +0x28) of what account 4 wears and carries. Notes: re/notes/items.md"
+
+[files.skill_services]
+file        = "data/elements.data"
+md5         = "8caf00d0662d0ca9e94815c3457c3a96"
+format      = "NPC_ESSENCE +0x304 = skill service id; skill service = {u32 id, wchar[32] name, u32 skill[256], u32} at 0x16fcdfe, 0x448 each, count before it; offsets in core/game/skill_learning.cpp"
+status      = "confirmed"
+found_by    = "file decode: names, and the ids are the skills of the class the name says (elementskill.dll). Notes: re/notes/skills.md"
+
+[files.npc_shops]
+file        = "data/elements.data"
+md5         = "8caf00d0662d0ca9e94815c3457c3a96"
+format      = "NPC_ESSENCE +0x2e4 = sell service id; sell service = {u32 id, wchar[32] name, 8 pages of {wchar[8] title, 32 x {u32 tid, 12 bytes}}}; offsets in core/game/shops.cpp"
+status      = "confirmed"
+found_by    = "file decode: page titles and item names; buy index = page * 32 + slot from asm 0x6dbcbe (live for page 0 only). Notes: re/notes/items.md"
 
 [files.coord_data]
 file     = "configs.pck: configs\\coord_data.txt"

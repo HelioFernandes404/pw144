@@ -58,6 +58,7 @@ them decoded.
 | +0x343 | u32 method [v]: 3 = talk to NPC (both "visit" sub-tasks); 0 on the parents; 0x10/0x11 special-cased in `0x91f090` |
 | +0x182 / +0x186 | items given on accept: count / array of 0x11 bytes `{u32 item, u8 common, u32 count, f32 probability, i32 period}` [v] (20128 gives 25152) |
 | +0x198 / +0x19c | prerequisites: count / u32[] of task ids [v] (20070 needs 20067 and 20068: the server refused it) |
+| +0x204 / +0x208 | classes that may take it: count (0: all) / u32[8] class ids [v] (server: {6, 7} accepted from a priest, 736 with {3, 4} refused); file: 959 of 11063 set, mostly the race pairs {0, 1} {2, 5} {3, 4} {6, 7} {8, 9} |
 | +0x35b / +0x35f | items wanted (method 2): same layout as the given ones [v] (20147: 24945 x4; 24755: 20582, 20595 at stride 0x11) |
 | +0x37f / +0x383 / +0x387 | method 4 sites: array of `f32[6]` min/max boxes, count, world id [d] (`0x920249`; 20199: x 2640..2695, z -3285..-3214) |
 | +0x550 / +0x558 / +0x55c | parent / next sibling / first child `ATaskTempl*` [v] (20128 -> 20195 -> 20196) |
@@ -177,6 +178,9 @@ Points in another region file count as another landmass. `game::MoveMap` (core/g
   award 840 exp, character +840; 20073 award 855, +855.
 - **Kind**:
   - `+0x49` type (< 13), `+0x4d` time limit in seconds (0 = none; 983 tasks).
+  - `+0x6d` number of time windows (0 = any time; 647 of 11,063 tasks have one). Source: tasks.data layout, and one runtime case
+    (2026-12-23): 27863 has 1 and the server refused it with "Tempo decorrido da missão está incorreto" while the Daemon called it
+    available; ten accepted Tasks have 0. The windows themselves are not decoded: `hypothesis`.
   - `+0x2c1` count of TEAM_MEM_WANTED (0x24-byte entries, read when byte `+0x2a3` is set):
     > 0 = party required (440 tasks). `+0x2a3` alone is "can be shared with the party": solo kill
     tasks Heliox delivered have it set.
@@ -264,6 +268,16 @@ What closes it (2026-12-23) [asm + runtime, account 4, steps 6460 and 1868]: the
 `0x10a8558`), with the step id in game UI `+0x109c` and `4` in the dialog's `+0xfc`. Closing the window (`OnCommand(Win_NPC,
 "IDCANCEL")`, `0x682270`) calls `0x927060`, which tells the server the site was reached; the step closes in about 1 s and the
 next message opens. One window at a time: an older message (6460) hides the next one until it is closed.
+
+## Where a target lives (2026-12-23) [data + runtime]
+
+`MONSTER_ESSENCE +0x2cc` (elements.data; records of 0x680 bytes from 0x8af162): 0 land, 1 water, 2 air. Checked on
+General de Ferro / Lobo Alucinado (0), Peixe Eclipse / Rainha Demoníaca Aquática (1) and Dragão de Jade 1745 (2). The last
+flies 50-100 m up: 15 min of Auto Farm from the ground gave `unreachable` / `select_refused` and no kill.
+
+`MONSTER_ESSENCE +0x230` physical defense, `+0x234..0x244` resistance to metal, wood, water, fire, earth [data; the order is
+inferred from the monsters' own elements: fish have the third high, plants the first low]. A Sacerdote's Relampago, Tornado and
+Flecha are taken as Metal: Esqueleto Pirata (1663) outlasted 18 s of them, 2026-12-23.
 
 ## A Task that a death starts (2026-12-23) [data + runtime, account 4]
 

@@ -19,6 +19,8 @@ class ClientControl {
   virtual int launch() = 0;  // returns pid of the launcher; the Client pid is found later
   virtual std::optional<int> clientPid() = 0;
   virtual void closeClient() = 0;
+  // The game's own exit, which saves the user's settings; true when the Client ended by itself.
+  virtual bool exitClient() { return false; }
   virtual void clickChoose() = 0;
 };
 
@@ -28,7 +30,8 @@ struct SessionConfig {
   std::int64_t firstChooseClickMs = 40'000;
   std::int64_t chooseClickEveryMs = 30'000;
   std::int64_t bridgeStaleMs = 120'000;
-  std::int64_t settleMs = 15'000;  // after in-world, before declaring ready (Bridge loads)
+  std::int64_t exitStaleMs = 5'000;  // an executor silent this long: the Client hangs, no exit window
+  std::int64_t settleMs = 15'000;    // after in-world, before declaring ready (Bridge loads)
 };
 
 class SessionSupervisor {
@@ -48,6 +51,9 @@ class SessionSupervisor {
   nlohmann::json status() const;
   // External request (CLI) to relog now.
   void requestRelog(const std::string& reason);
+  // Leaves the world by the game's own exit; true when the Client ended. False, at once, when it is not in the
+  // world or does not answer: only closeClient() is left then.
+  bool leave();
   // Which login screen is up (features/login.h), for status and failure reports.
   void setLoginStage(const std::string& stage) { loginStage_ = stage; }
 
