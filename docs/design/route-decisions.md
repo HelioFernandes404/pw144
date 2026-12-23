@@ -2,12 +2,15 @@
 
 One order of priority, decided in one pure function: `decideAtMine` (`core/features/at_mine.h`).
 
-1. Hit with HP at `evade_hp` or less: leave.
+1. Hit with HP at `evade_hp` or less, or under 1.5 times that hit: leave.
 2. Our gather runs: go on, whatever is around.
 3. Another player has the Mine, or gets there first: go to the next.
 4. A hit cancelled the gather, or a monster known to cancel gathers targets us: wait above once, when it was lured from
    afar and no other Mine is quicker; else give the Mine up for 10 min.
 5. Otherwise gather. Unknown monsters are tried: the mob book learns from it.
+
+Before going, the choice of the Mine counts the seconds its monsters are expected to cost (`MobBook::guardedSeconds`: a kind that
+cancels lives within 16 m, by how the visits there ended). It is never forbidden, only dearer.
 
 A new rule goes into that function, not into the engine, and needs numbers from `scripts/route-report` first.
 

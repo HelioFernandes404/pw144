@@ -5,6 +5,8 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 ## [Unreleased]
 
 ### Added
+- Route: a Mine with a monster that cancels gathers living within 16 m costs more in the choice, by how its visits ended; it also leaves when HP
+  is under 1.5 times the last hit. `route-report` names the monsters. Fixed: a cancel whose hit was read later (HP comes once a second) was missed.
 - Route: the order of priority at a Mine is one pure function (`docs/design/route-decisions.md`), tested in every situation, and
   random worlds test the engine. Fixed on the way: HP lost during a Challenge taken for a hit, a descent at low HP after it, a hit after the
   gather's end taken for a cancel, the patrol going straight back to a Mine it had left, an unreadable Mine table taken for a gathered Mine,

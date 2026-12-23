@@ -742,8 +742,10 @@ TEST_CASE("evade_hp: a gather that stops long after a hit is ordered again, not 
 
 TEST_CASE("evade_hp: at 30% it leaves, gather running or not, tick or hit") {
   GatheringRig r;
-  r.hp = 1800;
-  r.tick(4000);  // borne: 36%
+  for (int hp : {4000, 3100, 2400, 1800}) {  // borne, down to 36%
+    r.hp = hp;
+    r.tick(4000);
+  }
   CHECK(r.bus.named("route.evade").empty());
   r.hit(300);
   REQUIRE(r.bus.named("route.evade").size() == 1);
@@ -947,7 +949,8 @@ TEST_CASE("watch_monsters: a lured monster is waited out once, up there, and the
 }
 
 TEST_CASE("watch_monsters: the Mine is given up at once when the monster lives beside it") {
-  GuardRig r(80, features::MobBook::Kind::Cancels, true);
+  GuardRig r(80, features::MobBook::Kind::Unknown, true);
+  for (int i = 0; i < 3; ++i) r.book.hit(7069, {300, true, 5, false, false});  // else it had gone to the other Mine
   r.attack();
   r.step();
   CHECK(r.evade(0)["home"] == "near");
@@ -1087,7 +1090,7 @@ TEST_CASE("a hit after the gather had ended did not cancel it") {
   r.action.kind = game::ActionKind::Gathering;
   r.step();
   r.action.kind = game::ActionKind::Idle;
-  r.step(2);  // done; the Mine takes a moment to vanish
+  r.step(6);  // done; the Mine takes a moment to vanish
   r.attack();
   r.hp = 4600;
   r.step(5);
@@ -1118,4 +1121,62 @@ TEST_CASE("without the map list, a Mine left to its monster is not picked again 
   r.step(60);
   CHECK(r.bus.named("route.evade").size() == 1);
   CHECK(r.bus.named("gathering.started").size() == 1);
+}
+
+TEST_CASE("the HP comes up to a second after the cancel: it is a cancel all the same") {
+  GuardRig r(80, features::MobBook::Kind::Unknown);
+  r.action.kind = game::ActionKind::Gathering;
+  r.step(3);
+  r.attack();
+  r.action.kind = game::ActionKind::Idle;
+  auto orders = r.exec.count("gather");
+  for (std::int64_t waited = 0; waited < 900; waited += 250) {
+    r.step();
+  }
+  r.hp = 4600;
+  r.step(2);
+  REQUIRE(r.bus.named("route.evade").size() == 1);
+  CHECK(r.evade(0)["reason"] == "cancelled");
+  CHECK(r.exec.count("gather") == orders);
+  REQUIRE(r.book.records().size() == 1);
+  CHECK(r.book.records().begin()->second.cancels == 1);
+}
+
+TEST_CASE("a hit that leaves less than another half more: it leaves above evade_hp too") {
+  GuardRig r(80, features::MobBook::Kind::Harmless);
+  r.hp = 3700;
+  r.action.kind = game::ActionKind::Gathering;
+  r.step(3);
+  r.attack();
+  r.hp = 2000;  // 40% of 5000, after 1,700
+  r.step();
+  REQUIRE(r.bus.named("route.evade").size() == 1);
+  CHECK(r.evade(0)["reason"] == "low_hp");
+}
+
+TEST_CASE("watch_monsters: the book learns who lives beside the Mine and how the visit ended") {
+  GuardRig r(80);
+  r.step(30);
+  REQUIRE(r.book.places().size() == 1);
+  CHECK(r.book.places().begin()->second.guards.count(7069) == 1);
+  r.attack();
+  r.step();
+  CHECK(r.book.places().begin()->second.lost == 1);
+  CHECK(r.book.guardedSeconds(r.book.places().begin()->first) > 37);
+}
+
+TEST_CASE("watch_monsters: a Mine with a canceller beside it comes after a farther one without") {
+  Rig r;
+  r.cfg.evadeHp = 0.3;
+  r.cfg.watchMonsters = true;
+  lowFlightRig(r);
+  features::MobBook book;
+  for (int i = 0; i < 3; ++i) book.hit(7069, {300, true, 5, false, false});
+  book.livesBy({70, 0, 3079}, 7069);
+  r.engine->setMobBook(&book);
+  r.entry(110, 0, 3079);
+  r.engine->start();
+  r.tick();
+  REQUIRE(r.bus.named("route.target_chosen").size() == 1);
+  CHECK(r.bus.named("route.target_chosen")[0].fields["x"] == 110);
 }

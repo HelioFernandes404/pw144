@@ -2,8 +2,11 @@
 // What each kind of monster does to a gather (the user's rule, 2026-12-23): some hits cancel it, others do
 // not and the Mine can be finished under them. Learned from every hit during a gather with one attacker in
 // sight; kept between runs. Pure: the Daemon reads and writes the file.
+#include "features/route_planner.h"
+
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <string_view>
 
@@ -32,6 +35,18 @@ class MobBook {
   Kind kind(std::uint32_t tid) const;
   // Of all the resets, how many ended in a gather; starts near the 80% it is worth.
   double resetChance() const;
+
+  // The Mines with monsters living beside them, and how their visits ended.
+  struct Place {
+    std::set<std::uint32_t> guards;  // kinds seen at home in reach of the Mine
+    int tries = 0, lost = 0;         // visits; of those, lost to a monster
+  };
+  void livesBy(const MapKey& mine, std::uint32_t tid) { places_[mine].guards.insert(tid); }
+  void visited(const MapKey& mine, bool lost);  // only of a Mine with guards
+  // Seconds a Mine is expected to cost on top, for the visits lost there: 0 without a kind that cancels.
+  double guardedSeconds(const MapKey& mine) const;
+  const std::map<MapKey, Place>& places() const { return places_; }
+
   const std::map<std::uint32_t, Record>& records() const { return records_; }
 
   std::string dump() const;
@@ -41,6 +56,7 @@ class MobBook {
 
  private:
   std::map<std::uint32_t, Record> records_;
+  std::map<MapKey, Place> places_;
 };
 
 }  // namespace tcg::features

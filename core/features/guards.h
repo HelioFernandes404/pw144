@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <vector>
 
 namespace tcg::features {
@@ -31,6 +32,9 @@ class Guards {
   Home home(Point2 mine, std::int64_t nowMs) const;
   // One that attacked lately still stands with the Mine in reach.
   bool standing(Point2 mine, std::int64_t nowMs) const;
+
+  // The kinds seen at home in reach of the Mine.
+  std::set<std::uint32_t> living(Point2 mine) const;
 
   static const char* homeName(Home h);
 

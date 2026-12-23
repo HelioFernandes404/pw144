@@ -120,6 +120,21 @@ def load(db, run_dir, since):
     db.commit()
 
 
+def monster_names(elements):
+    """tid -> name, from MONSTER_ESSENCE (offsets: core/game/mobs.h); empty when the file is another build's."""
+    if not elements.is_file():
+        return {}
+    data, start, stride = elements.read_bytes(), 0x8AF15E, 0x680
+    count = int.from_bytes(data[start : start + 4], "little")
+    if not 0 < count < 60000 or start + 4 + count * stride > len(data):
+        return {}
+    names = {}
+    for at in range(start + 4, start + 4 + count * stride, stride):
+        name = data[at + 8 : at + 72].decode("utf-16le", "replace").split("\0")[0]
+        names[int.from_bytes(data[at : at + 4], "little")] = name
+    return names
+
+
 def table(title, header, rows):
     print(f"\n== {title}")
     rows = [[("" if v is None else f"{v:.0f}" if isinstance(v, float) else str(v)) for v in r] for r in rows]
@@ -159,19 +174,19 @@ def report(db):
             f"and {clean} and hits+coalesce(ticks,0)>0 group by 1,2,3,4 order by 5 desc limit 14"))
     table("Left to its monsters (back = 1: waited, then tried once more)", ["reason", "home", "back", "times", "gathered", "avg_lost"],
           q("select reason, home, back, count(*), sum(outcome='gathered'), avg(lost) from evades group by 1,2,3 order by 4 desc"))
-    table("Hits during a gather (attackers = 1: learned)", ["monster", "kind", "hits", "cancelled", "avg_lost", "near_home"],
-          q("select tid, (select kind from mob_hits k where k.tid=m.tid order by ts desc limit 1), count(*), sum(cancelled), "
-            "avg(lost), sum(home='near') from mob_hits m where attackers=1 group by tid order by 3 desc"))
-    table("Second tries after the wait", ["monster", "times", "gathered"],
-          q("select monster, count(*), sum(gathered) from resets group by 1 order by 2 desc"))
+    table("Hits during a gather (attackers = 1: learned)", ["monster", "name", "kind", "hits", "cancelled", "avg_lost", "near_home"],
+          q("select tid, mob(tid), (select kind from mob_hits k where k.tid=m.tid order by ts desc limit 1), count(*), sum(cancelled), "
+            "avg(lost), sum(home='near') from mob_hits m where attackers=1 group by tid order by 4 desc"))
+    table("Second tries after the wait", ["monster", "name", "times", "gathered"],
+          q("select monster, mob(monster), count(*), sum(gathered) from resets group by 1 order by 3 desc"))
     table("Mines left to other players", ["kind", "times", "player_m", "our_m"],
           q("select kind, count(*), avg(player_m), avg(our_m) from rivals group by 1"))
     table("Expected against real seconds (gathered)", ["expected_s", "visits", "avg_expected", "avg_real"],
           q(f"select 20*cast(expected_s/20 as int), count(*), avg(expected_s), avg(total_s) from visits where {clean} "
             "and outcome='gathered' and expected_s>0 group by 1 order by 1"))
-    table("Monsters near the attacks (suspects)", ["tid", "level", "attacks", "avg_distance_m", "avg_above_m"],
-          q("select tid, max(level), count(distinct attack_id), avg(distance_m), avg(above_m) from attack_monsters "
-            "group by tid order by 3 desc limit 12"))
+    table("Monsters near the attacks (suspects)", ["tid", "name", "level", "attacks", "avg_distance_m", "avg_above_m"],
+          q("select tid, mob(tid), max(level), count(distinct attack_id), avg(distance_m), avg(above_m) from attack_monsters "
+            "group by tid order by 4 desc limit 12"))
 
 
 def main():
@@ -189,6 +204,10 @@ def main():
     new.unlink(missing_ok=True)
     db = sqlite3.connect(new)
     db.executescript(SCHEMA)
+    names = monster_names(a.runs.resolve().parent / "The Classic PW 1.4.4/data/elements.data")
+    db.execute("create table monster_names (tid integer primary key, name)")
+    db.executemany("insert into monster_names values (?,?)", names.items())
+    db.create_function("mob", 1, lambda tid: names.get(tid, ""))
     load(db, run_dir, time.time() - a.hours * 3600 if a.hours else 0)
     report(db)
     db.close()

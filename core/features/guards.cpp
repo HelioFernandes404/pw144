@@ -53,6 +53,13 @@ Guards::Home Guards::home(Point2 mine, std::int64_t nowMs) const {
   return h;
 }
 
+std::set<std::uint32_t> Guards::living(Point2 mine) const {
+  std::set<std::uint32_t> out;
+  for (const auto& [id, t] : tracks_)
+    if (t.home && fromMine(*t.home, mine) <= kReachM) out.insert(t.tid);
+  return out;
+}
+
 bool Guards::standing(Point2 mine, std::int64_t nowMs) const {
   for (const auto& [id, t] : tracks_)
     if (t.attackMs && nowMs - t.attackMs <= kLatelyMs && nowMs - t.seenMs <= kFreshMs && fromMine(t.at, mine) <= kReachM)

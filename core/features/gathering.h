@@ -264,6 +264,9 @@ class GatheringEngine {
                                        bool arriving) const;
   // Another player has the Mine: it is left to them. arriving: also who only gets there first.
   bool yieldMine(const game::HostState& host, const std::vector<game::Mine>& mines, const MapCandidate& m, bool arriving);
+  void noteGuards();  // which monsters live beside which Mines, into the book
+  // At evade_hp or less, or the next hit like this one could kill.
+  bool tooHurt(int hp, int maxHp, int lost) const;
   void lostToPlayer(double x, double z) {
     if (c_.yieldToPlayers) rivals_.lostAt({x, z}, clock_.monoMs());
   }
@@ -308,6 +311,7 @@ class GatheringEngine {
   Guards guards_;
   MobBook ownBook_;
   MobBook* book_ = &ownBook_;
+  std::int64_t guardsNotedMs_ = -1'000'000;
   const std::vector<MapCandidate>* list_ = nullptr;  // this tick's; not to be used outside one
   int evades_ = 0;                                   // on the current Mine
   Phase evadeFrom_ = Phase::Planning;

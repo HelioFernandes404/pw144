@@ -46,3 +46,29 @@ TEST_CASE("mob book: the chance of a reset starts at 80% and follows what happen
   for (int i = 0; i < 10; ++i) b.reset(1, false);
   CHECK(b.resetChance() < 0.3);
 }
+
+TEST_CASE("mob book: a Mine beside a canceller costs more, by what became of its visits") {
+  MobBook b;
+  const tcg::features::MapKey guarded{10, 20, 3079}, open{50, 60, 3079};
+  b.livesBy(guarded, 7072);
+  CHECK(b.guardedSeconds(guarded) == 0);  // the kind is not known yet
+  for (int i = 0; i < 3; ++i) b.hit(7072, {900, true, 5, true, true});
+  double first = b.guardedSeconds(guarded);
+  CHECK(first == 37);
+  CHECK(b.guardedSeconds(open) == 0);
+  b.visited(open, true);
+  CHECK(b.places().size() == 1);
+  b.visited(guarded, true);
+  CHECK(b.guardedSeconds(guarded) > first);
+  for (int i = 0; i < 6; ++i) b.visited(guarded, false);
+  CHECK(b.guardedSeconds(guarded) < first / 2);
+  for (int i = 0; i < 60; ++i) b.visited(guarded, true);
+  CHECK(b.guardedSeconds(guarded) == 150);
+
+  MobBook c;
+  REQUIRE(c.parse(b.dump()));
+  CHECK(c.dump() == b.dump());
+  CHECK(c.guardedSeconds(guarded) == 150);
+  CHECK(c.parse("{\"version\": 1, \"mobs\": {}}"));  // a book from before the Mines
+  CHECK(c.places().empty());
+}

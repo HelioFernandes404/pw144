@@ -37,10 +37,11 @@ GatheringEngine::GatheringEngine(RouteConfig config, ActionExecutor& executor, o
 void GatheringEngine::setMemory(const RouteMemory* memory) {
   c_.memory = memory;
   planner_.placeSeconds = nullptr;
-  if (!memory && !c_.yieldToPlayers) return;
+  if (!memory && !c_.yieldToPlayers && !c_.watchMonsters) return;
   planner_.placeSeconds = [this](const MapCandidate& m) {
     Point2 at{static_cast<double>(m.x), static_cast<double>(m.z)};
-    return (c_.memory ? c_.memory->at(m.x, m.z, clock_.epochMs()).extraS : 0) + rivals_.extraSeconds(at, clock_.monoMs());
+    return (c_.memory ? c_.memory->at(m.x, m.z, clock_.epochMs()).extraS : 0) + rivals_.extraSeconds(at, clock_.monoMs()) +
+           (c_.watchMonsters ? book_->guardedSeconds(keyOf(m)) : 0);
   };
 }
 
@@ -145,6 +146,7 @@ void GatheringEngine::setPaused(bool paused) {
 void GatheringEngine::died(const platform::Vec3& at) {
   planner_.dangers.push_back({at.x, at.z, c_.deathDangerM});
   cancelFlight(false);
+  if (c_.watchMonsters && target_ && target_->key) book_->visited(*target_->key, true);
   target_.reset();  // not back to the Mine it died for
   evades_ = 0;
   plan_.reset();
@@ -201,6 +203,7 @@ void GatheringEngine::tick(const WorldView& view) {
     landTries_ = 0;
   }
   if (view.monsters) guards_.observe(*view.monsters, view.selfId, clock_.monoMs());
+  noteGuards();
   if (view.players) rivals_.observe(*view.players, clock_.monoMs());
   if (handleHit(view)) return;
 
@@ -264,7 +267,7 @@ bool GatheringEngine::handleHit(const WorldView& view) {
   if (!grounded || !busy || c_.evadeHoverMs <= 0 || !c_.nav) return false;
   if (!target_ && mustRise(view.host->position, {view.host->position.x, view.host->position.z}))
     return false;  // about to fly up; hit up there too, it gives the Mine up
-  bool low = c_.evadeHp > 0 && view.maxHp && *view.hp <= *view.maxHp * c_.evadeHp;
+  bool low = view.maxHp && tooHurt(*view.hp, *view.maxHp, lost);
   evade(*view.host, *view.hp, lost, low ? "low_hp" : "hit");
   return true;
 }
@@ -274,7 +277,7 @@ bool GatheringEngine::bear(const WorldView& view, int lost) {
   bool tick = ticks_.add(lost, clock_.monoMs());
   if (!view.host || !view.hp || !view.maxHp) return false;
   // Up there with no Mine begun, leaving would not end a lasting effect, only drop the Mine ahead.
-  if (*view.hp <= *view.maxHp * c_.evadeHp) return tick && !target_ && motion_ && motion_->env == 2;
+  if (tooHurt(*view.hp, *view.maxHp, lost)) return tick && !target_ && motion_ && motion_->env == 2;
   if (tick) return true;
   if (phase_ != Phase::Gathering || !target_) return false;
   if (c_.watchMonsters && !target_->seenGather && !(view.action && view.action->kind == game::ActionKind::Gathering)) {
@@ -298,8 +301,9 @@ bool GatheringEngine::bear(const WorldView& view, int lost) {
 }
 
 bool GatheringEngine::cancelledByHit(const Target& t) const {
-  constexpr std::int64_t kReadOrderMs = 100;  // the HP may be read a tick after the action
-  return t.hitMs && t.actionEndMs && t.actionEndMs - t.hitMs >= -kReadOrderMs && t.actionEndMs - t.hitMs <= c_.cancelWindowMs &&
+  // The server sends the HP once a second, the end of the gather at once: the cancel is seen before its hit.
+  constexpr std::int64_t kHpLagMs = 1100;
+  return t.hitMs && t.actionEndMs && t.actionEndMs - t.hitMs >= -kHpLagMs && t.actionEndMs - t.hitMs <= c_.cancelWindowMs &&
          clock_.monoMs() - t.actionEndMs >= c_.cancelConfirmMs;
 }
 
@@ -383,6 +387,20 @@ void GatheringEngine::logDecision(const game::HostState& host, const Plan& chose
 }
 
 // The Route Memory changed the choice: both Mines with their seconds, to measure what it is worth.
+void GatheringEngine::noteGuards() {
+  constexpr std::int64_t kEveryMs = 5000;
+  auto now = clock_.monoMs();
+  if (!c_.watchMonsters || !list_ || now - guardsNotedMs_ < kEveryMs) return;
+  guardsNotedMs_ = now;
+  for (const auto& m : *list_)
+    for (auto tid : guards_.living({static_cast<double>(m.x), static_cast<double>(m.z)})) book_->livesBy(keyOf(m), tid);
+}
+
+bool GatheringEngine::tooHurt(int hp, int maxHp, int lost) const {
+  constexpr double kHitsLeft = 1.5;  // 1,955 HP left, over the 30%, and the next hit took 1,757 (2026-12-23)
+  return c_.evadeHp > 0 && (hp <= maxHp * c_.evadeHp || hp < lost * kHitsLeft);
+}
+
 std::set<MapKey> GatheringEngine::heldFrom(const std::vector<MapCandidate>& list) const {
   auto held = excluded();
   if (!c_.yieldToPlayers) return held;
@@ -800,6 +818,7 @@ void GatheringEngine::judgeReset(bool gathered) {
 
 void GatheringEngine::giveUpMine() {
   evades_ = 0;
+  if (c_.watchMonsters && target_ && target_->key) book_->visited(*target_->key, true);
   std::uint32_t mineId = target_ ? target_->mine.id : 0;
   std::optional<MapKey> key = target_ && target_->key ? target_->key : plan_ ? std::optional(keyOf(plan_->mine)) : std::nullopt;
   if (target_)
@@ -1064,6 +1083,7 @@ void GatheringEngine::succeed() {
   auto& t = *target_;
   judgeHit(false);
   judgeReset(true);
+  if (c_.watchMonsters && t.key) book_->visited(*t.key, false);
   ++sessionGathered_;
   ++totalGathered_;
   failures_.erase(t.mine.id);

@@ -59,7 +59,9 @@ struct World {
   std::unique_ptr<GatheringEngine> engine;
 
   platform::Vec3 at{0, 240, 0};
-  int hp = 5000;
+  int hp = 5000, shownHp = 5000;  // the server tells the HP once a second
+  int shownLost = 0;
+  int cancelled = 0;       // gathers a hit ended
   std::int64_t barMs = 0;  // since when the gather runs; 0: it does not
   std::uint32_t barMine = 0;
   std::vector<SimMine> mines;
@@ -141,8 +143,7 @@ struct World {
 
   void hurt(int lost, bool cancels) {
     hp = std::max(200, hp - lost * harsh);
-    hitNow = true;
-    if (cancels && barMs) endBar(), exec.gathering = 0;
+    if (cancels && barMs) endBar(), exec.gathering = 0, ++cancelled;
   }
 
   void moveMobs() {
@@ -191,7 +192,7 @@ struct World {
     if (noTable || chance(0.02)) v.mines.reset();
     if (!noList) v.mapList = mapList();
     v.motion = game::Motion{3, 2, kGround};
-    v.hp = hp, v.maxHp = 5000;
+    v.hp = shownHp, v.maxHp = 5000;
     if (!chance(0.1)) v.players = players;
     if (!chance(0.1)) {
       v.monsters.emplace();
@@ -203,7 +204,7 @@ struct World {
 
   void note(std::size_t fromEvent) {
     auto s = std::to_string(trace.size()) + " " + GatheringEngine::phaseName(engine->phase()) + (paused ? " paused" : "") +
-             (barMs ? " bar" : "") + " hp " + std::to_string(hp) + " orders " + std::to_string(exec.moves);
+             (barMs ? " bar" : "") + " hp " + std::to_string(shownHp) + " orders " + std::to_string(exec.moves);
     for (auto k = fromEvent; k < bus.entries.size(); ++k)
       s += " | " + bus.entries[k].name + " " + bus.entries[k].fields.value("reason", "");
     trace.push_back(s);
@@ -223,7 +224,8 @@ struct World {
     moveHost();
     moveMobs();
     movePlayers();
-    if (!hitNow && chance(0.2)) hp = std::min(5000, hp + 150);
+    if (chance(0.2)) hp = std::min(5000, hp + 150);
+    if (clock.monoMs() % 1000 == 0) hitNow = hp < shownHp, shownLost = shownHp - hp, shownHp = hp;
     if (chance(paused ? 0.05 : 0.001)) paused = !paused;
     if (chance(noList ? 0.02 : 0.002)) noList = !noList;
     if (chance(noTable ? 0.05 : 0.002)) noTable = !noTable;
@@ -243,6 +245,7 @@ std::string run(World& w, int ticks, Totals& total) {
   int moves = 0;
   std::map<std::string, int> waitsOf;
   std::string attempt;
+  int cancelledBefore = 0;
   for (int i = 0; i < ticks; ++i) {
     bool running = w.barMs != 0;
     auto before = w.bus.entries.size();
@@ -251,18 +254,20 @@ std::string run(World& w, int ticks, Totals& total) {
     w.note(before);
     for (auto k = before; k < w.bus.entries.size(); ++k) {
       const auto& e = w.bus.entries[k];
-      if (e.name == "gathering.started") attempt = e.fields["attempt_id"];
+      if (e.name == "gathering.started") attempt = e.fields["attempt_id"], cancelledBefore = w.cancelled;
       if (e.name == "route.rival") ++total.rivals;
       if (e.name != "route.evade") continue;
       ++(e.fields["back"] == true ? total.waits : total.givenUp);
       if (e.fields["back"] == true && ++waitsOf[attempt] > 1) return "a second wait for one Mine";
     }
-    bool low = w.hitNow && w.hp <= 1500 && !w.paused;
+    // One try, one more after a wait; a hit hidden by healing or a pause may cost another.
+    if (w.cancelled - cancelledBefore > 3) return "the same Mine again and again under a monster that cancels";
+    bool low = w.hitNow && (w.shownHp <= 1500 || w.shownHp < w.shownLost * 1.5) && !w.paused;
     total.low += low;
     if (running && w.barMs && !low && !w.paused && w.exec.moves != movesBefore) return "a running gather was disturbed";
-    if (low && w.engine->phase() == Phase::Gathering) return "hurt at 30% HP or less, still down at the Mine";
+    if (low && w.engine->phase() == Phase::Gathering) return "too hurt, still down at the Mine";
     // It always does something: an event or an order, but for what a gather or a wait takes.
-    if (w.paused || w.bus.entries.size() != events || w.exec.moves != moves || w.hp < 4000) aliveMs = w.clock.monoMs();
+    if (w.paused || w.bus.entries.size() != events || w.exec.moves != moves || w.shownHp < 4000) aliveMs = w.clock.monoMs();
     events = w.bus.entries.size(), moves = w.exec.moves;
     auto quietMs = w.clock.monoMs() - aliveMs;
     if (quietMs < 5000) continue;
@@ -296,6 +301,6 @@ TEST_CASE("the Route's rules hold together in worlds drawn at random") {
   CHECK(total.gathered > 500);
   CHECK(total.waits > 15);
   CHECK(total.rivals > 50);
-  CHECK(total.givenUp > 100);
+  CHECK(total.givenUp > 60);
   CHECK(total.low > 50);
 }

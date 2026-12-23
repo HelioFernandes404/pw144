@@ -10,6 +10,7 @@ using nlohmann::json;
 
 namespace {
 constexpr int kEnoughHits = 3;
+constexpr double kVisitS = 37, kMostS = 150;  // a visit; the most a Mine is held against its monsters
 constexpr double kPriorResets = 5, kPriorGathered = 4;
 }  // namespace
 
@@ -38,6 +39,23 @@ MobBook::Kind MobBook::kind(std::uint32_t tid) const {
   return it->second.cancels * 2 > it->second.hits() ? Kind::Cancels : Kind::Harmless;
 }
 
+void MobBook::visited(const MapKey& mine, bool lost) {
+  auto it = places_.find(mine);
+  if (it == places_.end()) return;
+  ++it->second.tries;
+  if (lost) ++it->second.lost;
+}
+
+double MobBook::guardedSeconds(const MapKey& mine) const {
+  auto it = places_.find(mine);
+  if (it == places_.end()) return 0;
+  const auto& p = it->second;
+  if (std::none_of(p.guards.begin(), p.guards.end(), [&](auto tid) { return kind(tid) == Kind::Cancels; })) return 0;
+  // Live, 2026-12-23: 6 of 13 such visits lost, 24 of 199 elsewhere. Starts at a half, follows the Mine's own.
+  double lost = (p.lost + 1.0) / (p.tries + 2.0);
+  return std::min(kVisitS * lost / (1 - lost), kMostS);
+}
+
 double MobBook::resetChance() const {
   double all = kPriorResets, good = kPriorGathered;
   for (const auto& [tid, r] : records_) all += r.resets, good += r.resetGathered;
@@ -57,11 +75,15 @@ std::string MobBook::dump() const {
                                  {"lives_there", r.livesThere},
                                  {"resets", r.resets},
                                  {"reset_gathered", r.resetGathered}};
-  return json{{"version", 1}, {"mobs", mobs}}.dump(1) + "\n";
+  json mines = json::array();
+  for (const auto& [m, p] : places_)
+    mines.push_back({{"x", m.x}, {"z", m.z}, {"tid", m.tid}, {"guards", p.guards}, {"tries", p.tries}, {"lost", p.lost}});
+  return json{{"version", 1}, {"mobs", mobs}, {"mines", mines}}.dump(1) + "\n";
 }
 
 bool MobBook::parse(std::string_view text) {
   records_.clear();
+  places_.clear();
   try {
     auto j = json::parse(text);
     if (j.at("version") != 1) return false;
@@ -71,7 +93,13 @@ bool MobBook::parse(std::string_view text) {
           Record{m.at("cancels").get<int>(),     m.at("borne").get<int>(),         m.at("lost_sum").get<int>(),
                  m.at("lost_max").get<int>(),    m.at("farthest_m").get<double>(), m.at("homes").get<int>(),
                  m.at("lives_there").get<int>(), m.at("resets").get<int>(),        m.at("reset_gathered").get<int>()};
+    std::map<MapKey, Place> places;
+    if (j.contains("mines"))  // absent in the first books
+      for (const auto& m : j["mines"])
+        places[{m.at("x").get<int>(), m.at("z").get<int>(), m.at("tid").get<std::uint32_t>()}] =
+            Place{m.at("guards").get<std::set<std::uint32_t>>(), m.at("tries").get<int>(), m.at("lost").get<int>()};
     records_ = std::move(read);
+    places_ = std::move(places);
     return true;
   } catch (const std::exception&) {
     return false;
