@@ -190,3 +190,24 @@ TEST_CASE("route telemetry: ticks of a lasting effect are counted, not reported 
   CHECK(v["reason"] == "cancelled");
   CHECK(r.bus.named("route.attacked").size() == 1);
 }
+
+TEST_CASE("route telemetry: the hit that kills is in the visit, though the death is told first") {
+  Rig r;
+  r.tick(0, 0, 1000);
+  r.telemetry.observe("route.decision", decision("D1"));
+  r.telemetry.observe("host.died", json::object());
+  r.tick(0, 0, 0);
+  auto v = r.visit();
+  CHECK(v["outcome"] == "died");
+  CHECK(v["hp_lost"] == 1000);
+}
+
+TEST_CASE("route telemetry: what the patrol gathers is not the chosen Mine") {
+  Rig r;
+  r.tick(0, 0, 1000);
+  r.telemetry.observe("route.decision", decision("D1"));
+  r.telemetry.observe("route.fallback", {{"patrol", true}});
+  r.telemetry.observe("gathering.started", json::object());
+  r.telemetry.observe("gathering.gathered", json::object());
+  CHECK(r.visit()["outcome"] == "replaced");
+}

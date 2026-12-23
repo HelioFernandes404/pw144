@@ -132,3 +132,22 @@ TEST_CASE("rush: the end of the charge is told, and the user's own switch is not
   CHECK(r.event(2)["reason"] == "by_hand");
   CHECK_FALSE(r.rush.ours());
 }
+
+TEST_CASE("rush: refused it used no charge; asked for and stopped at once, it is still ours to switch off") {
+  RushRig r;
+  r.answers = false;
+  r.fly(250, 2000);
+  CHECK(r.rush.ours());  // no answer yet
+  r.s.on = true;         // it comes after the Route stopped
+  r.answers = true;
+  r.fly(0, 3000, "stopped");
+  CHECK(r.exec.last() == "rush off");
+  CHECK_FALSE(r.rush.ours());
+
+  RushRig no;
+  no.answers = false;
+  no.fly(250, 6000);
+  REQUIRE(no.bus.named("route.rush").size() == 1);
+  CHECK(no.event(0)["reason"] == "refused");
+  CHECK(no.event(0)["used_s"] == 0);
+}

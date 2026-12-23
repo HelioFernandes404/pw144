@@ -71,7 +71,9 @@ int boothBuyCommand(const Args& a) {
   auto sent = ask(acc, {{"type", "booth.open"}, {"owner", owner}});
   if (!sent.value("sent", false)) return print({{"error", "not sent (activity running, or not in world)"}});
   std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-  auto buy = ask(acc, {{"type", "booth.buy"}, {"tid", tid}, {"count", std::stoi(a.flag("count", "1"))}, {"max_price", limit}});
+  auto buy = ask(
+      acc,
+      {{"type", "booth.buy"}, {"owner", owner}, {"tid", tid}, {"count", std::stoi(a.flag("count", "1"))}, {"max_price", limit}});
   if (buy.value("sent", false)) {
     std::this_thread::sleep_for(std::chrono::milliseconds(2000));
     buy["money_after"] = ask(acc, {{"type", "booth.read"}}).value("money", -1);

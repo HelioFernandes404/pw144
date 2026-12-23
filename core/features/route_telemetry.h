@@ -56,6 +56,7 @@ class RouteTelemetry {
   const platform::Clock& clock_;
   std::optional<Visit> visit_;
   std::vector<Visit> done_;
+  bool died_ = false;
   std::optional<platform::Vec3> last_;
   std::optional<int> lastHp_;
   DamageTicks ticks_;

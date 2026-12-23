@@ -55,7 +55,8 @@ class RouteMemory {
   LoadResult load(const std::filesystem::path& path);
   bool save(const std::filesystem::path& path) const;  // false: not written (never throws)
   // Learns every events-*.jsonl of the folder, oldest first; bad lines are skipped. Events read.
-  std::size_t replay(const std::filesystem::path& logDir);
+  // nullopt: a log could not be read, the memory is not whole.
+  std::optional<std::size_t> replay(const std::filesystem::path& logDir);
 
  private:
   using Cell = std::pair<int, int>;

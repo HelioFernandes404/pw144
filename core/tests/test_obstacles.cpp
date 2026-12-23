@@ -115,6 +115,10 @@ TEST_CASE("flight: round a tower when faster than over it, over it when not") {
   CHECK(std::abs(via->z) >= 30);
   CHECK(features::highestGround(ground, {0, 0}, *via) == 200);
   CHECK_FALSE(features::wayAround(flat, cost, {0, 0}, 225, {200, 0}, 200));
+  int asked = 0;  // inside a tick, for every Mine: level ground must not be searched for a way round
+  auto counted = [&](float, float) { return ++asked, std::optional(200.0F); };
+  CHECK_FALSE(features::wayAround(counted, cost, {0, 0}, 225, {1000, 0}, 200));
+  CHECK(asked < 1500);
   // A wall of 1 km: climbing is the only way.
   auto wall = features::withObstacles(
       flat, [](float x, float z) { return std::abs(x - 100) < 5 && std::abs(z) < 500 ? std::optional(240.0F) : std::nullopt; });

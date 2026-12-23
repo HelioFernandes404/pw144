@@ -339,6 +339,7 @@ class GatheringEngine {
   std::vector<Point2> safeZones_;
   std::optional<Hide> hide_;
   std::optional<std::uint32_t> killer_;  // hide from it once alive again
+  bool riseAgain_ = false;               // a pause cut the climb away from the monsters: start it again
   std::int64_t runMs_ = -1'000'000;
   Guards guards_;
   MobBook ownBook_;

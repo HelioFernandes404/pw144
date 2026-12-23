@@ -107,6 +107,12 @@ void GatherActivity::startMobBook() {
   });
 }
 
+void GatherActivity::shutdown() {
+  gathering_.stop();
+  telemetry_.flush();  // no tick after this one: the last visit
+  if (rush_.ours()) s_.exec.rushFly(false);
+}
+
 void GatherActivity::rush(const World& w, bool blocked) {
   using Phase = features::GatheringEngine::Phase;
   auto phase = gathering_.phase();

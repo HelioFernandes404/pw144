@@ -1,8 +1,11 @@
 #include "game/pck.h"
 
+#include <unistd.h>
 #include <catch_amalgamated.hpp>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 
 using namespace tcg;
 
@@ -35,4 +38,18 @@ TEST_CASE("replace keeps old entries and adds/overrides new ones") {
     CHECK(again.read(*again.find(game::toLower(e0.path))) == pck.read(e0));
   CHECK(std::filesystem::file_size(out) > std::filesystem::file_size(original));
   std::filesystem::remove(out);
+}
+
+TEST_CASE("a pck cut short is refused, never read past its end") {
+  std::filesystem::path original = std::filesystem::path(TCG_SOURCE_DIR) / "The Classic PW 1.4.4" / "configs.pck";
+  if (!std::filesystem::exists(original)) SKIP("original configs.pck not available");
+  std::ifstream in(original, std::ios::binary);
+  std::string all((std::istreambuf_iterator<char>(in)), {});
+  auto cut = std::filesystem::temp_directory_path() / ("tcg-cut-" + std::to_string(::getpid()) + ".pck");
+  for (std::size_t gone : {std::size_t{1}, std::size_t{100}, std::size_t{5000}}) {  // from before the trailer
+    auto keep = all.size() - 272;
+    std::ofstream(cut, std::ios::binary) << all.substr(0, keep - gone) << all.substr(keep);
+    CHECK_THROWS(game::Pck(cut));
+  }
+  std::filesystem::remove(cut);
 }

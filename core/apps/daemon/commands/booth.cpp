@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <memory>
 #include <set>
 #include <vector>
 
@@ -12,15 +13,21 @@ namespace tcg::daemon {
 using nlohmann::json;
 
 namespace {
-void addBuying(CommandTable& table, const Services& s, const Busy& busy) {
+void addBuying(CommandTable& table, const Services& s, const Busy& busy, const std::shared_ptr<std::uint32_t>& opened) {
   // buy from the open booth, never above max_price a unit
-  table["booth.buy"] = [s, busy](const Command& c, const World& w) -> Reply {
+  table["booth.buy"] = [s, busy, opened](const Command& c, const World& w) -> Reply {
     const auto& req = c.req;
     json out{{"type", "booth.buy"}, {"sent", false}};
     const auto* host = w.host();
+    // The crc vouches for the list: read around it, a booth that changed meanwhile is not bought from.
+    auto before = host ? w.reader().boothCrc(*host) : std::nullopt;
     auto booth = host ? w.reader().otherBooth(*host) : std::nullopt;
     auto crc = host ? w.reader().boothCrc(*host) : std::nullopt;
     auto money = host ? w.reader().money(*host) : std::nullopt;
+    if (auto owner = req.value("owner", std::uint32_t{0}); (owner && owner != *opened) || before != crc) {
+      out["error"] = "another booth was opened, or this one changed: nothing bought";
+      return out;
+    }
     if (!booth || !crc || !money || busy()) {
       out["error"] = busy() ? "activity running" : "unreadable";
       return out;
@@ -66,15 +73,17 @@ void addBuying(CommandTable& table, const Services& s, const Busy& busy) {
 }  // namespace
 
 void addBoothCommands(CommandTable& table, const Services& s, const Busy& busy) {
-  addBuying(table, s, busy);
+  auto opened = std::make_shared<std::uint32_t>(0);  // the owner last asked for
+  addBuying(table, s, busy, opened);
   // a player booth: the NPC hello on its owner (re/notes/booth.md)
-  table["booth.open"] = [s, busy](const Command& c, const World&) -> Reply {
+  table["booth.open"] = [s, busy, opened](const Command& c, const World&) -> Reply {
     const auto& req = c.req;
     auto owner = req.value("owner", std::uint32_t{0});
     bool sent = owner != 0 && !busy();
     if (sent) {
       s.exec.dialogCommand("Win_PShop2", "IDCANCEL");  // the booth open now: it holds the character still
       sent = s.exec.npcHello(owner);
+      *opened = owner;
     }
     return json{{"type", "booth.open"}, {"sent", sent}};
   };

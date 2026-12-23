@@ -26,8 +26,8 @@ class RushFlight {
       : minM_(minM), exec_(executor), bus_(bus), clock_(clock) {}
 
   void tick(const Look& l);
-  // On, and switched on here: not by the user's hand.
-  bool ours() const { return ours_; }
+  // On, or asked to be, and switched on here: not by the user's hand.
+  bool ours() const { return ours_ || asked_ == true; }
 
  private:
   bool standsStill(const platform::Vec3& p);

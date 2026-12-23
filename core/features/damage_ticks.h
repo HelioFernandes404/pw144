@@ -23,6 +23,8 @@ class DamageTicks {
     return tick;
   }
 
+  void clear() { seen_.clear(); }
+
  private:
   struct Loss {
     std::int64_t ms;

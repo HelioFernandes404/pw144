@@ -20,7 +20,7 @@ class GatherActivity final : public Activity {
   void describe(nlohmann::json& status) const override;
   bool drivesCharacter() const override { return wanted_; }
   bool takeRelogRequest() override { return gathering_.takeRelogRequest(); }
-  void shutdown() override { gathering_.stop(); }
+  void shutdown() override;
 
  private:
   // The server's Mine list around the Route, asked for every map_refresh_ms (nullopt: stale).

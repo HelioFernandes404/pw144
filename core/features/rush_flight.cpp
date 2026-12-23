@@ -33,7 +33,8 @@ bool RushFlight::standsStill(const platform::Vec3& p) {
 
 void RushFlight::emit(const game::RushFly& s, double leftM, bool on, const char* reason) {
   double charge = s.chargeMs / 1000.0;
-  bus_.emit(ev::RouteRush{on, reason, round1(leftM), round1(charge), on ? 0.0 : round1(chargeAtOnMs_ / 1000.0 - charge)});
+  bus_.emit(ev::RouteRush{on, reason, round1(leftM), round1(charge),
+                          wasOn_ || !chargeAtOnMs_ ? 0.0 : round1(chargeAtOnMs_ / 1000.0 - charge)});
 }
 
 void RushFlight::confirm(const game::RushFly& s, double leftM) {
@@ -46,6 +47,7 @@ void RushFlight::confirm(const game::RushFly& s, double leftM) {
   ours_ = on && ours;
   asked_.reset();
   tries_ = 0;
+  if (!on) chargeAtOnMs_ = 0;
 }
 
 void RushFlight::send(bool on, const char* reason) {

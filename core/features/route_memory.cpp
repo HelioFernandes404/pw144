@@ -263,17 +263,20 @@ bool RouteMemory::save(const fs::path& path) const {
   return !ec;
 }
 
-std::size_t RouteMemory::replay(const fs::path& logDir) {
+std::optional<std::size_t> RouteMemory::replay(const fs::path& logDir) {
   std::vector<fs::path> files;
   std::error_code ec;
+  if (!fs::exists(logDir, ec) && !ec) return 0;  // nothing recorded yet
   for (fs::directory_iterator it(logDir, ec), end; !ec && it != end; it.increment(ec)) {
     auto name = it->path().filename().string();
     if (name.rfind("events-", 0) == 0 && it->path().extension() == ".jsonl") files.push_back(it->path());
   }
+  if (ec) return std::nullopt;
   std::sort(files.begin(), files.end());  // the date is in the name
   std::size_t events = 0;
   for (const auto& file : files) {
     std::ifstream in(file);
+    if (!in) return std::nullopt;
     for (std::string line; std::getline(in, line);) {
       auto e = json::parse(line, nullptr, false);
       if (!e.is_object()) continue;
@@ -282,6 +285,7 @@ std::size_t RouteMemory::replay(const fs::path& logDir) {
       ++events;
       observe(textOf(e, "event"), e, *at);
     }
+    if (in.bad()) return std::nullopt;
   }
   return events;
 }

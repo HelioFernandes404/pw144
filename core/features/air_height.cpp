@@ -89,6 +89,9 @@ std::optional<Point2> wayAround(const GroundHeight& ground, const AirCost& cost,
   double dx = to.x - from.x, dz = to.z - from.z, len = std::hypot(dx, dz);
   auto straight = airSeconds(ground, cost, from, fromY, {to}, toY);
   if (!straight || len < 2 * kStepM) return std::nullopt;
+  // No way round is quicker than a level flight at this distance: most ways end here, without looking.
+  double least = 2 * cost.legS + (len + std::fabs(toY - fromY)) / cost.speedMps;
+  if (*straight - minGainS <= least) return std::nullopt;
   // The highest place on the way.
   double peakT = 0, peak = -1e9;
   int steps = static_cast<int>(std::ceil(len / kStepM));

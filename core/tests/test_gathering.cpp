@@ -224,7 +224,7 @@ TEST_CASE("area mode: none available -> waits at the first to respawn, gathers w
   r.entry(-20, 0, 3074, 90'000);
   r.engine->start();
   r.tick();
-  REQUIRE(r.engine->phase() == Phase::Waiting);
+  REQUIRE(r.engine->phase() == Phase::Planning);  // none to go to
   CHECK(r.bus.named("route.target_chosen")[0].fields["tid"] == 3079);
   r.tick();
   CHECK(r.exec.last() == "moveto 30 0");
@@ -1343,4 +1343,68 @@ TEST_CASE("flee_players: killed by a known attacker, it hides once alive again")
   r.step();
   CHECK(r.engine->phase() == Phase::Hiding);
   CHECK(r.engine->status()["dangers"].get<int>() == dangers);
+}
+
+TEST_CASE("flee_players: struck with no Mine to go to, it rises out of the way") {
+  HuntedRig r(false);
+  r.action.kind = game::ActionKind::Idle;
+  r.mines.clear();
+  r.map->at(0).remainingMs = 600'000;
+  r.step(8);
+  REQUIRE(r.engine->phase() == Phase::Planning);  // none to go to
+  r.players = {{333968, {60, 203, 0}, HuntedRig::kSelf}};
+  r.hp = 4000;
+  r.step();
+  CHECK(r.engine->phase() == Phase::Evading);
+}
+
+TEST_CASE("a pause or a lost map list does not end the climb away from the monsters") {
+  bool pause = GENERATE(true, false);
+  GuardRig r(80);
+  r.attack();
+  r.step();
+  REQUIRE(r.engine->phase() == Phase::Evading);
+  if (pause) {
+    r.engine->setPaused(true);
+    r.step(4);
+    r.engine->setPaused(false);
+    r.exec.log.clear();
+    r.step();
+    CHECK(std::count(r.exec.log.begin(), r.exec.log.end(), "takeoff") == 1);
+  } else {
+    r.clock.advance(250);
+    r.engine->tick({r.host, r.action, r.mines, std::nullopt, r.motion, r.hp, r.maxHp, {}, {}, GuardRig::kSelf});
+  }
+  CHECK(r.engine->phase() == Phase::Evading);
+}
+
+TEST_CASE("the same loss of HP across a pause is no tick of a lasting effect") {
+  GuardRig r(300);
+  r.action.kind = game::ActionKind::Gathering;
+  r.step(2);
+  r.hp = 4700;
+  r.step(4);
+  r.engine->setPaused(true);
+  r.step(4);
+  r.engine->setPaused(false);
+  r.step(3);
+  r.hp = 4400;  // 3 s after the first
+  r.step();
+  r.action.kind = game::ActionKind::Idle;
+  r.step(6);
+  REQUIRE(r.bus.named("route.evade").size() == 1);
+  CHECK(r.evade(0)["reason"] == "cancelled");
+}
+
+TEST_CASE("a Mine table unreadable to the end of the try is no gathered Mine") {
+  GuardRig r(300);
+  r.action.kind = game::ActionKind::Gathering;
+  r.step(2);
+  r.action.kind = game::ActionKind::Idle;
+  for (int i = 0; i < 260; ++i) {
+    r.clock.advance(500);
+    r.engine->tick({r.host, r.action, std::nullopt, r.map, r.motion, r.hp, r.maxHp, {}, {}, GuardRig::kSelf});
+  }
+  CHECK(r.bus.named("gathering.gathered").empty());
+  CHECK(r.bus.named("gathering.failed").at(0).fields["reason"] == "gather_timeout");
 }

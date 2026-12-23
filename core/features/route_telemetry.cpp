@@ -80,7 +80,9 @@ void RouteTelemetry::observe(std::string_view event, const json& f) {
   } else if (event == ev::RouteMineGone::kName) {
     close("gone", f.value("reason", ""));
   } else if (event == ev::HostDied::kName) {
-    close("died", "");
+    died_ = true;  // closed in flush(): the fatal hit is counted by this tick, after the event
+  } else if (event == ev::RouteFallback::kName) {
+    if (!visit_->gatherMs) close("replaced", "patrol");  // what the patrol gathers is another Mine
   } else if (event == ev::RouteSessionEnded::kName) {
     close("stopped", f.value("reason", ""));
   } else if (event == ev::ChallengeOpened::kName) {
@@ -117,6 +119,7 @@ void RouteTelemetry::close(const std::string& outcome, const std::string& reason
 }
 
 void RouteTelemetry::flush() {
+  if (std::exchange(died_, false)) close("died", "");
   for (const auto& v : done_) {
     auto arrivedMs = v.gatherMs ? v.gatherMs : v.endMs;
     bus_.emit(ev::RouteVisit{v.sessionId,

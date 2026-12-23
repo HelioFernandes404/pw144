@@ -108,15 +108,19 @@ Pck::Pck(const std::filesystem::path& file) : file_(file), in_(file, std::ios::b
   std::uint32_t count = u32at(trailer_, kTrailer - 8);
   if (u32at(trailer_, kTrailer - 4) != kVersion) throw std::runtime_error("pck: unsupported version");
   tableStart_ = u32at(trailer_, 8) ^ kKey1;
+  if (tableStart_ > size_ - kTrailer) throw std::runtime_error("pck: table beyond the file");
   auto table = readAt(tableStart_, static_cast<std::size_t>(size_ - kTrailer - tableStart_));
   std::size_t pos = 0;
   for (std::uint32_t i = 0; i < count; ++i) {
+    if (table.size() - pos < 8) throw std::runtime_error("pck: table cut short");
     std::uint32_t len = u32at(table, pos) ^ kKey1;
     if (len != (u32at(table, pos + 4) ^ kKey2)) throw std::runtime_error("pck: entry size check failed");
+    if (len > table.size() - pos - 8) throw std::runtime_error("pck: table cut short");
     PckEntry e;
     e.block.assign(table.begin() + static_cast<std::ptrdiff_t>(pos), table.begin() + static_cast<std::ptrdiff_t>(pos + 8 + len));
     auto rec =
         len < kRecord ? inflate(e.block.data() + 8, len, kRecord) : std::vector<std::byte>(e.block.begin() + 8, e.block.end());
+    if (rec.size() < kRecord) throw std::runtime_error("pck: short entry");
     auto nul = std::find(rec.begin(), rec.begin() + kPathLen, std::byte{0});
     e.rawPath.assign(reinterpret_cast<const char*>(rec.data()), static_cast<std::size_t>(nul - rec.begin()));
     e.path = gbkToUtf8(e.rawPath);

@@ -18,6 +18,9 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 - `[route] watch_monsters` (off by default): leaves before the hit when a monster at the Mine targets the character, and
   gives the Mine up; `route.evade` has home. The mob book (`runs/account-N/mob-book.json`) learns which kinds cancel a gather: hits of the
   others are borne to the end; event `route.mob_hit`.
+- Fixed after a review of the Route (each with a test): struck by a player while waiting it stayed there; a pause or a lost map list ended the climb
+  away from monsters; an unreadable Mine table counted as a gathered Mine; the fatal hit was missing from `route.visit`; the search for a way round
+  ran on level ground too; `route-seed` could save half a memory; a cut `.pck` was read past its end; `booth-buy` checks the booth is still the same.
 - Route: a gather left while it runs is ended on the server first (Payload verb `cancelgather`), so the climb no longer stalls; 30 s in the
   same place with somewhere to go: a new login (`route.stuck`).
 - `[route] yield_to_players` (off by default): a Mine another player stands at, or reaches first, is left to them at
