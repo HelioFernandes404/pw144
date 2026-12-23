@@ -29,12 +29,13 @@ TEST_CASE("planBoothSale fills each wanted entry from our stacks, never a stack 
 TEST_CASE("planBoothBuy: the cheapest stack within the price, the stock and the money") {
   game::Booth b;
   b.selling = {{0, 5639, 300, 990}, {1, 5639, 4, 970}, {2, 11208, 9, 500}, {3, 5639, 50, 0}};
-  auto cheap = features::planBoothBuy(b, 5639, 10, 1000, 1'000'000);
+  auto cheap = features::planBoothBuy(b, 5639, 4, 1000, 1'000'000);
   REQUIRE(cheap);
   CHECK(cheap->boothSlot == 1);
   CHECK(cheap->count == 4);
+  CHECK(features::planBoothBuy(b, 5639, 10, 1000, 1'000'000)->boothSlot == 0);  // the cheaper stack holds 4
   CHECK(cheap->price == 970);
-  CHECK(features::planBoothBuy(b, 5639, 3, 980, 2000)->count == 2);  // the money of two
+  CHECK_FALSE(features::planBoothBuy(b, 5639, 3, 980, 2000));        // the money of two
   CHECK_FALSE(features::planBoothBuy(b, 5639, 10, 900, 1'000'000));  // too dear
   CHECK_FALSE(features::planBoothBuy(b, 5639, 10, 1000, 500));
   CHECK_FALSE(features::planBoothBuy(b, 77, 10, 1000, 1'000'000));

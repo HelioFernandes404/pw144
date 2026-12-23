@@ -224,7 +224,7 @@ TEST_CASE("area mode: none available -> waits at the first to respawn, gathers w
   r.entry(-20, 0, 3074, 90'000);
   r.engine->start();
   r.tick();
-  REQUIRE(r.engine->phase() == Phase::Planning);  // none to go to
+  REQUIRE(r.engine->phase() == Phase::Waiting);
   CHECK(r.bus.named("route.target_chosen")[0].fields["tid"] == 3079);
   r.tick();
   CHECK(r.exec.last() == "moveto 30 0");

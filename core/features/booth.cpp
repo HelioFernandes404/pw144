@@ -29,8 +29,7 @@ std::optional<BoothBuy> planBoothBuy(const game::Booth& booth, std::uint32_t tid
   std::optional<BoothBuy> best;
   for (const auto& i : booth.selling) {
     if (i.tid != tid || i.price <= 0 || i.price > maxPrice || (best && i.price >= best->price)) continue;
-    int n = static_cast<int>(std::min<std::int64_t>({count, i.count, money / i.price}));
-    if (n > 0) best = BoothBuy{i.slot, n, i.price};
+    if (count > 0 && i.count >= count && std::int64_t{count} * i.price <= money) best = BoothBuy{i.slot, count, i.price};
   }
   return best;
 }

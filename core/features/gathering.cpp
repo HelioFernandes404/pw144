@@ -229,9 +229,9 @@ void GatheringEngine::tick(const WorldView& view) {
   if (usable == patrolMode_) {
     patrolMode_ = !usable;
     bus_.emit(ev::RouteFallback{sessionId_, patrolMode_, patrolMode_ ? "map list unavailable" : "map list back"});
-    if (!target_ && phase_ != Phase::Evading) {
+    if (!target_) {
       plan_.reset();
-      phase_ = idlePhase();
+      if (phase_ != Phase::Evading) phase_ = idlePhase();
       lastMoveMs_ = 0;
     }
   }

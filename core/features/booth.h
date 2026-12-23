@@ -25,7 +25,7 @@ std::vector<BoothSale> planBoothSale(const game::Booth& booth, const std::vector
 struct BoothBuy {
   int boothSlot = 0, count = 0, price = 0;  // price per unit
 };
-// The cheapest stack of tid on sale at up to maxPrice a unit; count is cut to what that stack and the money allow.
+// The cheapest stack of tid on sale at up to maxPrice a unit that holds count of them, with the money for all: count or nothing.
 std::optional<BoothBuy> planBoothBuy(const game::Booth& booth, std::uint32_t tid, int count, int maxPrice, std::int64_t money);
 
 }  // namespace tcg::features
