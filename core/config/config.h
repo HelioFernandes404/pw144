@@ -40,9 +40,13 @@ struct AccountConfig {
   std::filesystem::path skillTable;  // re/data/skills.jsonl under the repository root
   std::filesystem::path runDir;      // events, snapshots, incidents
   std::filesystem::path socketPath;
+  std::filesystem::path routeMemoryPath() const { return runDir / "route-memory.json"; }
   std::uint64_t incidentCapBytes = 100ull << 30;
   int retentionDays = 30;
   std::int64_t noGatheringIncidentMs = 5 * 60'000;
+
+  // [world] obstacles: flights know buildings and rocks (runs/shared/obstacles-world.bin).
+  bool worldObstacles = false;
 
   // [market] sell: material tids worth selling to player buy shops (tcg market --buying).
   std::vector<std::uint32_t> marketSell;

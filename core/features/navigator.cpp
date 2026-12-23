@@ -146,6 +146,7 @@ bool Navigator::teleportTick(const NavView& v) {
 
 void Navigator::startFlight(const platform::Vec3& from) {
   flightPlan_.goal = {goal_.x, dest_.y, goal_.z};
+  if (c_.shapeFlight && flightPlan_.cruiseY <= 0) c_.shapeFlight(flightPlan_, from);
   flight_.start(flightPlan_, from);
 }
 
@@ -161,6 +162,11 @@ void Navigator::flightTick(const NavView& v) {
     case FlightController::Result::Arrived:
       if (flightPlan_.landAtEnd)
         bus_.emit(ev::NavFlyLanded{purpose_, static_cast<int>(clock_.monoMs() - startMs_), flight_.cruiseY()});
+      // Landed beside a roof (shapeFlight): the last metres on foot.
+      if (game::distance2d(flightPlan_.goal, goal_) > c_.arriveM) {
+        flyDisabled_ = true;
+        return walkToGoal(p);
+      }
       return arrived(recoveries_ + 1);
     case FlightController::Result::Failed:
       flyDisabled_ = true;

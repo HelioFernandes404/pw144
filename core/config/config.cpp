@@ -243,9 +243,11 @@ void readRouteShapes(const toml::table& r, AccountConfig& c) {
 
 void readRoute(const toml::table& doc, AccountConfig& c) {
   auto& r = section(doc, "route", true);
-  onlyKeys(r, "route",
-           {"radius_m", "categories", "weights", "mines", "area", "waypoints", "map_refresh_s", "fly_min_m", "fly_altitude_m",
-            "fly_clearance_m", "evade_hover_s", "evade_retries", "stay_airborne", "trails", "avoid", "dangers"});
+  onlyKeys(
+      r, "route",
+      {"radius_m",       "categories",     "weights",         "mines",         "area",          "waypoints",   "map_refresh_s",
+       "fly_min_m",      "fly_altitude_m", "fly_clearance_m", "evade_hover_s", "evade_retries", "evade_hp",    "yield_to_players",
+       "watch_monsters", "stay_airborne",  "trails",          "avoid",         "dangers",       "route_memory"});
   c.route.flyMinM = opt<double>(r, "route", "fly_min_m", c.route.flyMinM);
   if (c.route.flyMinM != 0 && (c.route.flyMinM < 10 || c.route.flyMinM > 5000)) bad("route", "fly_min_m must be 0 or 10..5000");
   c.route.flyAltitudeM = opt<double>(r, "route", "fly_altitude_m", c.route.flyAltitudeM);
@@ -259,12 +261,20 @@ void readRoute(const toml::table& doc, AccountConfig& c) {
     bad("route", "fly_clearance_m must be 0 (off) or 10..300");
   if (c.route.flyClearanceM > 0 && !c.route.stayAirborne) bad("route", "fly_clearance_m needs stay_airborne");
   c.route.evadeMax = static_cast<int>(opt<std::int64_t>(r, "route", "evade_retries", c.route.evadeMax));
+  c.route.evadeHp = opt<double>(r, "route", "evade_hp", c.route.evadeHp);
+  if (c.route.evadeHp < 0 || c.route.evadeHp > 0.9) bad("route", "evade_hp must be 0..0.9");
+  if (c.route.evadeHp > 0 && c.route.evadeHoverMs <= 0) bad("route", "evade_hp needs evade_hover_s");
   if (c.route.evadeMax < 0 || c.route.evadeMax > 5) bad("route", "evade_retries must be 0..5");
   if (c.route.stayAirborne && c.route.flyMinM <= 0) bad("route", "stay_airborne needs fly_min_m (flight)");
   c.route.radiusM = opt<double>(r, "route", "radius_m", c.route.radiusM);
   if (c.route.radiusM < 3 || c.route.radiusM > 100) bad("route", "radius_m must be 3..100");
   c.route.mapRefreshMs = opt<std::int64_t>(r, "route", "map_refresh_s", c.route.mapRefreshMs / 1000) * 1000;
   if (c.route.mapRefreshMs < 5000 || c.route.mapRefreshMs > 600'000) bad("route", "map_refresh_s must be 5..600");
+  c.route.yieldToPlayers = opt<bool>(r, "route", "yield_to_players", c.route.yieldToPlayers);
+  c.route.watchMonsters = opt<bool>(r, "route", "watch_monsters", c.route.watchMonsters);
+  if (c.route.watchMonsters && c.route.evadeHoverMs <= 0) bad("route", "watch_monsters needs evade_hover_s");
+  c.route.useMemory = opt<bool>(r, "route", "route_memory", c.route.useMemory);
+  if (c.route.useMemory && !r["area"]) bad("route", "route_memory needs an area (Mines of the map list)");
   readRouteMines(r, c);
   readRouteShapes(r, c);
 }
@@ -361,6 +371,12 @@ void readMarket(const toml::table& doc, AccountConfig& c) {
     }
 }
 
+void readWorld(const toml::table& doc, AccountConfig& c) {
+  auto& w = section(doc, "world", false);
+  onlyKeys(w, "world", {"obstacles"});
+  c.worldObstacles = opt<bool>(w, "world", "obstacles", c.worldObstacles);
+}
+
 void readObservability(const toml::table& doc, const fs::path& root, AccountConfig& c) {
   auto& o = section(doc, "observability", false);
   onlyKeys(o, "observability", {"run_dir", "incident_cap_gb", "retention_days", "no_gathering_incident_s"});
@@ -381,7 +397,8 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   } catch (const toml::parse_error& e) {
     bad(file.string(), std::string(e.description()));
   }
-  onlyKeys(doc, file.string(), {"account", "client", "route", "farm", "session", "challenge", "observability", "market", "tk"});
+  onlyKeys(doc, file.string(),
+           {"account", "client", "route", "farm", "session", "challenge", "observability", "market", "tk", "world"});
   AccountConfig c;
   readAccount(doc, c);
   readClient(doc, root, c);
@@ -391,6 +408,7 @@ AccountConfig loadAccount(const fs::path& file, const fs::path& root) {
   readChallenge(doc, c);
   readTk(doc, c);
   readMarket(doc, c);
+  readWorld(doc, c);
   readObservability(doc, root, c);
   return c;
 }

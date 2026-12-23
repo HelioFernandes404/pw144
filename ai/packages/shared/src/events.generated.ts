@@ -536,7 +536,31 @@ export interface QuestTargetChosen {
   distance_m: number;
 }
 
-/** Attacked on the ground during a Route: the character flies up, hovers until the monster gives up (hover_s), then lands and goes back to the Mine. */
+/** The character was hit on the Route (ticks of a lasting effect are only counted, in route.visit): where, on the way or at the Mine, and the nearest monsters within 40 m (tid, level, distance_m, above_m), suspects and not proven attackers. At most one every 3 s. monsters_read false = the monster table could not be read. */
+export interface RouteAttacked {
+  decision_id: string;
+  place: string;
+  x: number;
+  y: number;
+  z: number;
+  hp: number;
+  lost: number;
+  monsters_read: boolean;
+  monsters_near: number;
+  monsters: unknown;
+}
+
+/** Why this Mine: where the character was ([x, y, z]), the chosen Mine with its expected seconds, how many Mines of the Route were in each state (available, respawning, held = left alone for a while, danger = in a danger zone) and the nearest ones passed, each with its state and, when available, its expected seconds. */
+export interface RouteDecision {
+  session_id: string;
+  decision_id: string;
+  from: unknown;
+  chosen: unknown;
+  counts: unknown;
+  nearest: unknown;
+}
+
+/** Attacked on the ground during a Route: the character flies up, hovers until the monster gives up (hover_s), then lands and goes back to the Mine. reason: hit, cancelled (the hit ended the gather), low_hp, targeted (left before the hit) or guarded (back from the wait, the monster still stands there). home: where its attackers live, near or far from the Mine, or unknown. back: it waits up there and tries the Mine again; false: given up. next_s: expected seconds of the best other Mine then (999: none), weighed against the wait. */
 export interface RouteEvade {
   session_id: string;
   tid: number;
@@ -544,6 +568,10 @@ export interface RouteEvade {
   hp: number;
   lost: number;
   evades: number;
+  reason: string;
+  home: string;
+  back: boolean;
+  next_s: number;
 }
 
 /** The server's map list became unavailable or came back; patrol mode on or off. */
@@ -553,7 +581,15 @@ export interface RouteFallback {
   reason: string;
 }
 
-/** A planned Mine was dropped: not there on arrival (not_there), taken by someone (taken) or not reached in time (unreachable). */
+/** The Route Memory was read at start (result: loaded, missing or corrupt; the last two start empty). gathers and attacks are faded by age. */
+export interface RouteMemoryLoaded {
+  result: string;
+  cells: number;
+  gathers: number;
+  attacks: number;
+}
+
+/** A planned Mine was dropped: not there on arrival (not_there), taken by someone (taken), left to another player (rival) or not reached in time (unreachable). */
 export interface RouteMineGone {
   session_id: string;
   tid: number;
@@ -561,6 +597,57 @@ export interface RouteMineGone {
   x: number;
   z: number;
   reason: string;
+}
+
+/** A hit during a gather and what it did: cancelled it or not. tid: the monster kind that had the character as target, distance_m and home seen from the Mine; attackers > 1: whose hit it was cannot be told, not learned. kind: what the kind counts as now (unknown under 3 hits, harmless, cancels). */
+export interface RouteMobHit {
+  tid: number;
+  lost: number;
+  cancelled: boolean;
+  distance_m: number;
+  home: string;
+  attackers: number;
+  kind: string;
+}
+
+/** End of a second try of a Mine after waiting up there for its monster to go home. */
+export interface RouteReset {
+  session_id: string;
+  tid: number;
+  monster: number;
+  gathered: boolean;
+}
+
+/** The Route Memory changed the Mine choice: the Mine chosen (tid, x, z) and the one that would have been chosen without it (passed_*). seconds = travel and gathering, extra_s = seconds expected lost to attacks per Mine at that place, passed_visits = faded visits behind its risk. */
+export interface RouteRiskAvoided {
+  session_id: string;
+  tid: number;
+  x: number;
+  z: number;
+  seconds: number;
+  risk_pct: number;
+  extra_s: number;
+  passed_tid: number;
+  passed_x: number;
+  passed_z: number;
+  passed_seconds: number;
+  passed_risk_pct: number;
+  passed_extra_s: number;
+  passed_visits: number;
+}
+
+/** A Mine left to another player: standing at it, or arriving before us. player_m: from the player to the Mine; player_s, our_s: seconds to it (0 when standing). The visit ends with reason rival. */
+export interface RouteRival {
+  session_id: string;
+  tid: number;
+  x: number;
+  z: number;
+  kind: string;
+  player: number;
+  player_m: number;
+  player_s: number;
+  our_m: number;
+  our_s: number;
 }
 
 /** A Route Session ended. */
@@ -589,6 +676,30 @@ export interface RouteTargetChosen {
   distance_m: number;
   remaining_s: number;
   available: number;
+}
+
+/** One try of a chosen Mine, from the decision to its end. outcome: gathered, attacked, failed, gone, died, stopped, replaced (chosen anew on the way). available false = it was respawning when chosen, so the time holds a wait. moved_m: metres really flown or walked; travel_s until the gather approach began, gather_s from there; hits, ticks (of a lasting effect) and hp_lost over the whole visit; after attacked, reason is why it left (hit, cancelled, low_hp); challenges > 0 = the time holds a Challenge. */
+export interface RouteVisit {
+  session_id: string;
+  decision_id: string;
+  tid: number;
+  x: number;
+  z: number;
+  outcome: string;
+  reason: string;
+  available: boolean;
+  from_x: number;
+  from_z: number;
+  distance_m: number;
+  moved_m: number;
+  expected_s: number;
+  total_s: number;
+  travel_s: number;
+  gather_s: number;
+  hits: number;
+  ticks: number;
+  hp_lost: number;
+  challenges: number;
 }
 
 /** The character reached a Route Waypoint (patrol fallback). */
@@ -695,6 +806,12 @@ export interface TkStopped {
   cycles: number;
 }
 
+/** [world] obstacles is on and the obstacle map was read at start (result: loaded, missing or corrupt; the last two fly on terrain heights alone). */
+export interface WorldObstaclesLoaded {
+  result: string;
+  cells: number;
+}
+
 export interface EventMap {
   "ai.call": AiCall;
   "ai.connected": AiConnected;
@@ -770,12 +887,20 @@ export interface EventMap {
   "quest.started": QuestStarted;
   "quest.stopped": QuestStopped;
   "quest.target_chosen": QuestTargetChosen;
+  "route.attacked": RouteAttacked;
+  "route.decision": RouteDecision;
   "route.evade": RouteEvade;
   "route.fallback": RouteFallback;
+  "route.memory_loaded": RouteMemoryLoaded;
   "route.mine_gone": RouteMineGone;
+  "route.mob_hit": RouteMobHit;
+  "route.reset": RouteReset;
+  "route.risk_avoided": RouteRiskAvoided;
+  "route.rival": RouteRival;
   "route.session_ended": RouteSessionEnded;
   "route.session_started": RouteSessionStarted;
   "route.target_chosen": RouteTargetChosen;
+  "route.visit": RouteVisit;
   "route.waypoint_reached": RouteWaypointReached;
   "route.waypoint_skipped": RouteWaypointSkipped;
   "session.disconnected": SessionDisconnected;
@@ -791,6 +916,7 @@ export interface EventMap {
   "tk.started": TkStarted;
   "tk.step": TkStep;
   "tk.stopped": TkStopped;
+  "world.obstacles_loaded": WorldObstaclesLoaded;
 }
 
 export type EventName = keyof EventMap;
@@ -870,12 +996,20 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "quest.started": "quest",
   "quest.stopped": "quest",
   "quest.target_chosen": "quest",
+  "route.attacked": "gathering",
+  "route.decision": "gathering",
   "route.evade": "gathering",
   "route.fallback": "gathering",
+  "route.memory_loaded": "gathering",
   "route.mine_gone": "gathering",
+  "route.mob_hit": "gathering",
+  "route.reset": "gathering",
+  "route.risk_avoided": "gathering",
+  "route.rival": "gathering",
   "route.session_ended": "gathering",
   "route.session_started": "gathering",
   "route.target_chosen": "gathering",
+  "route.visit": "gathering",
   "route.waypoint_reached": "gathering",
   "route.waypoint_skipped": "gathering",
   "session.disconnected": "session",
@@ -891,4 +1025,5 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "tk.started": "tk",
   "tk.step": "tk",
   "tk.stopped": "tk",
+  "world.obstacles_loaded": "nav",
 };

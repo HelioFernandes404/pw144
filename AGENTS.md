@@ -52,10 +52,13 @@ build/core/tcg prepare-client --account 1              # Client copy, patched + 
 build/core/tcgd --account 1 [--hours 24]               # Daemon: login, Route, Challenge, solver
 build/core/tcgd --account 1 --observe                  # read-only attach to a running Client
 build/core/tcg status | stats --hours 24 | relog | read-state --pid P | dump --pid P --out F
+build/core/tcg route-seed --account 2                  # Route Memory from the event logs ([route] route_memory = true)
+build/core/tcg world-obstacles                         # buildings and rocks of the map ([world] obstacles = true)
 build/core/tcg route-stop | route-start | farm-start | farm-stop | map-mines | map-request | move-to --x X --z Z
 build/core/tcg quest-start | quest-stop | quests                    # Auto Quest (level mode); active/finished tasks
 build/core/tcg tk-start | tk-stop                                  # TK (mode = "tk"; docs/design/phase-0.8-tk.md)
 build/core/tcg market --item TID[,TID...] [--buying] [--top N]   # shop search, best price first
+scripts/route-report --account 2 [--hours 24]          # Route analysis from the event logs: summary + runs/account-N/route.db
 scripts/re-serve                                       # Ghidra MCP server (.mcp.json "ghidra"); re/ghidra/README.md
 scripts/re re/ghidra/apply_symbols.py --write          # symbols.toml names into the Ghidra project
 ```

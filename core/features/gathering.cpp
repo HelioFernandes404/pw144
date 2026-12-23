@@ -9,6 +9,7 @@ using game::distance2d;
 namespace ev = tcg::events;
 
 namespace {
+constexpr std::int64_t kAttackerMs = 3000;  // had us as target this lately: the hit may be its
 double round1(double v) { return std::round(v * 10) / 10; }
 std::string nameOf(const game::MineInfo* info) { return info ? std::string(info->name) : std::string("?"); }
 }  // namespace
@@ -23,6 +24,17 @@ GatheringEngine::GatheringEngine(RouteConfig config, ActionExecutor& executor, o
   planner_.mineTids = c_.mineTids;
   if (c_.flyMinM > 0) planner_.gatherSeconds = c_.flyClearanceM > 0 ? c_.gatherOnlyS : c_.flyGatherS;
   planner_.travelSeconds = [this](Point2 from, Point2 to) { return travelSeconds(from, to); };
+  setMemory(c_.memory);
+}
+
+void GatheringEngine::setMemory(const RouteMemory* memory) {
+  c_.memory = memory;
+  planner_.placeSeconds = nullptr;
+  if (!memory && !c_.yieldToPlayers) return;
+  planner_.placeSeconds = [this](const MapCandidate& m) {
+    Point2 at{static_cast<double>(m.x), static_cast<double>(m.z)};
+    return (c_.memory ? c_.memory->at(m.x, m.z, clock_.epochMs()).extraS : 0) + rivals_.extraSeconds(at, clock_.monoMs());
+  };
 }
 
 // Along the course really flown: a Mine behind an avoid zone can be 229 m away and 1,700 m to fly
@@ -30,7 +42,7 @@ GatheringEngine::GatheringEngine(RouteConfig config, ActionExecutor& executor, o
 double GatheringEngine::travelSeconds(Point2 from, Point2 to) const {
   double straightM = std::hypot(to.x - from.x, to.z - from.z);
   if (!c_.nav || c_.flyMinM <= 0 || straightM <= c_.flyMinM) return straightM / planner_.walkSpeedMps;
-  auto path = airPath(c_.air, from, to);
+  auto path = course(from, to);
   auto mineY = c_.ground ? c_.ground(static_cast<float>(to.x), static_cast<float>(to.z)) : std::nullopt;
   if (c_.flyClearanceM <= 0 || !mineY)
     return c_.flyOverheadS + pathLengthM(from, path) / c_.flySpeedMps + static_cast<double>(path.size() - 1) * c_.flyLegS;
@@ -44,6 +56,23 @@ double GatheringEngine::travelSeconds(Point2 from, Point2 to) const {
     from = {p.x, p.z};
   }
   return seconds + std::max(0.0, y - *mineY) / c_.climbSpeedMps;
+}
+
+// Round the avoid zones along the drawn trails; when nothing was drawn in the way, round what is
+// slower to climb over.
+std::vector<AirPoint> GatheringEngine::course(Point2 from, Point2 to) const {
+  auto path = airPath(c_.air, from, to);
+  if (!c_.flyAround || !lowFlight() || path.size() != 1 || path[0].alt > 0) return path;
+  auto mineY = c_.ground ? c_.ground(static_cast<float>(to.x), static_cast<float>(to.z)) : std::nullopt;
+  if (!mineY) return path;
+  auto allowed = [&](Point2 via) {
+    // segmentClear lets a leg end inside a zone (a Mine can stand in one); a detour must not.
+    return std::none_of(c_.air.avoid.begin(), c_.air.avoid.end(), [&](const auto& zone) { return insidePolygon(zone, via); }) &&
+           segmentClear(c_.air, from, via) && segmentClear(c_.air, via, to);
+  };
+  AirCost cost{c_.flyClearanceM, c_.climbSpeedMps, c_.flyLegS};
+  if (auto via = wayAround(c_.ground, cost, from, hostY_, to, *mineY, allowed)) path.insert(path.begin(), {via->x, via->z, 0});
+  return path;
 }
 
 const char* GatheringEngine::phaseName(Phase p) {
@@ -135,6 +164,7 @@ void GatheringEngine::tick(const WorldView& view) {
   const auto* mines = minesFor(view);
   if (!mines) return;
   motion_ = view.motion;
+  list_ = view.mapList ? &*view.mapList : nullptr;
   hostY_ = view.host->position.y;
   // In the air outside a flight of ours (a cancelled flight, a relog mid-air): try to land a few
   // times; no Mine can be gathered from the air. A refused landing must not freeze the Route
@@ -158,6 +188,8 @@ void GatheringEngine::tick(const WorldView& view) {
   } else {
     landTries_ = 0;
   }
+  if (view.monsters) guards_.observe(*view.monsters, view.selfId, clock_.monoMs());
+  if (view.players) rivals_.observe(*view.players, clock_.monoMs());
   if (handleHit(view)) return;
 
   bool usable = view.mapList.has_value();
@@ -196,6 +228,7 @@ bool GatheringEngine::handleHit(const WorldView& view) {
     recovering_ = part < (recovering_ ? c_.recoverAbove : c_.recoverBelow);
   }
   if (lost <= 0) return false;
+  if (bear(view, lost)) return false;
   bool wasHigh = hitWithin(c_.highAfterHitMs);
   lastHitMs_ = clock_.monoMs();
   bool airborne = motion_ && motion_->env == 2;
@@ -219,8 +252,34 @@ bool GatheringEngine::handleHit(const WorldView& view) {
   if (!grounded || !busy || c_.evadeHoverMs <= 0 || !c_.nav) return false;
   if (!target_ && mustRise(view.host->position, {view.host->position.x, view.host->position.z}))
     return false;  // about to fly up; hit up there too, it gives the Mine up
-  evade(*view.host, *view.hp, lost);
+  bool low = c_.evadeHp > 0 && view.maxHp && *view.hp <= *view.maxHp * c_.evadeHp;
+  evade(*view.host, *view.hp, lost, low ? "low_hp" : "hit");
   return true;
+}
+
+bool GatheringEngine::bear(const WorldView& view, int lost) {
+  if (c_.evadeHp <= 0) return false;
+  bool tick = ticks_.add(lost, clock_.monoMs());
+  if (!view.host || !view.hp || !view.maxHp || *view.hp <= *view.maxHp * c_.evadeHp) return false;
+  if (tick) return true;
+  if (phase_ != Phase::Gathering || !target_) return false;
+  if (c_.watchMonsters && !target_->seenGather && !(view.action && view.action->kind == game::ActionKind::Gathering)) {
+    // On the way down: only a kind known to cancel, or an unknown one met far from the Mine, turns it back.
+    auto kind = attackersKind(*target_, kAttackerMs);
+    bool near = distance2d(view.host->position, target_->mine.position) <= c_.descentNearM;
+    return kind == MobBook::Kind::Harmless || (kind == MobBook::Kind::Unknown && near);
+  }
+  bool running = view.action && view.action->kind == game::ActionKind::Gathering;
+  if (!running && !target_->seenGather) return false;  // hit before the gather began
+  target_->hitMs = lastHitMs_ = clock_.monoMs();
+  target_->hitLost = lost;
+  target_->hitJudged = false;
+  return true;  // gather() sees whether it was cancelled
+}
+
+bool GatheringEngine::cancelledByHit(const Target& t) const {
+  return t.hitMs && t.actionEndMs && t.actionEndMs - t.hitMs <= c_.cancelWindowMs &&
+         clock_.monoMs() - t.actionEndMs >= c_.cancelConfirmMs;
 }
 
 // The next Mine was nearer than flyMinM, so no flight took it up, and it stood there "waiting up high"
@@ -255,7 +314,7 @@ std::set<MapKey> GatheringEngine::excluded() const {
 }
 
 void GatheringEngine::plan(const game::HostState& host, const std::vector<MapCandidate>& list) {
-  auto p = planNext(planner_, {host.position.x, host.position.z}, list, excluded());
+  auto p = planNext(planner_, {host.position.x, host.position.z}, list, heldFrom(list));
   if (!p) return;  // nothing in the Area yet: keep looking at the next list
   bool changed = !plan_ || keyOf(plan_->mine) != keyOf(p->mine) || plan_->available != p->available;
   plan_ = p;
@@ -265,10 +324,83 @@ void GatheringEngine::plan(const game::HostState& host, const std::vector<MapCan
   planProgressMs_ = planMs_;
   lastMoveMs_ = 0;
   phase_ = p->available ? Phase::Traveling : Phase::Waiting;
-  if (changed)
-    bus_.emit(ev::RouteTargetChosen{sessionId_, p->mine.tid, nameOf(p->mine.info), double(p->mine.x), double(p->mine.z),
-                                    round1(p->distanceM), p->available ? 0 : (p->mine.remainingMs + 999) / 1000,
-                                    p->availableCount});
+  if (!changed) return;
+  bus_.emit(ev::RouteTargetChosen{sessionId_, p->mine.tid, nameOf(p->mine.info), double(p->mine.x), double(p->mine.z),
+                                  round1(p->distanceM), p->available ? 0 : (p->mine.remainingMs + 999) / 1000,
+                                  p->availableCount});
+  logDecision(host, *p, list);
+  if (p->passed && c_.memory) reportPassed(*p, *p->passed);
+}
+
+void GatheringEngine::logDecision(const game::HostState& host, const Plan& chosen, const std::vector<MapCandidate>& list) {
+  using nlohmann::json;
+  constexpr std::size_t kNearest = 8;
+  Point2 from{host.position.x, host.position.z};
+  auto survey = surveyMines(planner_, from, list, excluded(), kNearest);
+  auto describe = [](const MapCandidate& m, double distanceM, double seconds) {
+    json j = {{"tid", m.tid}, {"x", m.x}, {"z", m.z}, {"distance_m", round1(distanceM)}};
+    j["remaining_s"] = m.remainingMs > 0 ? (m.remainingMs + 999) / 1000 : 0;
+    if (seconds > 0) j["expected_s"] = round1(seconds);
+    return j;
+  };
+  json counts = json::object(), nearest = json::array();
+  for (auto state : {MineState::Available, MineState::Respawning, MineState::Held, MineState::Danger})
+    counts[mineStateName(state)] = survey.counts[state];
+  for (const auto& n : survey.nearest) {
+    if (keyOf(n.mine) == keyOf(chosen.mine)) continue;
+    auto j = describe(n.mine, n.distanceM, n.seconds);
+    j["state"] = mineStateName(n.state);
+    nearest.push_back(std::move(j));
+  }
+  auto id = "D" + std::to_string(clock_.epochMs()) + "-" + std::to_string(++decisionSeq_);
+  bus_.emit(ev::RouteDecision{
+      sessionId_, id, json::array({round1(host.position.x), round1(host.position.y), round1(host.position.z)}),
+      describe(chosen.mine, chosen.distanceM, secondsFor(planner_, from, chosen.mine)), std::move(counts), std::move(nearest)});
+}
+
+// The Route Memory changed the choice: both Mines with their seconds, to measure what it is worth.
+std::set<MapKey> GatheringEngine::heldFrom(const std::vector<MapCandidate>& list) const {
+  auto held = excluded();
+  if (!c_.yieldToPlayers) return held;
+  for (const auto& m : list)
+    if (m.remainingMs <= 0 && rivals_.at({static_cast<double>(m.x), static_cast<double>(m.z)}, std::nullopt, clock_.monoMs()))
+      held.insert(keyOf(m));
+  return held;
+}
+
+bool GatheringEngine::yieldMine(const game::HostState& host, const std::vector<game::Mine>& mines, const MapCandidate& m,
+                                bool arriving) {
+  if (!c_.yieldToPlayers) return false;
+  Point2 at{static_cast<double>(m.x), static_cast<double>(m.z)};
+  std::optional<double> mineY;
+  if (const auto* obj = matchObject(mines, m)) mineY = obj->position.y;
+  double ourEtaS = 0;
+  std::function<double()> eta;
+  if (arriving) eta = [&] { return ourEtaS = travelSeconds({host.position.x, host.position.z}, at); };
+  auto r = rivals_.at(at, mineY, clock_.monoMs(), eta);
+  if (!r) return false;
+  bus_.emit(ev::RouteRival{sessionId_, m.tid, at.x, at.z, Rivals::kindName(r->kind), r->id, round1(r->distanceM), round1(r->etaS),
+                           round1(distance2d(host.position, {static_cast<float>(m.x), 0, static_cast<float>(m.z)})),
+                           round1(ourEtaS)});
+  lostToPlayer(at.x, at.z);
+  return true;
+}
+
+void GatheringEngine::loseTarget(const char* reason) {
+  if (!target_) return;
+  if (std::string_view(reason) != "rival") lostToPlayer(target_->mine.position.x, target_->mine.position.z);
+  fail(reason, false);
+}
+
+void GatheringEngine::reportPassed(const Plan& p, const Plan::Passed& passed) {
+  const auto& other = passed.mine;
+  auto now = clock_.epochMs();
+  auto risk = c_.memory->at(p.mine.x, p.mine.z, now), otherRisk = c_.memory->at(other.x, other.z, now);
+  auto percent = [](double r) { return std::round(r * 100); };
+  bus_.emit(ev::RouteRiskAvoided{sessionId_, p.mine.tid, double(p.mine.x), double(p.mine.z), round1(p.seconds),
+                                 percent(risk.risk), round1(risk.extraS), other.tid, double(other.x), double(other.z),
+                                 round1(passed.seconds), percent(otherRisk.risk), round1(otherRisk.extraS),
+                                 round1(otherRisk.visits)});
 }
 
 const game::Mine* GatheringEngine::matchObject(const std::vector<game::Mine>& mines, const MapCandidate& c) const {
@@ -304,6 +436,14 @@ void GatheringEngine::travel(const game::HostState& host, const std::vector<game
   // Someone else took it (the fresh list shows it respawning): choose again.
   if (const auto* e = findEntry(list, key); e && e->remainingMs > 0 && now - planMs_ > 1000) {
     bus_.emit(ev::RouteMineGone{sessionId_, m.tid, nameOf(m.info), double(m.x), double(m.z), "taken"});
+    lostToPlayer(m.x, m.z);
+    exclude(key, c_.goneHoldMs);
+    cancelFlight(!c_.stayAirborne);
+    phase_ = Phase::Planning;
+    return;
+  }
+  if (yieldMine(host, mines, m, true)) {
+    bus_.emit(ev::RouteMineGone{sessionId_, m.tid, nameOf(m.info), double(m.x), double(m.z), "rival"});
     exclude(key, c_.goneHoldMs);
     cancelFlight(!c_.stayAirborne);
     phase_ = Phase::Planning;
@@ -331,6 +471,7 @@ void GatheringEngine::travel(const game::HostState& host, const std::vector<game
     if (!arrivedMs_) arrivedMs_ = now;
     if (now - arrivedMs_ >= c_.notThereMs) {
       bus_.emit(ev::RouteMineGone{sessionId_, m.tid, nameOf(m.info), double(m.x), double(m.z), "not_there"});
+      lostToPlayer(m.x, m.z);
       exclude(key, c_.goneHoldMs);
       phase_ = Phase::Planning;
     }
@@ -356,7 +497,7 @@ void GatheringEngine::travel(const game::HostState& host, const std::vector<game
 void GatheringEngine::wait(const game::HostState& host, const std::vector<game::Mine>& mines,
                            const std::vector<MapCandidate>& list) {
   // Never wait while any Mine is available: re-plan every tick (cheap, list is small).
-  auto p = planNext(planner_, {host.position.x, host.position.z}, list, excluded());
+  auto p = planNext(planner_, {host.position.x, host.position.z}, list, heldFrom(list));
   if (!p) return;
   if (p->available || !plan_ || keyOf(p->mine) != keyOf(plan_->mine)) {
     plan(host, list);
@@ -480,7 +621,7 @@ bool GatheringEngine::flyLeg(const game::HostState& host, double x, double z, bo
     // Still coming down from a cancelled flight (a new target mid-air): a takeoff now is refused.
     if (motion_ && motion_->env == 2 && !c_.stayAirborne) return true;
     // Round the avoid zones along the drawn trails; straight when clear.
-    airPath_ = airPath(c_.air, {host.position.x, host.position.z}, {x, z});
+    airPath_ = course({host.position.x, host.position.z}, {x, z});
     airLeg_ = 0;
     flyX_ = x;
     flyZ_ = z;
@@ -531,20 +672,83 @@ void GatheringEngine::startLeg(const game::HostState& host) {
         climbRamp(c_.ground, host.position, {p.x, p.z}, cruise, c_.rampMarginM, c_.descentNearM, hitWithin(c_.calmMs)));
 }
 
-void GatheringEngine::evade(const game::HostState& host, int hp, int lost) {
+bool GatheringEngine::worthWaiting(Guards::Home home, std::string_view reason, double nextS) const {
+  if (!target_ || evades_ > 1 || home == Guards::Home::Near || reason == "low_hp" || recovering_) return false;
+  return nextS > c_.resetS / book_->resetChance();
+}
+
+double GatheringEngine::nextMineSeconds(const game::HostState& host) const {
+  if (!list_) return 1e9;
+  auto held = heldFrom(*list_);
+  if (target_ && target_->key) held.insert(*target_->key);
+  auto p = planNext(planner_, {host.position.x, host.position.z}, *list_, held);
+  return p && p->available ? p->seconds : 1e9;
+}
+
+MobBook::Kind GatheringEngine::attackersKind(const Target& t, std::int64_t withinMs) const {
+  using Kind = MobBook::Kind;
+  auto all = guards_.attackers({t.mine.position.x, t.mine.position.z}, clock_.monoMs(), withinMs);
+  bool unknown = all.empty();
+  for (const auto& a : all) {
+    auto k = book_->kind(a.tid);
+    if (k == Kind::Cancels) return k;
+    unknown |= k == Kind::Unknown;
+  }
+  return unknown ? Kind::Unknown : Kind::Harmless;
+}
+
+void GatheringEngine::judgeHit(bool cancelled) {
+  if (!c_.watchMonsters || !target_ || target_->hitJudged) return;
+  target_->hitJudged = true;
+  auto all = guards_.attackers({target_->mine.position.x, target_->mine.position.z}, clock_.monoMs(), kAttackerMs);
+  if (all.empty()) return;
+  const auto& a = all.front();
+  if (all.size() == 1)  // with more, whose hit it was cannot be told
+    book_->hit(a.tid, {target_->hitLost, cancelled, a.distanceM, a.home != Guards::Home::Unknown, a.home == Guards::Home::Near});
+  bus_.emit(ev::RouteMobHit{a.tid, target_->hitLost, cancelled, round1(a.distanceM), Guards::homeName(a.home),
+                            static_cast<std::int64_t>(all.size()), MobBook::kindName(book_->kind(a.tid))});
+}
+
+void GatheringEngine::judgeReset(bool gathered) {
+  if (!target_ || target_->resetBy.empty()) return;
+  for (auto tid : target_->resetBy) book_->reset(tid, gathered);
+  bus_.emit(ev::RouteReset{sessionId_, target_->mine.tid, target_->resetBy.front(), gathered});
+  target_->resetBy.clear();
+}
+
+void GatheringEngine::giveUpMine() {
+  evades_ = 0;
+  std::optional<MapKey> key = target_ && target_->key ? target_->key : plan_ ? std::optional(keyOf(plan_->mine)) : std::nullopt;
+  if (target_)
+    fail("attacked", false);
+  else
+    afterAttempt();
+  if (key) exclude(*key, c_.attackedHoldMs);
+}
+
+bool GatheringEngine::leaveBeforeHit(const game::HostState& host) {
+  if (!c_.watchMonsters || !target_ || target_->seenGather || !c_.nav || c_.evadeHoverMs <= 0) return false;
+  if (attackersKind(*target_, 0) != MobBook::Kind::Cancels) return false;  // the others are borne, and learned from
+  evade(host, lastHp_.value_or(0), 0, "targeted");
+  return true;
+}
+
+void GatheringEngine::evade(const game::HostState& host, int hp, int lost, const char* reason) {
   ++evades_;
   std::uint32_t tid = target_ ? target_->mine.tid : plan_ ? plan_->mine.tid : 0;
   const game::MineInfo* info = target_ ? target_->mine.info : plan_ ? plan_->mine.info : nullptr;
-  bus_.emit(ev::RouteEvade{sessionId_, tid, nameOf(info), hp, lost, evades_});
-  if (evades_ > c_.evadeMax) {  // this Mine is guarded: leave it to its monsters for a while
-    evades_ = 0;
-    std::optional<MapKey> key = target_ && target_->key ? target_->key : plan_ ? std::optional(keyOf(plan_->mine)) : std::nullopt;
-    if (target_)
-      fail("attacked", false);
-    else
-      afterAttempt();
-    if (key) exclude(*key, c_.attackedHoldMs);
-    if (c_.evadeMax == 0) {  // no hover over the spot: the flight to the next Mine climbs away from here
+  auto home =
+      target_ ? guards_.home({target_->mine.position.x, target_->mine.position.z}, clock_.monoMs()) : Guards::Home::Unknown;
+  double nextS = c_.watchMonsters ? nextMineSeconds(host) : 0;
+  bool back = c_.watchMonsters ? worthWaiting(home, reason, nextS) : evades_ <= c_.evadeMax;
+  if (back && c_.watchMonsters && target_)
+    for (const auto& a : guards_.attackers({target_->mine.position.x, target_->mine.position.z}, clock_.monoMs(), kAttackerMs))
+      target_->resetBy.push_back(a.tid);
+  bus_.emit(ev::RouteEvade{sessionId_, tid, nameOf(info), hp, lost, evades_, reason, Guards::homeName(home), back,
+                           round1(std::min(nextS, 999.0))});
+  if (!back) {  // this Mine is guarded: leave it to its monsters for a while
+    giveUpMine();
+    if (c_.evadeMax == 0 || c_.watchMonsters) {  // no hover over the spot: the flight to the next Mine climbs away from here
       exec_.stop();
       if (navUsed_) cancelFlight(false);
       return;
@@ -572,6 +776,14 @@ void GatheringEngine::evading(const game::HostState& host) {
   planMs_ = planProgressMs_ = now;
   bestPlanDist_ = 1e9;
   lastMoveMs_ = 0;
+  if (target_ && c_.watchMonsters &&
+      (recovering_ || guards_.standing({target_->mine.position.x, target_->mine.position.z}, now))) {
+    bus_.emit(ev::RouteEvade{sessionId_, target_->mine.tid, nameOf(target_->mine.info), lastHp_.value_or(0), 0, evades_,
+                             recovering_ ? "low_hp" : "guarded", Guards::homeName(Guards::Home::Unknown), false, 0.0});
+    phase_ = idlePhase();
+    giveUpMine();
+    return;
+  }
   if (target_) {  // back to the same Mine, as after a Challenge
     target_->seenGather = false;
     target_->gatherSends = 0;
@@ -691,15 +903,30 @@ void GatheringEngine::gather(const game::HostState& host, const std::vector<game
     if (t.seenGather && d <= c_.vanishRangeM)
       succeed();
     else
-      fail(t.seenGather ? "vanished_far" : "vanished_without_gather", false);
+      loseTarget(t.seenGather ? "vanished_far" : "vanished_without_gather");
     return;
   }
   if (now - t.startedMs > c_.gatherCapMs) {
     fail("gather_timeout", true);
     return;
   }
-  if (gathering) return;  // the bar is running
+  if (gathering) {  // the bar is running
+    if (t.hitMs && now - t.hitMs > c_.cancelWindowMs) judgeHit(false);
+    return;
+  }
+  if (leaveBeforeHit(host)) return;
+  if (!t.seenGather && t.key &&
+      yieldMine(host, mines,
+                {static_cast<int>(t.mine.position.x), static_cast<int>(t.mine.position.z), t.mine.tid, t.mine.info, 0}, false)) {
+    loseTarget("rival");
+    return;
+  }
   if (t.seenGather) {
+    if (cancelledByHit(t)) judgeHit(true);
+    if (cancelledByHit(t) && c_.nav && c_.evadeHoverMs > 0) {
+      evade(host, lastHp_.value_or(0), t.hitLost, "cancelled");
+      return;
+    }
     // It stopped with the Mine still there (a hit, a stray input): order it again.
     if (now - t.actionEndMs < c_.gatherSettleMs) return;  // the Mine can vanish a moment after
     if (++t.resumes > c_.gatherMaxResumes) {
@@ -742,6 +969,8 @@ void GatheringEngine::gather(const game::HostState& host, const std::vector<game
 void GatheringEngine::succeed() {
   if (!target_) return;
   auto& t = *target_;
+  judgeHit(false);
+  judgeReset(true);
   ++sessionGathered_;
   ++totalGathered_;
   failures_.erase(t.mine.id);
@@ -757,6 +986,7 @@ void GatheringEngine::succeed() {
 void GatheringEngine::fail(const std::string& reason, bool countAgainstMine) {
   if (!target_) return;
   auto& t = *target_;
+  judgeReset(false);
   int failures = 0;
   if (countAgainstMine) {
     failures = ++failures_[t.mine.id];

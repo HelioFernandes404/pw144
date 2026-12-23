@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Route analysis from the event logs: what the Route's time went to, where it is attacked, why it flies far.
+
+  scripts/route-report --account 2 [--hours 24] [--runs DIR] [--db FILE]
+
+Reads runs/account-N/events-*.jsonl (nothing else, no Daemon needed), rebuilds a SQLite file (default
+runs/account-N/route.db) for queries of your own, and prints a summary. Tables:
+  visits      one try of a Mine (event route.visit; source 'old' = rebuilt from logs without it, fewer columns)
+  candidates  the nearest Mines at each decision, the chosen one included (chosen = 1), with their state
+  evades      each time it left a Mine to its monsters; back = 1: it waited to try again, outcome = how that visit ended
+  mob_hits    each hit during a gather, by the kind that had the character as target; resets: the second tries
+  rivals      each Mine left to another player
+  attacks     each burst of hits; attack_monsters: the monsters near it (suspects, not proven attackers)
+Seconds of a visit that held a Challenge, or a wait for a respawn (available = 0), are left out of rates.
+"""
+import argparse
+import json
+import pathlib
+import sqlite3
+import time
+from datetime import datetime
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SCHEMA = """
+create table visits(ts real, decision_id text, source text, tid int, name text, x real, z real, outcome text, reason text,
+  available int, from_x real, from_z real, distance_m real, moved_m real, expected_s real, total_s real, travel_s real,
+  gather_s real, hits int, ticks int, hp_lost int, challenges int);
+create table candidates(ts real, decision_id text, chosen int, tid int, x real, z real, distance_m real, state text,
+  expected_s real, remaining_s int);
+create table attacks(id integer primary key, ts real, decision_id text, place text, x real, y real, z real, hp int, lost int,
+  monsters_read int, monsters_near int);
+create table evades(ts real, tid int, reason text, home text, back int, lost int, outcome text);
+create table mob_hits(ts real, tid int, lost int, cancelled int, distance_m real, home text, attackers int, kind text);
+create table resets(ts real, tid int, monster int, gathered int);
+create table rivals(ts real, tid int, x real, z real, kind text, player_m real, player_s real, our_m real, our_s real);
+create table attack_monsters(attack_id int, tid int, level int, distance_m real, above_m real);
+"""
+VISIT = ("tid", "x", "z", "outcome", "reason", "available", "from_x", "from_z", "distance_m", "moved_m", "expected_s",
+         "total_s", "travel_s", "gather_s", "hits", "ticks", "hp_lost", "challenges")
+
+
+def events(run_dir, since):
+    for path in sorted(run_dir.glob("events-*.jsonl")):
+        if path.stat().st_mtime < since:
+            continue
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    e = json.loads(line)
+                    e["t"] = datetime.fromisoformat(e["ts"].replace("Z", "+00:00")).timestamp()
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    continue  # the last line of a file still being written
+                if e["t"] >= since and "event" in e:
+                    yield e
+
+
+class Old:
+    """Visits of logs written before route.visit existed: no way flown, no damage, no reason for the choice."""
+
+    def __init__(self):
+        self.open = None
+
+    def feed(self, e):
+        name, done = e["event"], None
+        if name == "route.target_chosen":
+            self.open = {**{k: e[k] for k in ("tid", "x", "z", "distance_m")}, "available": int(e["remaining_s"] == 0),
+                         "start": e["t"], "challenges": 0}
+        elif not self.open:
+            return None
+        elif name == "challenge.opened":
+            self.open["challenges"] += 1
+        elif name == "gathering.started":
+            self.open.setdefault("gather", e["t"])
+        elif name in ("gathering.gathered", "gathering.failed", "route.mine_gone", "host.died", "route.session_ended"):
+            reason = e.get("reason", "")
+            outcome = {"gathering.gathered": "gathered", "route.mine_gone": "gone", "host.died": "died",
+                       "route.session_ended": "stopped"}.get(name, "attacked" if reason == "attacked" else "failed")
+            v, self.open = self.open, None
+            arrived = v.pop("gather", e["t"])
+            start = v.pop("start")
+            done = {**v, "outcome": outcome, "reason": reason, "total_s": e["t"] - start, "travel_s": arrived - start,
+                    "gather_s": e["t"] - arrived}
+        return done
+
+
+def load(db, run_dir, since):
+    names, old, modern = {}, Old(), False
+    put = lambda table, row: db.execute(f"insert into {table} values({','.join('?' * len(row))})", row)
+    for e in events(run_dir, since):
+        name = e["event"]
+        if "tid" in e and "name" in e:
+            names[e["tid"]] = e["name"]
+        if name == "daemon.started":
+            modern, old.open = False, None  # each Daemon may be another version
+        if name == "route.decision":
+            modern, old.open = True, None
+            for c in [{**e["chosen"], "chosen": 1, "state": "respawning" if e["chosen"]["remaining_s"] else "available"},
+                      *e["nearest"]]:
+                put("candidates", (e["t"], e["decision_id"], c.get("chosen", 0), c["tid"], c["x"], c["z"], c["distance_m"],
+                                   c["state"], c.get("expected_s"), c["remaining_s"]))
+        elif name == "route.evade":
+            put("evades", (e["t"], e["tid"], e.get("reason"), e.get("home"), e.get("back"), e["lost"], None))
+        elif name == "route.mob_hit":
+            put("mob_hits", [e["t"]] + [e[k] for k in ("tid", "lost", "cancelled", "distance_m", "home", "attackers", "kind")])
+        elif name == "route.reset":
+            put("resets", (e["t"], e["tid"], e["monster"], e["gathered"]))
+        elif name == "route.rival":
+            put("rivals", [e["t"]] + [e[k] for k in ("tid", "x", "z", "kind", "player_m", "player_s", "our_m", "our_s")])
+        elif name == "route.visit":
+            db.execute("update evades set outcome=? where outcome is null and ts>=?", (e["outcome"], e["t"] - e["total_s"] - 1))
+            put("visits", (e["t"], e["decision_id"], "visit", e["tid"], names.get(e["tid"]), *(e.get(k) for k in VISIT[1:])))
+        elif name == "route.attacked":
+            cur = db.execute("insert into attacks values(null,?,?,?,?,?,?,?,?,?,?)",
+                             [e["t"]] + [e[k] for k in ("decision_id", "place", "x", "y", "z", "hp", "lost", "monsters_read",
+                                                        "monsters_near")])
+            for m in e["monsters"]:
+                put("attack_monsters", (cur.lastrowid, m["tid"], m["level"], m["distance_m"], m["above_m"]))
+        elif not modern and (v := old.feed(e)):
+            put("visits", (e["t"], None, "old", v["tid"], names.get(v["tid"]), *(v.get(k) for k in VISIT[1:])))
+    db.commit()
+
+
+def table(title, header, rows):
+    print(f"\n== {title}")
+    rows = [[("" if v is None else f"{v:.0f}" if isinstance(v, float) else str(v)) for v in r] for r in rows]
+    if not rows:
+        return print("(no data)")
+    width = [max(len(r[i]) for r in [header, *rows]) for i in range(len(header))]
+    for r in [header, *rows]:
+        print("  ".join(v.ljust(w) for v, w in zip(r, width)).rstrip())
+
+
+def report(db):
+    q = lambda sql: db.execute(sql).fetchall()
+    clean = "available=1 and challenges=0 and outcome in ('gathered','attacked','failed','gone','died')"
+    n, got, secs = q(f"select count(*), sum(outcome='gathered'), sum(total_s) from visits where {clean}")[0]
+    if not n:
+        return print("no visits in this period")
+    print(f"{n} visits, {got} gathered, {got / secs * 3600:.1f} gathered per hour of Route time")
+    table("Where the time goes", ["outcome", "reason", "visits", "time%", "avg_s"],
+          q(f"select outcome, reason, count(*), 100.0*sum(total_s)/{secs}, avg(total_s) from visits where {clean} "
+            "group by 1,2 order by 4 desc"))
+    table("By distance to the Mine", ["from_m", "visits", "time%", "attacked%", "gathered/h", "flown/straight%"],
+          q(f"select b, count(*), 100.0*sum(total_s)/{secs}, 100.0*avg(outcome='attacked'), "
+            "3600.0*sum(outcome='gathered')/sum(total_s), 100.0*sum(moved_m)/sum(case when moved_m is not null then distance_m end) "
+            "from (select *, case when distance_m<100 then 0 when distance_m<200 then 100 when distance_m<300 then 200 "
+            f"when distance_m<500 then 300 else 500 end b from visits where {clean}) group by b order by b"))
+    table("Most attacked places (100 m squares, 6+ visits)", ["x", "z", "visits", "attacked", "attacked%", "gathered/h"],
+          q("select 100*cast(floor(x/100) as int)+50, 100*cast(floor(z/100) as int)+50, count(*), sum(outcome='attacked'), "
+            f"100.0*avg(outcome='attacked'), 3600.0*sum(outcome='gathered')/sum(total_s) from visits where {clean} "
+            "and outcome in ('gathered','attacked') group by 1,2 having count(*)>=6 and sum(outcome='attacked')>=3 "
+            "order by 5 desc limit 12"))
+    table("Choices over 300 m: state of the nearer Mines passed", ["state", "mines", "decisions", "avg_distance_m", "avg_expected_s"],
+          q("select c.state, count(*), count(distinct c.decision_id), avg(c.distance_m), avg(c.expected_s) from candidates c "
+            "join candidates k on k.decision_id=c.decision_id and k.chosen=1 where c.chosen=0 and k.distance_m>300 "
+            "and c.distance_m<k.distance_m group by 1 order by 2 desc"))
+    table("Hit during the visit, and still", ["hits", "ticks", "outcome", "reason", "visits", "avg_s"],
+          q("select min(hits,3), min(ticks,3), outcome, reason, count(*), avg(total_s) from visits where source='visit' "
+            f"and {clean} and hits+coalesce(ticks,0)>0 group by 1,2,3,4 order by 5 desc limit 14"))
+    table("Left to its monsters (back = 1: waited, then tried once more)", ["reason", "home", "back", "times", "gathered", "avg_lost"],
+          q("select reason, home, back, count(*), sum(outcome='gathered'), avg(lost) from evades group by 1,2,3 order by 4 desc"))
+    table("Hits during a gather (attackers = 1: learned)", ["monster", "kind", "hits", "cancelled", "avg_lost", "near_home"],
+          q("select tid, (select kind from mob_hits k where k.tid=m.tid order by ts desc limit 1), count(*), sum(cancelled), "
+            "avg(lost), sum(home='near') from mob_hits m where attackers=1 group by tid order by 3 desc"))
+    table("Second tries after the wait", ["monster", "times", "gathered"],
+          q("select monster, count(*), sum(gathered) from resets group by 1 order by 2 desc"))
+    table("Mines left to other players", ["kind", "times", "player_m", "our_m"],
+          q("select kind, count(*), avg(player_m), avg(our_m) from rivals group by 1"))
+    table("Expected against real seconds (gathered)", ["expected_s", "visits", "avg_expected", "avg_real"],
+          q(f"select 20*cast(expected_s/20 as int), count(*), avg(expected_s), avg(total_s) from visits where {clean} "
+            "and outcome='gathered' and expected_s>0 group by 1 order by 1"))
+    table("Monsters near the attacks (suspects)", ["tid", "level", "attacks", "avg_distance_m", "avg_above_m"],
+          q("select tid, max(level), count(distinct attack_id), avg(distance_m), avg(above_m) from attack_monsters "
+            "group by tid order by 3 desc limit 12"))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--account", type=int, required=True)
+    ap.add_argument("--hours", type=float, default=0, help="only the last H hours (0: every log kept)")
+    ap.add_argument("--runs", type=pathlib.Path, default=ROOT / "runs")
+    ap.add_argument("--db", type=pathlib.Path)
+    a = ap.parse_args()
+    run_dir = a.runs / f"account-{a.account}"
+    if not run_dir.is_dir():
+        ap.error(f"no logs: {run_dir}")
+    path = a.db or run_dir / "route.db"
+    new = path.with_suffix(path.suffix + ".new")
+    new.unlink(missing_ok=True)
+    db = sqlite3.connect(new)
+    db.executescript(SCHEMA)
+    load(db, run_dir, time.time() - a.hours * 3600 if a.hours else 0)
+    report(db)
+    db.close()
+    new.replace(path)
+    print(f"\n{path}")
+
+
+if __name__ == "__main__":
+    main()

@@ -56,15 +56,6 @@ std::string gbkToUtf8(const std::string& in) {
   return out;
 }
 
-std::vector<std::byte> readAt(std::ifstream& in, std::uint64_t pos, std::size_t n) {
-  std::vector<std::byte> b(n);
-  in.clear();
-  in.seekg(static_cast<std::streamoff>(pos));
-  in.read(reinterpret_cast<char*>(b.data()), static_cast<std::streamsize>(n));
-  if (static_cast<std::size_t>(in.gcount()) != n) throw std::runtime_error("pck: short read");
-  return b;
-}
-
 std::vector<std::byte> encodeRecord(const std::string& rawPath, std::uint32_t offset, std::uint32_t size, std::uint32_t csize) {
   if (rawPath.size() >= kPathLen) throw std::runtime_error("pck: path too long: " + rawPath);
   std::vector<std::byte> rec(kRecord);
@@ -88,14 +79,36 @@ std::string toLower(std::string s) {
   return s;
 }
 
+std::vector<std::byte> Pck::readAt(std::uint64_t pos, std::size_t n) {
+  std::vector<std::byte> b(n);
+  std::size_t done = 0;
+  auto part = [&](std::ifstream& in, std::uint64_t from, std::uint64_t left) {
+    auto want = static_cast<std::size_t>(std::min<std::uint64_t>(n - done, left));
+    in.clear();
+    in.seekg(static_cast<std::streamoff>(from));
+    in.read(reinterpret_cast<char*>(b.data() + done), static_cast<std::streamsize>(want));
+    done += static_cast<std::size_t>(in.gcount());
+  };
+  if (pos < firstSize_) part(in_, pos, firstSize_ - pos);
+  if (done < n && rest_.is_open() && pos + done >= firstSize_) part(rest_, pos + done - firstSize_, size_ - pos - done);
+  if (done != n) throw std::runtime_error("pck: short read");
+  return b;
+}
+
 Pck::Pck(const std::filesystem::path& file) : file_(file), in_(file, std::ios::binary) {
   if (!in_) throw std::runtime_error("pck: cannot open " + file.string());
-  size_ = std::filesystem::file_size(file);
-  trailer_ = readAt(in_, size_ - kTrailer, kTrailer);
+  size_ = firstSize_ = std::filesystem::file_size(file);
+  auto rest = file;
+  rest.replace_extension(".pkx");
+  if (rest != file && std::filesystem::exists(rest)) {
+    rest_.open(rest, std::ios::binary);
+    size_ += std::filesystem::file_size(rest);
+  }
+  trailer_ = readAt(size_ - kTrailer, kTrailer);
   std::uint32_t count = u32at(trailer_, kTrailer - 8);
   if (u32at(trailer_, kTrailer - 4) != kVersion) throw std::runtime_error("pck: unsupported version");
   tableStart_ = u32at(trailer_, 8) ^ kKey1;
-  auto table = readAt(in_, tableStart_, static_cast<std::size_t>(size_ - kTrailer - tableStart_));
+  auto table = readAt(tableStart_, static_cast<std::size_t>(size_ - kTrailer - tableStart_));
   std::size_t pos = 0;
   for (std::uint32_t i = 0; i < count; ++i) {
     std::uint32_t len = u32at(table, pos) ^ kKey1;
@@ -117,7 +130,7 @@ Pck::Pck(const std::filesystem::path& file) : file_(file), in_(file, std::ios::b
 }
 
 std::vector<std::byte> Pck::read(const PckEntry& e) {
-  auto data = readAt(in_, e.offset, e.csize);
+  auto data = readAt(e.offset, e.csize);
   return e.csize < e.size ? inflate(data.data(), data.size(), e.size) : data;
 }
 
@@ -130,6 +143,7 @@ const PckEntry* Pck::find(const std::string& pathLower) const {
 void Pck::replace(const std::filesystem::path& out, const std::map<std::string, std::vector<std::byte>>& files) {
   if (std::filesystem::absolute(out) == std::filesystem::absolute(file_))
     throw std::runtime_error("pck: out must differ from in");
+  if (rest_.is_open()) throw std::runtime_error("pck: cannot rewrite an archive split in .pck and .pkx");
   std::filesystem::copy_file(file_, out, std::filesystem::copy_options::overwrite_existing);
   std::filesystem::resize_file(out, tableStart_);
   std::fstream o(out, std::ios::binary | std::ios::in | std::ios::out);

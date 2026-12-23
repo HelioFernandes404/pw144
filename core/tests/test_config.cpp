@@ -99,6 +99,7 @@ TEST_CASE("repository profile for Account 2: level-60 Route by air, TK kept") {
   CHECK(c.mode == config::AccountConfig::Mode::Gather);
   CHECK(c.route.mineTids == std::set<std::uint32_t>{3077, 3082, 3087, 3092});
   CHECK(c.route.flyMinM == 30);
+  CHECK_FALSE(c.route.useMemory);  // off unless asked for
   CHECK(c.route.flyAltitudeM == 60);
   CHECK(c.tk.tiers.contains("70-74"));
 }

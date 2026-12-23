@@ -4,6 +4,27 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 
 ## [Unreleased]
 
+### Added
+- `[route] watch_monsters` (off by default): leaves before the hit when a monster at the Mine targets the character, waits
+  up there once for a lured one to go home, gives the Mine up at once when it lives there; `route.evade` has home, back. The mob book
+  (`runs/account-N/mob-book.json`) learns which kinds cancel a gather: hits of the others are borne to the end. It waits only
+  when no other Mine is quicker than that; events `route.mob_hit`, `route.reset`.
+- `[route] yield_to_players` (off by default): a Mine another player stands at, or reaches first, is left to them at
+  once, and Mines near a recent loss weigh less for 3 min; event `route.rival`.
+- `[route] evade_hp`: a hit gives the Mine up only when it cancels the gather or leaves the HP at or under this part;
+  ticks of a lasting effect are borne. 0 (default): any loss of HP is an attack, as before.
+- Route telemetry: events `route.decision` (the chosen Mine, the nearer ones passed and why), `route.visit`
+  (time, way flown, damage and outcome of each try) and `route.attacked` (place and monsters near);
+  `scripts/route-report` turns the logs into a summary and a SQLite file.
+- Route Memory (`[route] route_memory`, off by default): attacks, Gatherings and their time per 60 m
+  cell, fading with age, weigh the Mine choice. `tcg route-seed` fills it from the event logs; events
+  `route.memory_loaded`, `route.risk_avoided`. Offline it predicts attacks but promises no more
+  Gatherings an hour (docs/design/phase-0.3.md).
+- Map obstacles (`[world] obstacles`, off by default): `tcg world-obstacles` reads the collision hulls
+  of buildings and rocks ([re/notes/world-obstacles.md](re/notes/world-obstacles.md)); flights cruise
+  over them, go round when faster, and land beside a roof instead of on it.
+- `Pck` reads archives split in `.pck` and `.pkx`.
+
 ## [0.6.0] - 2026-12-19
 
 ### Added

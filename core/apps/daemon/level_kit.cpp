@@ -1,10 +1,13 @@
 #include "apps/daemon/level_kit.h"
 
 #include "apps/daemon/hazard_store.h"
+#include "apps/daemon/world_surface.h"
+#include "features/flight_shape.h"
 #include "features/hunting_grounds.h"
 #include "game/weapons.h"
 #include "platform/desktop.h"
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -172,6 +175,16 @@ LevelKit::LevelKit(const Services& s, Flight flight) : s_(s), trapsPath_(s.acc.r
   auto mobData = game::loadMobData(acc.original);
   moves_ = std::make_shared<game::MoveMap>(acc.original / "maps" / "world" / "movemap");
   terrain_ = std::make_shared<game::Terrain>(acc.original / "maps" / "world");
+  if (auto obstacles = loadObstacles(acc, s.bus)) {
+    features::GroundHeight ground = [terrain = terrain_](float x, float z) {
+      auto h = terrain->height(x, z);
+      return h ? std::optional(std::max(*h, kWaterLevel)) : std::nullopt;
+    };
+    features::FlightShape shape{ground, obstacles, navConfig.flight.altitudeM};
+    navConfig.shapeFlight = [shape](features::FlightPlan& plan, const platform::Vec3& from) {
+      features::shapeFlight(shape, plan, from);
+    };
+  }
   auto crossings = std::make_shared<std::vector<Crossing>>();
   navConfig.plan = tripPlanner(moves_, terrain_, crossings);
   questData_.crossable = crossingCheck(moves_, crossings, navConfig.plan);

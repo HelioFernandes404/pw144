@@ -546,3 +546,28 @@ TEST_CASE("navigator: a ramp that gains no height, or is not supported, climbs s
   rampFlight(old, nav2);
   CHECK(old.exec.last() == "hold 8");
 }
+
+TEST_CASE("navigator: a flight landed beside a roof walks the last metres") {
+  Rig r;
+  auto cfg = Rig::cfg(&r);
+  cfg.allowFly = true;
+  cfg.shapeFlight = [](features::FlightPlan& plan, const platform::Vec3&) {
+    plan.goal.x -= 20;
+    plan.cruiseY = 90;
+  };
+  features::Navigator nav(cfg, r.exec, r.bus, r.clock);
+  nav.go(2000, 0, "test", r.v.position);
+  auto tick = [&](platform::Vec3 at, int env, std::int64_t ms = 1000) {
+    r.clock.advance(ms);
+    return nav.tick({at, game::Motion{0, env, 0}});
+  };
+  tick({0, 0, 0}, 0);
+  CHECK(nav.flying());
+  tick({0, 5, 0}, 2, 2000);
+  tick({0, 90, 0}, 2);
+  tick({1979, 90, 0}, 2);
+  tick({1979, 0, 0}, 0);
+  CHECK_FALSE(nav.flying());
+  CHECK(nav.status() == features::Navigator::Status::Moving);  // not there yet
+  CHECK(tick({1999, 0, 0}, 0) == features::Navigator::Status::Arrived);
+}

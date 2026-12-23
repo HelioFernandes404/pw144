@@ -57,6 +57,9 @@ struct NavConfig {
   bool allowFly = false;
   double flyMinWalkM = 1200;
   FlightConfig flight;
+  // Changes a flight whose height the caller left open, before the takeoff: over the buildings on the
+  // way, landing beside a roof. Set by the Daemon; empty = as asked.
+  std::function<void(FlightPlan& plan, const platform::Vec3& from)> shapeFlight;
   std::int64_t adviceTimeoutMs = 90'000;
 };
 

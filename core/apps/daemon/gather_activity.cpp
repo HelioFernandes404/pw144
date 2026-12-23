@@ -1,11 +1,15 @@
 #include "apps/daemon/gather_activity.h"
 
 #include "apps/daemon/hazard_store.h"
+#include "apps/daemon/world_surface.h"
 #include "features/air_path.h"
 #include "game/map_mines.h"
+#include "platform/files.h"
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <iostream>
 #include <type_traits>
 
 namespace tcg::daemon {
@@ -41,14 +45,21 @@ GatherActivity::GatherActivity(const Services& s)
       terrain_(s.acc.original / "maps" / "world"),
       nav_(routeNavConfig(s.acc), s.exec, s.bus, s.clock),
       gathering_(s.acc.route, s.exec, s.bus, s.clock),
+      telemetry_(s.bus, s.clock),
       wanted_(s.autoStart),
       lastGatherMs_(s.clock.monoMs()) {
   nav_.setHazards(loadHazards(hazardsPath(s.acc)));
   if (s.acc.route.flyMinM > 0) gathering_.setNavigator(&nav_);
-  gathering_.setGround([this](float x, float z) {
+  features::GroundHeight ground = [this](float x, float z) {
     auto h = terrain_.height(x, z);
     return h ? std::optional(std::max(*h, kWaterLevel)) : std::nullopt;
-  });
+  };
+  if (auto obstacles = loadObstacles(s.acc, s.bus))
+    gathering_.setGround(features::withObstacles(ground, obstacles), true);
+  else
+    gathering_.setGround(ground);
+  if (s.acc.route.useMemory) startMemory();
+  if (s.acc.route.watchMonsters) startMobBook();
   // Map Mine list: rect of the Route Area (or waypoints) plus a margin.
   const auto& r = s.acc.route;
   double x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9;
@@ -58,6 +69,7 @@ GatherActivity::GatherActivity(const Services& s)
   mapRect_ = {int(std::floor(x0)) - 50, int(std::floor(z0)) - 50, int(std::ceil(x1)) + 50, int(std::ceil(z1)) + 50};
 
   s.bus.addHook([this](std::string_view name, const json& f) {
+    telemetry_.observe(name, f);
     if (name == ev::GatheringGathered::kName) {
       failStreak_ = 0;
       lastGatherMs_ = s_.clock.monoMs();
@@ -67,6 +79,39 @@ GatherActivity::GatherActivity(const Services& s)
         failStreak_ = 0;
       }
     }
+  });
+}
+
+void GatherActivity::startMobBook() {
+  auto path = s_.acc.runDir / "mob-book.json";
+  if (auto text = platform::readFile(path); text && !mobs_.parse(*text)) {
+    std::cerr << path << " is not a mob book: starting an empty one, the old kept as .bad\n";
+    std::error_code ec;
+    std::filesystem::rename(path, path.string() + ".bad", ec);
+  }
+  gathering_.setMobBook(&mobs_);
+  s_.bus.addHook([this, path](std::string_view name, const json&) {
+    if (name != ev::RouteMobHit::kName && name != ev::RouteReset::kName) return;
+    try {
+      platform::atomicWrite(path, mobs_.dump());
+    } catch (const std::exception& e) {
+      std::cerr << "mob book not written: " << e.what() << "\n";
+    }
+  });
+}
+
+void GatherActivity::startMemory() {
+  auto path = s_.acc.routeMemoryPath();
+  auto result = memory_.load(path);
+  auto t = memory_.totals(s_.clock.epochMs());
+  using Load = features::RouteMemory::LoadResult;
+  s_.bus.emit(ev::RouteMemoryLoaded{result == Load::Loaded    ? "loaded"
+                                    : result == Load::Missing ? "missing"
+                                                              : "corrupt",
+                                    static_cast<std::int64_t>(t.cells), t.gathers, t.attacks});
+  gathering_.setMemory(&memory_);
+  s_.bus.addHook([this, path](std::string_view name, const json& f) {
+    if (memory_.observe(name, f, s_.clock.epochMs())) memory_.save(path);
   });
 }
 
@@ -107,7 +152,18 @@ void GatherActivity::tick(const World& w, const TickState& t) {
   bool dead = t.host && t.host->dead();
   if (dead && !wasDead_ && w.host()) gathering_.died(w.host()->position);
   wasDead_ = dead;
+  telemetry_.tick(view.host, view.hp, [&] { return w.host() ? w.reader().monsters(*w.host()) : std::nullopt; });
+  // Every tick on the way down to a Mine, to react at once; 4 times a second is enough in cruise.
+  using Phase = features::GatheringEngine::Phase;
+  bool close = gathering_.phase() == Phase::Approaching || gathering_.phase() == Phase::Gathering;
+  if (w.host() && (close || s_.clock.monoMs() - aroundMs_ >= 250)) {
+    aroundMs_ = s_.clock.monoMs();
+    if (s_.acc.route.yieldToPlayers) view.players = w.reader().players(*w.host());
+    if (s_.acc.route.watchMonsters) view.monsters = w.reader().monsters(*w.host());
+    view.selfId = w.character ? w.character->id : 0;
+  }
   gathering_.tick(view);
+  telemetry_.flush();
   if (blocked || gathering_.phase() == features::GatheringEngine::Phase::Stopped)
     lastGatherMs_ = s_.clock.monoMs();
   else if (s_.clock.monoMs() - lastGatherMs_ > s_.acc.noGatheringIncidentMs) {
@@ -161,6 +217,10 @@ void GatherActivity::describe(json& j) const {
   j["gathering"] = gathering_.status();
   j["map_mines"] = mapCount_ ? json(*mapCount_) : json(-1);
   j["nav"] = navStatus(nav_);
+  if (s_.acc.route.useMemory) {
+    auto t = memory_.totals(s_.clock.epochMs());
+    j["route_memory"] = {{"cells", t.cells}, {"gathers", t.gathers}, {"attacks", t.attacks}};
+  }
 }
 
 }  // namespace tcg::daemon

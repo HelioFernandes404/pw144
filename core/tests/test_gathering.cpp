@@ -677,3 +677,382 @@ TEST_CASE("up high near the Mine before any gather: waits there, no flight every
   for (int i = 0; i < 3; ++i) r.tick();
   CHECK(r.exec.last() == "gather 7");
 }
+
+namespace {
+// At the Mine, the gather running, evade_hp on.
+struct GatheringRig : Rig {
+  features::NavConfig nc;
+  std::unique_ptr<features::Navigator> nav;
+  GatheringRig() {
+    cfg.evadeHp = 0.3;
+    lowFlightRig(*this);
+    nc.allowFly = true;
+    nav = std::make_unique<features::Navigator>(nc, exec, bus, clock);
+    engine->setNavigator(nav.get());
+    engine->start();
+    for (int i = 0; i < 4; ++i) tick();
+    host.position = {69, 200, 0};
+    action.kind = game::ActionKind::Gathering;
+    tick();
+    REQUIRE(engine->phase() == Phase::Gathering);
+  }
+  void hit(int lost, std::int64_t ms = 250) {
+    hp = *hp - lost;
+    tick(ms);
+  }
+};
+}  // namespace
+
+TEST_CASE("evade_hp: a hit that leaves the gather running is borne, and the Mine gathered") {
+  GatheringRig r;
+  r.hit(700);
+  r.hit(500, 1000);
+  CHECK(r.engine->phase() == Phase::Gathering);
+  r.action.kind = game::ActionKind::Idle;
+  r.tick();
+  r.remove(7);
+  r.tick();
+  CHECK(r.bus.named("route.evade").empty());
+  CHECK(r.bus.named("gathering.gathered").size() == 1);
+}
+
+TEST_CASE("evade_hp: a hit that cancels the gather gives the Mine up") {
+  GatheringRig r;
+  r.hit(700);
+  r.action.kind = game::ActionKind::Idle;
+  r.tick(500);
+  CHECK(r.bus.named("route.evade").empty());  // the Mine may vanish yet: gathered
+  r.tick(500);
+  r.tick(500);
+  REQUIRE(r.bus.named("route.evade").size() == 1);
+  CHECK(r.bus.named("route.evade")[0].fields["reason"] == "cancelled");
+  CHECK(r.bus.named("route.evade")[0].fields["lost"] == 700);
+  CHECK(r.bus.named("gathering.failed")[0].fields["reason"] == "attacked");
+}
+
+TEST_CASE("evade_hp: a gather that stops long after a hit is ordered again, not given up") {
+  GatheringRig r;
+  r.hit(700);
+  r.tick(4000);
+  r.action.kind = game::ActionKind::Idle;
+  for (int i = 0; i < 9; ++i) r.tick(500);
+  CHECK(r.bus.named("route.evade").empty());
+  CHECK(r.exec.last() == "gather 7");
+}
+
+TEST_CASE("evade_hp: at 30% it leaves, gather running or not, tick or hit") {
+  GatheringRig r;
+  r.hp = 1800;
+  r.tick(4000);  // borne: 36%
+  CHECK(r.bus.named("route.evade").empty());
+  r.hit(300);
+  REQUIRE(r.bus.named("route.evade").size() == 1);
+  CHECK(r.bus.named("route.evade")[0].fields["reason"] == "low_hp");
+}
+
+TEST_CASE("evade_hp: ticks do not turn a flight back; a hit does") {
+  Rig r;
+  r.cfg.evadeHp = 0.3;
+  lowFlightRig(r);
+  features::NavConfig nc;
+  nc.allowFly = true;
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  r.engine->setNavigator(&nav);
+  r.engine->start();
+  r.hp = 5000;
+  r.tick();
+  r.hp = 4832;  // before the descent: the effect it carries from the last place
+  r.tick();
+  for (int i = 0; i < 80 && r.engine->phase() != Phase::Gathering; ++i) {
+    if (i % 12 == 11) r.hp = *r.hp - 168;  // every 3 s
+    r.tick();
+  }
+  REQUIRE(r.engine->phase() == Phase::Gathering);
+  auto begun = r.bus.named("gathering.started").size();
+  for (int i = 0; i < 4; ++i) r.tick();
+  CHECK(r.bus.named("gathering.failed").empty());
+  r.hp = *r.hp - 901;  // still flying down, far from it
+  r.tick();
+  CHECK(r.bus.named("gathering.started").size() == begun);
+  REQUIRE(r.bus.named("gathering.failed").size() == 1);
+  CHECK(r.bus.named("gathering.failed")[0].fields["reason"] == "hit_on_the_way");
+}
+
+TEST_CASE("obstacles: the Route flies round a tower, but not through an avoid zone") {
+  Rig r;
+  r.exec.fly = true;
+  r.cfg.flyMinM = 30;
+  r.cfg.stayAirborne = true;
+  r.cfg.flyClearanceM = 25;
+  bool around = true, zones = false;
+  SECTION("round it") {}
+  SECTION("heights without obstacles: straight, as before") { around = false; }
+  SECTION("both sides are avoid zones: over it") { zones = true; }
+  if (zones) r.cfg.air.avoid = {{{85, 14}, {115, 14}, {115, 190}, {85, 190}}, {{85, -14}, {115, -14}, {115, -190}, {85, -190}}};
+  r.areaMode();
+  features::NavConfig nc;
+  nc.allowFly = true;
+  features::Navigator nav(nc, r.exec, r.bus, r.clock);
+  r.engine->setNavigator(&nav);
+  auto tower = [](float x, float z) { return std::abs(x - 100) <= 10 && std::abs(z) <= 10 ? 400.0F : 200.0F; };
+  r.engine->setGround([tower](float x, float z) { return std::optional(tower(x, z)); }, around);
+  r.entry(190, 0, 3079);
+  r.motion = game::Motion{3, 2, 200};
+  r.host.position.y = 225;
+  r.engine->start();
+  for (int i = 0; i < 3; ++i) r.tick();
+  auto started = r.bus.named("nav.fly_started");
+  REQUIRE(started.size() == 1);
+  CHECK((started[0].fields["altitude"] == 225) == (around && !zones));  // 425: over the tower
+}
+
+namespace {
+// Two Mines 40 m apart, flying to the nearer one, with other players in view.
+struct RivalRig : Rig {
+  features::NavConfig nc;
+  std::unique_ptr<features::Navigator> nav;
+  std::vector<game::OtherPlayer> players;
+  explicit RivalRig(bool yield = true) {
+    cfg.yieldToPlayers = yield;
+    lowFlightRig(*this);
+    entry(110, 0, 3079);
+    mines.push_back({8, 3079, {110, 200, 0}, game::findMine(3079)});
+    nc.allowFly = true;
+    nav = std::make_unique<features::Navigator>(nc, exec, bus, clock);
+    engine->setNavigator(nav.get());
+    engine->start();
+  }
+  void steps(int n) {
+    for (int i = 0; i < n; ++i) {
+      clock.advance(250);
+      engine->tick({host, action, mines, map, motion, hp, maxHp, players});
+    }
+  }
+};
+}  // namespace
+
+TEST_CASE("yield_to_players: on the way it turns to the next Mine when a player stands at the chosen one") {
+  RivalRig r;
+  r.steps(4);
+  REQUIRE(r.engine->phase() == Phase::Gathering);  // the order that flies it down is out
+  r.players = {{9, {71, 200, 0}}};
+  r.steps(8);
+  auto rivals = r.bus.named("route.rival");
+  REQUIRE(rivals.size() == 1);
+  CHECK(rivals[0].fields["kind"] == "standing");
+  CHECK(r.bus.named("gathering.failed")[0].fields["reason"] == "rival");
+  CHECK(r.bus.named("route.target_chosen").back().fields["x"] == 110.0);
+}
+
+TEST_CASE("yield_to_players: its own gather under way is never left") {
+  RivalRig r;
+  r.steps(4);
+  r.action.kind = game::ActionKind::Gathering;
+  r.players = {{9, {71, 200, 0}}};
+  r.steps(12);
+  CHECK(r.bus.named("route.rival").empty());
+  CHECK(r.engine->phase() == Phase::Gathering);
+}
+
+TEST_CASE("yield_to_players: a player faster to the Mine takes it off the way") {
+  RivalRig r;
+  r.host.position.x = -150;  // too far to go down yet
+  for (int i = 0; i < 8; ++i) {
+    r.players = {{9, {70, 200, 30 - 2.0F * static_cast<float>(i)}}};
+    r.steps(1);
+  }
+  REQUIRE(r.bus.named("route.rival").size() == 1);
+  CHECK(r.bus.named("route.rival")[0].fields["kind"] == "arriving");
+  CHECK(r.bus.named("route.mine_gone")[0].fields["reason"] == "rival");
+  CHECK(r.bus.named("route.target_chosen").back().fields["x"] == 110.0);
+}
+
+TEST_CASE("yield_to_players off: other players change nothing") {
+  RivalRig r(false);
+  r.players = {{9, {71, 200, 0}}};
+  r.steps(12);
+  CHECK(r.bus.named("route.rival").empty());
+  CHECK(r.engine->phase() == Phase::Gathering);
+}
+
+namespace {
+// watch_monsters: flying down to the Mine at (70, 0), one monster of the given home around.
+struct GuardRig : Rig {
+  static constexpr std::uint32_t kSelf = 522864;
+  features::NavConfig nc;
+  std::unique_ptr<features::Navigator> nav;
+  game::Monster mob;
+  features::MobBook book;
+  explicit GuardRig(float homeX, features::MobBook::Kind kind = features::MobBook::Kind::Cancels, bool neighbour = false) {
+    cfg.evadeHp = 0.3;
+    cfg.watchMonsters = true;
+    lowFlightRig(*this);
+    nc.allowFly = true;
+    nav = std::make_unique<features::Navigator>(nc, exec, bus, clock);
+    engine->setNavigator(nav.get());
+    if (neighbour) entry(110, 0, 3079);
+    if (kind != features::MobBook::Kind::Unknown)
+      for (int i = 0; i < 3; ++i) book.hit(7069, {300, kind == features::MobBook::Kind::Cancels, 5, false, false});
+    engine->setMobBook(&book);
+    engine->start();
+    mob.id = 5;
+    mob.tid = 7069;
+    mob.position = {homeX, 200, 0};
+    step(4);
+    host.position = {69, 203, 0};
+    step();
+    REQUIRE(engine->phase() == Phase::Gathering);
+  }
+  void step(int n = 1, std::int64_t ms = 250) {
+    for (int i = 0; i < n; ++i) {
+      clock.advance(ms);
+      engine->tick({host, action, mines, map, motion, hp, maxHp, {}, std::vector<game::Monster>{mob}, kSelf});
+    }
+  }
+  void attack() {
+    mob.target = kSelf;
+    mob.position.x = 72;
+  }
+  // Up to the hover height and through the wait.
+  void waitUp() {
+    host.position.y = 260;
+    for (int i = 0; i < 90 && engine->phase() == Phase::Evading; ++i) step();
+  }
+  nlohmann::json evade(std::size_t i) const { return bus.named("route.evade").at(i).fields; }
+};
+}  // namespace
+
+TEST_CASE("watch_monsters: a lured monster is waited out once, up there, and the Mine tried again") {
+  GuardRig r(110);
+  r.attack();
+  r.step();
+  REQUIRE(r.bus.named("route.evade").size() == 1);  // before any hit
+  CHECK(r.evade(0)["reason"] == "targeted");
+  CHECK(r.evade(0)["home"] == "far");
+  CHECK(r.evade(0)["back"] == true);
+  REQUIRE(r.engine->phase() == Phase::Evading);
+  r.mob.target = game::Monster::kNoTarget;
+  r.mob.position.x = 110;
+  r.waitUp();
+  r.step(2);
+  CHECK(r.exec.last() == "gather 7");
+  CHECK(r.engine->phase() == Phase::Gathering);
+  r.attack();  // again: enough
+  r.step();
+  REQUIRE(r.bus.named("route.evade").size() == 2);
+  CHECK(r.evade(1)["back"] == false);
+  CHECK(r.bus.named("gathering.failed").back().fields["reason"] == "attacked");
+  CHECK(r.book.records().at(7069).resets == 1);
+  CHECK(r.book.records().at(7069).resetGathered == 0);
+}
+
+TEST_CASE("watch_monsters: the Mine is given up at once when the monster lives beside it") {
+  GuardRig r(80);
+  r.attack();
+  r.step();
+  CHECK(r.evade(0)["home"] == "near");
+  CHECK(r.evade(0)["back"] == false);
+  CHECK(r.bus.named("gathering.failed").size() == 1);
+  CHECK(r.engine->phase() != Phase::Evading);
+}
+
+TEST_CASE("watch_monsters: back from the wait, it leaves when the monster still stands there") {
+  GuardRig r(110);
+  r.attack();
+  r.step();
+  r.mob.target = game::Monster::kNoTarget;  // stays at 72
+  r.waitUp();
+  REQUIRE(r.bus.named("route.evade").size() == 2);
+  CHECK(r.evade(1)["reason"] == "guarded");
+  CHECK(r.bus.named("gathering.failed").size() == 1);
+}
+
+TEST_CASE("watch_monsters: with the gather running, a target or a hit that does not cancel it is borne") {
+  GuardRig r(80);
+  r.action.kind = game::ActionKind::Gathering;
+  r.step();
+  r.attack();
+  r.step(4);
+  r.hp = 4000;
+  r.step(8);
+  CHECK(r.bus.named("route.evade").empty());
+  CHECK(r.engine->phase() == Phase::Gathering);
+}
+
+TEST_CASE("watch_monsters: at 30% HP there is no waiting for a second try") {
+  GuardRig r(110);
+  r.attack();
+  r.action.kind = game::ActionKind::Gathering;
+  r.step();
+  r.hp = 1400;
+  r.step();
+  CHECK(r.evade(0)["reason"] == "low_hp");
+  CHECK(r.evade(0)["back"] == false);
+}
+
+TEST_CASE("mob book: a monster whose hits do not cancel never turns it away, before the gather or during it") {
+  GuardRig r(80, features::MobBook::Kind::Harmless);
+  r.attack();
+  r.step(4);
+  r.hp = 4850;  // hit on the way down
+  r.step(4);
+  CHECK(r.engine->phase() == Phase::Gathering);
+  r.action.kind = game::ActionKind::Gathering;
+  r.step();
+  r.hp = 4600;
+  r.step(8);
+  CHECK(r.bus.named("route.evade").empty());
+  REQUIRE(r.bus.named("route.mob_hit").size() == 1);
+  CHECK(r.bus.named("route.mob_hit")[0].fields["cancelled"] == false);
+  CHECK(r.book.records().at(7069).borne == 4);
+  r.hp = 1400;  // 28%
+  r.step();
+  CHECK(r.evade(0)["reason"] == "low_hp");
+}
+
+TEST_CASE("mob book: an unknown kind is tried, and three cancelled gathers teach it") {
+  GuardRig r(80, features::MobBook::Kind::Unknown);
+  r.attack();
+  r.step(4);
+  r.hp = 4700;
+  r.step(2);
+  CHECK(r.bus.named("route.evade").empty());  // hit before the gather began: stays and sees
+  r.action.kind = game::ActionKind::Gathering;
+  r.step();
+  r.hp = 4400;
+  r.step();
+  r.action.kind = game::ActionKind::Idle;
+  r.step(6);
+  REQUIRE(r.bus.named("route.evade").size() == 1);
+  CHECK(r.evade(0)["reason"] == "cancelled");
+  CHECK(r.book.records().at(7069).cancels == 1);
+  CHECK(r.book.kind(7069) == features::MobBook::Kind::Unknown);
+}
+
+TEST_CASE("mob book: it does not wait for a lured monster when another Mine is quicker") {
+  GuardRig r(110, features::MobBook::Kind::Cancels, true);
+  r.attack();
+  r.step();
+  CHECK(r.evade(0)["home"] == "far");
+  CHECK(r.evade(0)["back"] == false);
+  CHECK(r.evade(0)["next_s"] < 45);
+}
+
+TEST_CASE("mob book: a second try that gathers the Mine counts for the reset") {
+  GuardRig r(110);
+  r.attack();
+  r.step();
+  r.mob.target = game::Monster::kNoTarget;
+  r.mob.position.x = 110;
+  r.waitUp();
+  r.step(2);
+  r.action.kind = game::ActionKind::Gathering;
+  r.step();
+  r.remove(7);
+  r.host.position = {69, 200, 0};
+  r.step();
+  CHECK(r.bus.named("gathering.gathered").size() == 1);
+  REQUIRE(r.bus.named("route.reset").size() == 1);
+  CHECK(r.bus.named("route.reset")[0].fields["gathered"] == true);
+  CHECK(r.book.records().at(7069).resetGathered == 1);
+}
