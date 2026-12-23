@@ -85,4 +85,34 @@ int boothSellCommand(const Args& a) {
   return print(sale);
 }
 
+// tcg booth-buy --owner ID --item T --count N --max-price P. One packet, never repeated: a late reply would buy twice.
+int boothBuyCommand(const Args& a) {
+  auto acc = account(a);
+  auto owner = std::stoul(a.flag("owner", "0"), nullptr, 0);
+  auto tid = std::stoul(a.flag("item", "0"));
+  int count = std::stoi(a.flag("count", "0")), most = std::stoi(a.flag("max-price", "0"));
+  if (!owner || !tid || count <= 0 || most <= 0) return print({{"error", "--owner, --item, --count and --max-price required"}});
+  if (!ask(acc, {{"type", "booth.open"}, {"owner", owner}}).value("sent", false))
+    return print({{"error", "not sent (activity running, or not in world)"}});
+  std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+  auto buy = ask(acc, {{"type", "booth.buy"}, {"tid", tid}, {"count", count}, {"max_price", most}});
+  if (buy.value("sent", false)) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+    buy["money_after"] = ask(acc, {{"type", "booth.read"}}).value("money", -1);
+  }
+  return print(buy);
+}
+
+// tcg refuel [--item T --count N]
+int refuelCommand(const Args& a) {
+  auto acc = account(a);
+  auto tid = std::stoul(a.flag("item", "0"));
+  auto r = ask(acc, {{"type", "fly.refuel"}, {"tid", tid}, {"count", std::stoi(a.flag("count", "0"))}});
+  if (r.value("sent", false)) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(2000));
+    r["charge_ms_after"] = ask(acc, {{"type", "fly.refuel"}}).value("charge_ms", -1);
+  }
+  return print(r);
+}
+
 }  // namespace tcg::cli

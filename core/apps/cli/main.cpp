@@ -2,6 +2,8 @@
 //   tcg status [--account N]                 live state from the Daemon socket
 //   tcg booth [--owner ID]                   open a player booth (owner = market search owner), read it
 //   tcg booth-sell --owner ID [--item T,..]  sell our pack to that booth's wanted list
+//   tcg booth-buy --owner ID --item T --count N --max-price P   buy there, never above P a unit
+//   tcg refuel [--item T --count N]          the worn flyer's charge; with an item, puts N of those stones in
 //   tcg stats [--account N] [--hours H]      aggregates from the event log (no Daemon needed)
 //   tcg route-seed [--account N]             Route Memory from the event logs (no Daemon needed)
 //   tcg world-obstacles                      buildings and rocks of the map for [world] obstacles
@@ -132,6 +134,8 @@ const std::map<std::string, Handler>& handlers() {
       {"market", marketCommand},
       {"booth", boothCommand},
       {"booth-sell", boothSellCommand},
+      {"booth-buy", boothBuyCommand},
+      {"refuel", refuelCommand},
       {"hunting-grounds", huntingGroundsCommand},
       {"prepare-client", prepareClientCommand},
       {"read-state", readStateCommand},

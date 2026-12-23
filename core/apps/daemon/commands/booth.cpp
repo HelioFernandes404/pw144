@@ -11,7 +11,62 @@ namespace tcg::daemon {
 
 using nlohmann::json;
 
+namespace {
+void addBuying(CommandTable& table, const Services& s, const Busy& busy) {
+  // buy from the open booth, never above max_price a unit
+  table["booth.buy"] = [s, busy](const Command& c, const World& w) -> Reply {
+    const auto& req = c.req;
+    json out{{"type", "booth.buy"}, {"sent", false}};
+    const auto* host = w.host();
+    auto booth = host ? w.reader().otherBooth(*host) : std::nullopt;
+    auto crc = host ? w.reader().boothCrc(*host) : std::nullopt;
+    auto money = host ? w.reader().money(*host) : std::nullopt;
+    if (!booth || !crc || !money || busy()) {
+      out["error"] = busy() ? "activity running" : "unreadable";
+      return out;
+    }
+    auto tid = req.value("tid", std::uint32_t{0});
+    auto buy = features::planBoothBuy(*booth, tid, req.value("count", 0), req.value("max_price", 0), *money);
+    out["money_before"] = *money;
+    if (!buy) {
+      out["error"] = "not on sale at that price, or no money";
+      return out;
+    }
+    out["count"] = buy->count;
+    out["price"] = buy->price;
+    out["sent"] = s.exec.boothBuy(*crc, tid, buy->boothSlot, buy->count);
+    return out;
+  };
+  // element stones from the pack into the flyer worn; without a tid only its charge is read
+  table["fly.refuel"] = [s, busy](const Command& c, const World& w) -> Reply {
+    const auto& req = c.req;
+    json out{{"type", "fly.refuel"}, {"sent", false}};
+    const auto* host = w.host();
+    auto fly = host ? w.reader().rushFly(*host) : std::nullopt;
+    auto pack = host ? w.reader().items(*host) : std::nullopt;
+    if (!fly || !pack) {
+      out["error"] = "no flyer worn, or unreadable";
+      return out;
+    }
+    out["charge_ms"] = fly->chargeMs;
+    out["max_s"] = fly->chargeMaxS;
+    auto tid = req.value("tid", std::uint32_t{0});
+    auto count = req.value("count", 0);
+    if (tid == 0) return out;
+    auto stack = std::find_if(pack->begin(), pack->end(), [&](const auto& i) { return i.tid == tid && i.count >= count; });
+    if (busy() || count <= 0 || stack == pack->end()) {
+      out["error"] = busy() ? "activity running" : "not that many of it in one stack";
+      return out;
+    }
+    out["stack"] = stack->count;
+    out["sent"] = s.exec.flyFuel(stack->slot, count);
+    return out;
+  };
+}
+}  // namespace
+
 void addBoothCommands(CommandTable& table, const Services& s, const Busy& busy) {
+  addBuying(table, s, busy);
   // a player booth: the NPC hello on its owner (re/notes/booth.md)
   table["booth.open"] = [s, busy](const Command& c, const World&) -> Reply {
     const auto& req = c.req;

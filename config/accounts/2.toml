@@ -36,7 +36,8 @@ evade_retries = 0                   # attacked at a Mine: give it up at once (10
 fly_clearance_m = 25                # cruise this far over the highest ground of the leg (map heights); 0 = fly_altitude_m
 # [x, z, radius]: Mines never gathered. The first: died there twice (2026-12-22 01:15 and 01:51 UTC). The others: attacked in
 # 59-72% of the visits, against 21% elsewhere (event logs 2026-12-21..23).
-dangers = [[-1092, 4235, 110], [-1586, 4366, 80], [-1035, 4440, 80], [-1619, 3807, 80], [-1416, 4357, 60], [-1082, 4102, 80]]
+# Cut with the old rule (any loss of HP was an attack): reopened one at a time. [-1416, 4357, 60] open since 2026-12-23 17:20.
+dangers = [[-1092, 4235, 110], [-1586, 4366, 80], [-1035, 4440, 80], [-1619, 3807, 80], [-1082, 4102, 80]]
 flee_players = true               # leave when another player attacks, keep away from that one for 15 min
 # rush_min_m = 200                    # accelerated flight on legs from this long on, off before the Mine; needs charge in the flyer
 stay_airborne = true                # never land: gather from the air (the order flies it down), climb, fly on

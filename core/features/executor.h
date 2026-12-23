@@ -66,6 +66,10 @@ class ActionExecutor {
   virtual bool npcBuy(std::uint32_t /*tid*/, int /*index*/, int /*count*/) { return false; }
   // Sell to the open player booth: crc = its booth crc, entries {tid, booth slot, pack slot, count}.
   virtual bool boothSell(std::uint32_t /*crc*/, const std::vector<std::array<std::uint32_t, 4>>& /*entries*/) { return false; }
+  // Buy from the open player booth.
+  virtual bool boothBuy(std::uint32_t /*crc*/, std::uint32_t /*tid*/, int /*boothSlot*/, int /*count*/) { return false; }
+  // Element stones of a pack slot into the flyer worn.
+  virtual bool flyFuel(int /*packSlot*/, int /*count*/) { return false; }
   // Teleport at the NPC greeted with npcHello: index into its transmit list (re/notes/quests.md).
   virtual bool transmit(int /*index*/) { return false; }
   // Debug: a raw executor command (Payload verb line). False when unsupported.

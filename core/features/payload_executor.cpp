@@ -141,6 +141,14 @@ bool PayloadExecutor::boothSell(std::uint32_t crc, const std::vector<std::array<
     for (auto v : e) line += "\t" + std::to_string(v);
   return raw(line);
 }
+bool PayloadExecutor::boothBuy(std::uint32_t crc, std::uint32_t tid, int boothSlot, int count) {
+  if (count <= 0) return false;
+  return raw("boothbuy\t" + std::to_string(crc) + "\t" + std::to_string(tid) + "\t" + std::to_string(boothSlot) + "\t" +
+             std::to_string(count));
+}
+bool PayloadExecutor::flyFuel(int packSlot, int count) {
+  return count > 0 && raw("flyfuel\t" + std::to_string(packSlot) + "\t" + std::to_string(count));
+}
 bool PayloadExecutor::addStatusPoints(int vit, int intel, int str, int agi) {
   return raw("points\t" + std::to_string(vit) + "\t" + std::to_string(intel) + "\t" + std::to_string(str) + "\t" +
              std::to_string(agi));

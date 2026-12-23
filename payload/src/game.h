@@ -62,5 +62,9 @@ bool requestMapMines(int xMin, int zMin, int xMax, int zMax, std::string& error)
 bool npcBuy(std::uint32_t tid, int index, int count, std::string& error);
 // Sell to the open player booth (re/notes/booth.md); crc = host+0xf78.
 bool boothSell(std::uint32_t crc, const std::vector<BoothSellEntry>& items, std::string& error);
+// Buy one kind of item from the open player booth.
+bool boothBuy(std::uint32_t crc, std::uint32_t tid, int boothSlot, std::uint32_t count, std::string& error);
+// Put count element stones of a pack slot into the flyer worn.
+bool flyFuel(int packSlot, std::uint32_t count, std::string& error);
 
 }  // namespace tcg::payload

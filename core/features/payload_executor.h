@@ -38,6 +38,8 @@ class PayloadExecutor final : public ActionExecutor {
   bool flyTo(const platform::Vec3& destination) override;
   bool useItem(int slot) override;
   bool rushFly(bool on) override;
+  bool boothBuy(std::uint32_t crc, std::uint32_t tid, int boothSlot, int count) override;
+  bool flyFuel(int packSlot, int count) override;
   bool sit(bool down) override;
   bool pickup(std::uint32_t itemId) override;
   bool addStatusPoints(int vit, int intel, int str, int agi) override;

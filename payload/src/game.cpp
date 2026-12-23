@@ -293,6 +293,18 @@ bool boothSell(std::uint32_t crc, const std::vector<BoothSellEntry>& items, std:
   return sendRaw(p.data(), static_cast<int>(p.size()), error);
 }
 
+bool boothBuy(std::uint32_t crc, std::uint32_t tid, int boothSlot, std::uint32_t count, std::string& error) {
+  if (!crc || !tid || !count || boothSlot < 0 || boothSlot > 255) return (error = "bad boothbuy args"), false;
+  auto p = buildBoothBuy(crc, tid, static_cast<std::uint16_t>(boothSlot), count);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool flyFuel(int packSlot, std::uint32_t count, std::string& error) {
+  if (packSlot < 0 || packSlot > 255 || !count) return (error = "bad flyfuel args"), false;
+  auto p = buildFlyFuel(static_cast<std::uint8_t>(packSlot), count);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
 bool npcHello(std::uint32_t npcId, std::string& error) {
   auto p = buildNpcHello(npcId);
   return sendRaw(p.data(), static_cast<int>(p.size()), error);

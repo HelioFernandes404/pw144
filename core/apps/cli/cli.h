@@ -30,6 +30,8 @@ int worldObstaclesCommand(const Args& a);
 int marketCommand(const Args& a);
 int boothCommand(const Args& a);
 int boothSellCommand(const Args& a);
+int boothBuyCommand(const Args& a);
+int refuelCommand(const Args& a);
 int huntingGroundsCommand(const Args& a);
 int prepareClientCommand(const Args& a);
 int readStateCommand(const Args& a);

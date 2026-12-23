@@ -2,7 +2,9 @@
 
 #include "packets.h"  // payload/src
 
+using tcg::payload::buildBoothBuy;
 using tcg::payload::buildBoothSell;
+using tcg::payload::buildFlyFuel;
 using tcg::payload::buildNpcHello;
 using tcg::payload::buildRushFly;
 using tcg::payload::buildStatusPoints;
@@ -59,4 +61,14 @@ TEST_CASE("C2S booth sell (service 0x15) layout, as 0x507ef0 builds it") {
 TEST_CASE("C2S 0x5a accelerated flight: on and off") {
   CHECK(buildRushFly(true) == std::array<unsigned char, 6>{0x5a, 0, 1, 0, 0, 0});
   CHECK(buildRushFly(false) == std::array<unsigned char, 6>{0x5a, 0, 0, 0, 0, 0});
+}
+
+TEST_CASE("NPC service 0x13: buy from a player booth") {
+  const std::vector<unsigned char> want{0x25, 0, 0x13, 0, 0, 0, 28, 0, 0,    0, 0x7b, 0x96, 0x29, 0x6b, 0, 0,  0, 0, 0,
+                                        0,    0, 0,    1, 0, 0, 0,  7, 0x16, 0, 0,    2,    0,    0,    0, 10, 0, 0, 0};
+  CHECK(buildBoothBuy(0x6b29967b, 5639, 2, 10) == want);
+}
+
+TEST_CASE("C2S 0x2b: stones into the flyer worn") {
+  CHECK(buildFlyFuel(17, 1) == std::array<unsigned char, 7>{0x2b, 0, 17, 1, 0, 0, 0});
 }

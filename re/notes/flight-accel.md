@@ -48,6 +48,12 @@ memory was read; switching it off by our packet has not been seen yet.
   `{u16 0x2b, u8 pack slot, u32 count}`; flyer in the bag (0x65c082): C2S 0x2c, 12 bytes
   `{u16 0x2c, u8, u8, u32 count, u32 flyer tid}` (which of the two slots comes first: not settled).
 
+- [runtime, 2026-12-23 17:36, account 2] `flyfuel` with 1 Pedra Perfeita (5639, level 10): 0 -> 5,000 ms, 1 stone gone; with 2 more: 5,000 -> 15,000 ms.
+  So 5 s a stone, 120 for the 600 s; the flyer's own numbers (`+0xd4` = 8) do not give it. The other stones are not measured: level 1-9
+  (5630-5638), 15 for Pedra Imortal (11208) [elements.data].
+- [runtime] `rush 1` and `rush 0` by the Payload both work: 7.5 -> 9.5 -> 7.5 m/s, the charge stands still at once after off, the 20 s of
+  cooldown run on from the switch-on.
+
 ## Correction to flight.md
 
 - [asm] Takeoff and landing are S2C 0x60 and 0x61, not 0x3c/0x3d: 0x8b1594 indexes byte table 0x8b4070 by the

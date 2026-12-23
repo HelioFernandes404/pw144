@@ -39,6 +39,9 @@ Only one `challenge-solver` is active; a new one replaces the previous.
 stand next to the booth and the activity be stopped. `booth.read` reads the last booth opened
 (re/notes/booth.md). `booth.sell` sells our pack stacks to the open booth's wanted list
 (`tcg booth-sell --owner ID [--item T,...]` opens, sells, checks the money, retries once).
+`booth.buy` `{tid, count, max_price}` buys from the cheapest stack of the open booth, never above `max_price` a unit
+(`tcg booth-buy --owner ID --item T --count N --max-price P`; sent once, never repeated). `fly.refuel` `{tid, count}` puts
+stones of the pack into the flyer worn and gives its charge; with no tid it only reads (`tcg refuel`).
 
 ## Challenge solving
 

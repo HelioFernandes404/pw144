@@ -64,10 +64,11 @@ struct BoothSellEntry {
   std::uint16_t packSlot = 0;
   std::uint32_t count = 0;
 };
-inline std::vector<unsigned char> buildBoothSell(std::uint32_t crc, const std::vector<BoothSellEntry>& items) {
+inline std::vector<unsigned char> buildBoothDeal(std::uint32_t service, std::uint32_t crc,
+                                                 const std::vector<BoothSellEntry>& items) {
   std::vector<unsigned char> b(10 + 16 + 12 * items.size());
   const std::uint16_t op = 0x25;
-  const std::uint32_t type = 0x15, len = static_cast<std::uint32_t>(16 + 12 * items.size()),
+  const std::uint32_t type = service, len = static_cast<std::uint32_t>(16 + 12 * items.size()),
                       n = static_cast<std::uint32_t>(items.size());
   std::memcpy(b.data(), &op, 2);
   std::memcpy(b.data() + 2, &type, 4);
@@ -81,6 +82,21 @@ inline std::vector<unsigned char> buildBoothSell(std::uint32_t crc, const std::v
     std::memcpy(e + 6, &items[i].packSlot, 2);
     std::memcpy(e + 8, &items[i].count, 4);
   }
+  return b;
+}
+inline std::vector<unsigned char> buildBoothSell(std::uint32_t crc, const std::vector<BoothSellEntry>& items) {
+  return buildBoothDeal(0x15, crc, items);
+}
+// Buy from the open booth: service 0x13 (0x507c00), the same shape; the pack slot is always 0.
+inline std::vector<unsigned char> buildBoothBuy(std::uint32_t crc, std::uint32_t tid, std::uint16_t boothSlot,
+                                                std::uint32_t count) {
+  return buildBoothDeal(0x13, crc, {{tid, boothSlot, 0, count}});
+}
+
+// C2S 0x2b: count element stones of a pack slot into the flyer worn (0x65c417; re/notes/flight-accel.md).
+inline std::array<unsigned char, 7> buildFlyFuel(std::uint8_t packSlot, std::uint32_t count) {
+  std::array<unsigned char, 7> b{0x2b, 0, packSlot};
+  std::memcpy(b.data() + 3, &count, 4);
   return b;
 }
 

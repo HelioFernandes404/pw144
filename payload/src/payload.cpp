@@ -154,7 +154,13 @@ void runOne() {
                        static_cast<std::uint16_t>(std::atoi(arg(i + 1))), static_cast<std::uint16_t>(std::atoi(arg(i + 2))),
                        static_cast<std::uint32_t>(std::strtoul(arg(i + 3), nullptr, 0))});
     ok = tcg::payload::boothSell(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), items, error);
-  } else if (verb == "npchello" && f.size() >= 3)
+  } else if (verb == "boothbuy" && f.size() >= 6)  // boothbuy <crc> <tid> <booth slot> <count>
+    ok = tcg::payload::boothBuy(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)),
+                                static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)), std::atoi(arg(4)),
+                                static_cast<std::uint32_t>(std::strtoul(arg(5), nullptr, 0)), error);
+  else if (verb == "flyfuel" && f.size() >= 4)  // flyfuel <pack slot> <count>
+    ok = tcg::payload::flyFuel(std::atoi(arg(2)), static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)), error);
+  else if (verb == "npchello" && f.size() >= 3)
     ok = tcg::payload::npcHello(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
   else if (verb == "taskaccept" && f.size() >= 3)
     ok = tcg::payload::taskAccept(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);

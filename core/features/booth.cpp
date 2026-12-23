@@ -25,4 +25,14 @@ std::vector<BoothSale> planBoothSale(const game::Booth& booth, const std::vector
   return out;
 }
 
+std::optional<BoothBuy> planBoothBuy(const game::Booth& booth, std::uint32_t tid, int count, int maxPrice, std::int64_t money) {
+  std::optional<BoothBuy> best;
+  for (const auto& i : booth.selling) {
+    if (i.tid != tid || i.price <= 0 || i.price > maxPrice || (best && i.price >= best->price)) continue;
+    int n = static_cast<int>(std::min<std::int64_t>({count, i.count, money / i.price}));
+    if (n > 0) best = BoothBuy{i.slot, n, i.price};
+  }
+  return best;
+}
+
 }  // namespace tcg::features
