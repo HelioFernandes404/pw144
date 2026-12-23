@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Work fronts: one folder, branch and session per line of work, so two of them never collide (docs/fronts.md).
+  scripts/front list
+  scripts/front open TOPIC [--account N ...] [--session NAME]    # first free letter: ../<repo>-a, then -b; branch a/TOPIC
+  scripts/front open TOPIC --folder DIR                          # takes in a worktree that already exists, as it is
+  scripts/front sync  [LETTER]                                   # merges master into the front
+  scripts/front close [LETTER]                                   # full check, merge into master, push; the letter is free again
+A third front needs --third (the user's ok: memory is short). LETTER defaults to the front of the current folder."""
+import argparse, json, os, re, subprocess, sys, time, unicodedata
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+for k in [k for k in os.environ if k.startswith("GIT_")]:
+    del os.environ[k]  # set inside a hook: every command here would act on that repository, whatever its folder
+
+
+def git(*w, at=HERE, ok=False):
+    r = subprocess.run(["git", *map(str, w)], cwd=at, capture_output=True, text=True)
+    if r.returncode and not ok:
+        sys.exit(f"git {' '.join(map(str, w))} ({at}): {(r.stderr or r.stdout).strip()}")
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+COMMON = Path(git("rev-parse", "--path-format=absolute", "--git-common-dir"))
+MAIN, BOOK = COMMON.parent, COMMON / "fronts.json"  # shared by every worktree, outside git
+
+
+def book():
+    return json.loads(BOOK.read_text()) if BOOK.exists() else {}
+
+
+def save(b):
+    BOOK.with_suffix(".new").write_text(json.dumps(b, indent=1, ensure_ascii=False))
+    BOOK.with_suffix(".new").replace(BOOK)
+
+
+def folder(letter):
+    return MAIN.with_name(f"{MAIN.name}-{letter}")
+
+
+def pending(d):
+    return len((git("status", "--porcelain", at=d) or "").splitlines())
+
+
+def playing(d):
+    """Daemons and quest runners started from this folder: a branch switch would change the scripts under them."""
+    out = []
+    for p in Path("/proc").glob("[0-9]*"):
+        try:
+            if Path(os.readlink(p / "cwd")) == d and re.search(rb"tcgd|quest-run", (p / "cmdline").read_bytes()):
+                out.append(int(p.name))
+        except OSError:
+            pass
+    return out
+
+
+def pick(b, letter):
+    if not letter:
+        letter = next((k for k, f in b.items() if Path(f["folder"]) == HERE), None)
+    if letter not in b:
+        sys.exit("which front? " + (", ".join(b) or "none is open"))
+    return letter, b[letter], Path(b[letter]["folder"])
+
+
+def show(b):
+    if not b:
+        print("no front is open")
+    for k, f in sorted(b.items()):
+        d = Path(f["folder"])
+        if not d.exists():
+            print(f"{k.upper()}  {f['topic']}: the folder {d} is gone")
+            continue
+        ahead, behind = (git("rev-list", "--count", r, at=d) for r in ("master..HEAD", "HEAD..master"))
+        print(f"{k.upper()}  {f['topic']}  {d}  [{git('branch', '--show-current', at=d) or 'detached'}]  accounts {f['accounts'] or '-'}"
+              f"  session {f['session'] or '-'}  since {f['since']}\n   {pending(d)} files not committed, {ahead} commits to merge, {behind} behind master"
+              + (f", playing (PIDs {playing(d)})" if playing(d) else ""))
+
+
+def prepare(d):
+    """What a fresh worktree lacks: the link to the original Client, the build, the Payload, the Node modules."""
+    game = "The Classic PW 1.4.4"
+    if (MAIN / game).exists() and not (d / game).exists():
+        (d / game).symlink_to(MAIN / game)
+    steps = ["cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug >/dev/null", "nice ninja -j6 -C build | tail -1",
+             "nice scripts/build-payload | tail -1", "cd ai && pnpm install --frozen-lockfile | tail -1"]
+    for s in steps:
+        print("..", s, flush=True)
+        if subprocess.run(["bash", "-o", "pipefail", "-c", s], cwd=d).returncode:
+            sys.exit(f"the front is open, but this failed in {d}: {s}")
+
+
+def open_(o, b):
+    topic = re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFD", o.topic.lower()).encode("ascii", "ignore").decode()).strip("-")
+    letter = next((c for c in "abc" if c not in b), None)
+    if not topic or not letter:
+        sys.exit("say the topic" if not topic else "A, B and C are open: close one first")
+    if letter == "c" and not o.third:
+        sys.exit("A and B are open. A third front needs the user's ok, then --third")
+    for k, f in b.items():
+        if both := set(f["accounts"]) & set(o.account):
+            sys.exit(f"account {both} belongs to front {k.upper()} ({f['topic']})")
+    d, name = Path(o.folder).resolve() if o.folder else folder(letter), f"{letter}/{topic}"
+    if o.folder:
+        if git("rev-parse", "--path-format=absolute", "--git-common-dir", at=d, ok=True) != str(COMMON) or d == MAIN:
+            sys.exit(f"{d} is not a worktree of {MAIN} (or it is master's own folder)")
+        if any(Path(f["folder"]) == d for f in b.values()):
+            sys.exit(f"{d} already belongs to a front")
+    elif d.exists():
+        if pending(d) or git("rev-list", "--count", "master..HEAD", at=d) != "0":
+            sys.exit(f"{d} has work that is not in master: commit and merge it first")
+        if playing(d):
+            sys.exit(f"{d} is playing (PIDs {playing(d)}): stop it first")
+        git("switch", "-c", name, "master", at=d)
+    else:
+        git("worktree", "add", "-b", name, d, "master")
+    b[letter] = {"topic": topic, "folder": str(d), "accounts": o.account, "session": o.session, "since": time.strftime("%Y-%m-%d")}
+    save(b)
+    if not o.folder and not o.no_build:
+        prepare(d)
+    show({letter: b[letter]})
+
+
+def sync(o, b):
+    _, _, d = pick(b, o.letter)
+    if pending(d):
+        sys.exit(f"commit first: {pending(d)} files not committed in {d}")
+    r = subprocess.run(["git", "merge", "--no-edit", "master"], cwd=d)
+    sys.exit(r.returncode and f"solve the conflicts in {d} and commit")
+
+
+def close(o, b):
+    letter, f, d = pick(b, o.letter)
+    branch = git("branch", "--show-current", at=d)
+    if pending(d):
+        sys.exit(f"commit first: {pending(d)} files not committed in {d}")
+    if playing(d):
+        sys.exit(f"{d} is playing (PIDs {playing(d)}): stop it first")
+    if git("rev-list", "--count", "HEAD..master", at=d) != "0":
+        sys.exit("master moved: scripts/front sync first")
+    if git("branch", "--show-current", at=MAIN) != "master":
+        sys.exit(f"{MAIN} is not on master")
+    if subprocess.run(["scripts/check"], cwd=d).returncode:
+        sys.exit("scripts/check failed: the front stays open")
+    if pending(d):
+        sys.exit("the check changed files: commit them first")
+    git("merge", "--ff-only", git("rev-parse", "HEAD", at=d), at=MAIN)
+    pushed = git("remote", at=MAIN) and git("push", "origin", "master", at=MAIN, ok=True) is not None
+    git("switch", "--detach", "master", at=d)
+    if branch and branch != "master":
+        git("branch", "-d", branch, at=MAIN)
+    del b[letter]
+    save(b)
+    print(f"front {letter.upper()} ({f['topic']}) is in master" + (" and on the remote" if pushed else ", but NOT pushed") + f"; {d} stays for the next one")
+
+
+ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+sub = ap.add_subparsers(dest="do", required=True)
+sub.add_parser("list")
+p = sub.add_parser("open")
+p.add_argument("topic")
+p.add_argument("--account", type=int, nargs="+", default=[])
+p.add_argument("--session", default="")
+p.add_argument("--folder")
+p.add_argument("--third", action="store_true")
+p.add_argument("--no-build", action="store_true")
+for c in ("sync", "close"):
+    sub.add_parser(c).add_argument("letter", nargs="?", type=str.lower)
+o = ap.parse_args()
+if o.do == "list":
+    show(book())
+else:
+    {"open": open_, "sync": sync, "close": close}[o.do](o, book())

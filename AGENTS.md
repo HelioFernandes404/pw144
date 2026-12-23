@@ -6,6 +6,9 @@ English (ADR 0002); game data stays PT-BR. Vocabulary: [GLOSSARY.md](GLOSSARY.md
 Which AI model does which work (review: Codex; reverse engineering: DeepSeek): [HARNESS_ENGINEERING.md](HARNESS_ENGINEERING.md).
 Playing or levelling a character: skill `play-account` (`.claude/skills/play-account/SKILL.md`); state of each one: `docs/accounts/`; the two WBs: [docs/wb-operations.md](docs/wb-operations.md).
 
+Two lines of work at once: fronts A and B, one folder, branch and session each, opened with `scripts/front` ([docs/fronts.md](docs/fronts.md)).
+Never develop in the `master` folder.
+
 ## Map
 
 | Path | What |
@@ -45,7 +48,7 @@ Playing or levelling a character: skill `play-account` (`.claude/skills/play-acc
 - Events are declared once in `core/observability/events.toml`; never emit undeclared ones.
 - One Client per Account copy and logs folder. Credentials: `secret-tool lookup app theclassicpw campo usuario|senha`.
 - Ask the user before `sudo` or changing `kernel.yama.ptrace_scope`.
-- Conventional Commits in English (+ `re:` type); SemVer 0.x; branch per phase.
+- Conventional Commits in English (+ `re:` type); SemVer 0.x; one branch per front (`a/<topic>`, `b/<topic>`).
 
 ## Run
 
