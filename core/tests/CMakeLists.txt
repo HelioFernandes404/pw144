@@ -1,6 +1,6 @@
 add_executable(tcg_tests
   test_memory.cpp test_dump.cpp test_reader.cpp test_booth.cpp test_pck.cpp test_bridge.cpp
-  test_gathering.cpp test_session.cpp test_login.cpp test_challenge.cpp test_config.cpp test_event_log.cpp test_patch.cpp test_payload_executor.cpp test_route_planner.cpp test_route_memory.cpp test_route_telemetry.cpp test_rivals.cpp test_guards.cpp test_mob_book.cpp test_air_path.cpp test_air_height.cpp test_host_monitor.cpp test_mobs.cpp test_packets.cpp test_farm.cpp test_weapons.cpp test_skills.cpp test_market.cpp test_quests.cpp test_npc_service.cpp test_questing.cpp test_tk.cpp test_terrain.cpp test_obstacles.cpp test_navigator.cpp test_teleports.cpp)
+  test_gathering.cpp test_session.cpp test_login.cpp test_challenge.cpp test_config.cpp test_event_log.cpp test_patch.cpp test_payload_executor.cpp test_route_planner.cpp test_route_memory.cpp test_route_telemetry.cpp test_rivals.cpp test_guards.cpp test_mob_book.cpp test_route_combinations.cpp test_at_mine.cpp test_air_path.cpp test_air_height.cpp test_host_monitor.cpp test_mobs.cpp test_packets.cpp test_farm.cpp test_weapons.cpp test_skills.cpp test_market.cpp test_quests.cpp test_npc_service.cpp test_questing.cpp test_tk.cpp test_terrain.cpp test_obstacles.cpp test_navigator.cpp test_teleports.cpp)
 target_link_libraries(tcg_tests PRIVATE tcg_features catch2)
 target_compile_definitions(tcg_tests PRIVATE TCG_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_include_directories(tcg_tests PRIVATE ${PROJECT_SOURCE_DIR}/payload/src)

@@ -947,7 +947,7 @@ TEST_CASE("watch_monsters: a lured monster is waited out once, up there, and the
 }
 
 TEST_CASE("watch_monsters: the Mine is given up at once when the monster lives beside it") {
-  GuardRig r(80);
+  GuardRig r(80, features::MobBook::Kind::Cancels, true);
   r.attack();
   r.step();
   CHECK(r.evade(0)["home"] == "near");
@@ -1055,4 +1055,67 @@ TEST_CASE("mob book: a second try that gathers the Mine counts for the reset") {
   REQUIRE(r.bus.named("route.reset").size() == 1);
   CHECK(r.bus.named("route.reset")[0].fields["gathered"] == true);
   CHECK(r.book.records().at(7069).resetGathered == 1);
+}
+
+TEST_CASE("watch_monsters: with no other Mine to fly to, it rises out of reach all the same") {
+  GuardRig r(80);
+  r.attack();
+  r.step();
+  CHECK(r.evade(0)["back"] == false);
+  CHECK(r.engine->phase() == Phase::Evading);
+  r.waitUp();
+  CHECK(r.engine->phase() == Phase::Planning);
+}
+
+TEST_CASE("after a pause, HP lost meanwhile is no hit, and a gather that went on is not ordered again") {
+  GuardRig r(80);
+  r.action.kind = game::ActionKind::Gathering;
+  r.step();
+  auto orders = r.exec.count("gather");
+  r.engine->setPaused(true);
+  r.hp = 4000;
+  r.step(3);
+  r.engine->setPaused(false);
+  r.step(3);
+  CHECK(r.exec.count("gather") == orders);
+  CHECK(r.engine->phase() == Phase::Gathering);
+  CHECK(r.bus.named("route.evade").empty());
+}
+
+TEST_CASE("a hit after the gather had ended did not cancel it") {
+  GuardRig r(80, features::MobBook::Kind::Unknown);
+  r.action.kind = game::ActionKind::Gathering;
+  r.step();
+  r.action.kind = game::ActionKind::Idle;
+  r.step(2);  // done; the Mine takes a moment to vanish
+  r.attack();
+  r.hp = 4600;
+  r.step(5);
+  CHECK(r.bus.named("route.evade").empty());
+  CHECK(r.book.records().empty());
+}
+
+TEST_CASE("an unreadable Mine table is not a gathered Mine") {
+  GuardRig r(80);
+  r.action.kind = game::ActionKind::Gathering;
+  r.step();
+  for (int i = 0; i < 12; ++i) {
+    r.clock.advance(250);
+    r.engine->tick({r.host, r.action, std::nullopt, r.map, r.motion, r.hp, r.maxHp});
+  }
+  CHECK(r.engine->gathered() == 0);
+  CHECK(r.engine->phase() == Phase::Gathering);
+}
+
+TEST_CASE("without the map list, a Mine left to its monster is not picked again by the patrol") {
+  GuardRig r(80);
+  r.map.reset();
+  r.attack();
+  r.step();
+  REQUIRE(r.bus.named("route.evade").size() == 1);
+  r.waitUp();
+  r.host.position = {69, 203, 0};
+  r.step(60);
+  CHECK(r.bus.named("route.evade").size() == 1);
+  CHECK(r.bus.named("gathering.started").size() == 1);
 }

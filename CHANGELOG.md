@@ -5,6 +5,10 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 ## [Unreleased]
 
 ### Added
+- Route: the order of priority at a Mine is one pure function (`docs/design/route-decisions.md`), tested in every situation, and
+  random worlds test the engine. Fixed on the way: HP lost during a Challenge taken for a hit, a descent at low HP after it, a hit after the
+  gather's end taken for a cancel, the patrol going straight back to a Mine it had left, an unreadable Mine table taken for a gathered Mine,
+  neighbours of a guarded Mine preferred to a wait, no end to `hit_on_the_way` on one Mine.
 - `[route] watch_monsters` (off by default): leaves before the hit when a monster at the Mine targets the character, waits
   up there once for a lured one to go home, gives the Mine up at once when it lives there; `route.evade` has home, back. The mob book
   (`runs/account-N/mob-book.json`) learns which kinds cancel a gather: hits of the others are borne to the end. It waits only
