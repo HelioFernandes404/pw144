@@ -252,3 +252,21 @@ wait seconds (`0x6061e0`: accept time + wait < now); active entry `+0x07` = acce
 `+0x182/+0x186` are task items (common = 0) given on accept; common given items are counted at
 `+0x17e`. Container children are recursive (8815 -> 8837..8841 -> 15 leaves); `fillTaskFacts`
 flattens them.
+
+## A site that is the whole world (2026-12-22)
+
+Step 1856 ("Mensagem do Sistema", under 1665) has method 4 and one site, (-9999, -9999, -9999) to (9999, 9999,
+9999) — runtime, account 4. The character is always inside and the step stays open, so there is no place
+to walk to: Auto Quest reports it as blocked, `no_site`.
+
+What closes it (2026-12-23) [asm + runtime, account 4, steps 6460 and 1868]: the step has a talk (`+0x7a4`, window count
+`+0x828`), so the periodic check `0x91fe00` opens it in `Win_NPC` (`0x91e180`) at most every 60 s (time of the last one at
+`0x10a8558`), with the step id in game UI `+0x109c` and `4` in the dialog's `+0xfc`. Closing the window (`OnCommand(Win_NPC,
+"IDCANCEL")`, `0x682270`) calls `0x927060`, which tells the server the site was reached; the step closes in about 1 s and the
+next message opens. One window at a time: an older message (6460) hides the next one until it is closed.
+
+## A Task that a death starts (2026-12-23) [data + runtime, account 4]
+
+990 (last of cultivation 4) has no giver. Template `+0xe6` is 1 on the ones that start by themselves (1867, 1766, 1581, 1594,
+1596) and 0 on it; `+0xea` is 1 only on it, of the 8 compared. It stayed closed after 923 ended and was active, with step
+991, right after the character died. `+0xea` = "started by a death" is inferred; `+0xe6` = "starts by itself" too.
