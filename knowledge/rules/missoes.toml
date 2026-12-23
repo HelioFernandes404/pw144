@@ -1,0 +1,35 @@
+[escolha]
+names = ["missão", "roteiro", "XP por minuto", "upar"]
+text = "Escolher missões por XP por minuto, contando viagem, mobs e conversa. Em 1 hora deu 173.935 de XP do nível 23 ao 27, contra 156.039 do roteiro feito à mão do 15 ao 22. Parte da diferença vem do nível mais alto."
+source = "live"
+date = 2026-12-23
+
+[travou]
+names = ["missão", "travado", "parado", "bugada"]
+text = "Missão ou ação travada: trocar para outra missão e avisar o usuário para redirecionar."
+source = "user"
+date = 2026-12-23
+
+[horario]
+names = ["missão", "horário", "Tempo decorrido da missão está incorreto"]
+text = "Missão com janela de horário é recusada pelo NPC com essa mensagem fora da janela. São 647 nos dados; o quest-plan não as inclui."
+source = "live"
+date = 2026-12-23
+
+[antes-de-montar]
+names = ["montar", "cavalo", "pedra", "combate"]
+text = "Matar quem está atacando antes de montar ou usar a pedra. Com a contagem da missão completa, não puxar mais nenhum mob: ir entregar."
+source = "user"
+date = 2026-12-23
+
+[premios]
+names = ["prêmio", "arma", "anel", "missão"]
+text = "Dar preferência a missões que dão arma e também anel. Para WB, anel físico: ele aumenta o dano físico."
+source = "user"
+date = 2026-12-23
+
+[meditar]
+names = ["zen", "meditação", "amuleto"]
+text = "Não meditar enquanto houver amuleto de HP vestido: ele recupera sozinho. Meditar só quando o amuleto acabar."
+source = "user"
+date = 2026-12-23

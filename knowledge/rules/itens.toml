@@ -4,3 +4,10 @@ tids = [63210, 12967]
 text = "O bot nunca usa o Pergaminho de Treino: ele fica na bolsa para as mobadas do usuário."
 source = "user"
 date = 2026-12-23
+
+[equipamento-antigo-wb]
+names = ["vender", "itens antigos", "inventário", "bolsa", "WB"]
+classes = [4]
+text = "O usuário liberou vender os 8 equipamentos iniciais antigos dos WBs, já vendidos. Vender ou descartar qualquer outro item pede novo ok. Item de missão vale 0 no NPC."
+source = "user"
+date = 2026-12-23
