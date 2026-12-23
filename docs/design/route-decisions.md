@@ -2,8 +2,9 @@
 
 One order of priority, decided in one pure function: `decideAtMine` (`core/features/at_mine.h`).
 
-0. Another player attacks (HP lost, they have us as target, no monster does), or one who did in the last 15 min comes within 50 m:
-   leave, and choose no Mine within 300 m of where they were last seen. Never fight back (`Hostiles`, `flee_players`).
+0. Another player attacks (HP lost, they have us as target, no monster does), or one who did in the last 15 min comes in view:
+   leave sideways at once, and choose no Mine within 300 m of where they were last seen. The same one again after 45 s out of sight, or a death by them: wait
+   10 min in a safe zone (`region.clt`). Never fight back (`Hostiles`, `flee_players`).
 1. Hit with HP at `evade_hp` or less, or under 1.5 times that hit: leave.
 2. Our gather runs: go on, whatever is around.
 3. Another player has the Mine, or gets there first: go to the next.

@@ -95,6 +95,7 @@ const char* GatheringEngine::phaseName(Phase p) {
     case Phase::Gathering: return "gathering";
     case Phase::Patrolling: return "patrolling";
     case Phase::Evading: return "evading";
+    case Phase::Hiding: return "hiding";
   }
   return "?";
 }
@@ -118,6 +119,8 @@ void GatheringEngine::stop(const std::string& reason) {
   phase_ = Phase::Stopped;
   target_.reset();
   plan_.reset();
+  hide_.reset();
+  killer_.reset();
   cancelFlight();
   exec_.stop();
   bus_.emit(ev::RouteSessionEnded{sessionId_, sessionGathered_, sessionFailed_, clock_.monoMs() - sessionStartMs_, reason});
@@ -146,7 +149,9 @@ void GatheringEngine::setPaused(bool paused) {
 
 void GatheringEngine::died(const platform::Vec3& at) {
   // Killed by a player: the place is not the danger.
-  if (!hostiles_.struckWithin(kPlayerDeathMs, clock_.monoMs())) planner_.dangers.push_back({at.x, at.z, c_.deathDangerM});
+  killer_ = c_.fleePlayers && !hide_ ? hostiles_.killed(at, clock_.monoMs()) : std::nullopt;
+  if (!killer_ && !hide_ && !hostiles_.struckWithin(kPlayerDeathMs, clock_.monoMs()))
+    planner_.dangers.push_back({at.x, at.z, c_.deathDangerM});
   cancelFlight(false);
   if (c_.watchMonsters && target_ && target_->key) book_->visited(*target_->key, true);
   target_.reset();  // not back to the Mine it died for
@@ -233,12 +238,13 @@ void GatheringEngine::tick(const WorldView& view) {
     case Phase::Approaching: approach(*view.host, *mines, *view.action); break;
     case Phase::Gathering: gather(*view.host, *mines, *view.action); break;
     case Phase::Evading: evading(*view.host, *mines); break;
+    case Phase::Hiding: hiding(*view.host); break;
     default: break;
   }
 }
 
 bool GatheringEngine::fleePlayers(const WorldView& view) {
-  if (!c_.fleePlayers || !view.host) return false;
+  if (!c_.fleePlayers || !view.host || view.hp.value_or(1) <= 0) return false;
   constexpr double kHitPart = 0.05;  // less may be a lasting effect of a monster long gone
   constexpr std::int64_t kMonsterMs = 3000;
   auto now = clock_.monoMs();
@@ -250,24 +256,33 @@ bool GatheringEngine::fleePlayers(const WorldView& view) {
   if (by)
     bus_.emit(
         ev::RoutePlayerAttack{sessionId_, by->id, round1(by->distanceM), view.hp.value_or(0), lost, round1(at.x), round1(at.z)});
-  auto near = by ? by : hostiles_.closeTo(at, now);
+  if (by) runMs_ = now;
+  if (killer_ && view.hp) {
+    auto from = *killer_;
+    killer_.reset();
+    hide(*view.host, from);
+  }
+  if (hide_) return false;
+  auto near = by ? by : hostiles_.inView(at, now);
+  bool hunted = near && hostiles_.hunts(near->id) && !safeZones_.empty() && c_.nav;
   bool atMine = phase_ == Phase::Approaching || phase_ == Phase::Gathering || (phase_ == Phase::Evading && target_);
   bool there = phase_ == Phase::Traveling && plan_ &&
                hostiles_.holds({static_cast<double>(plan_->mine.x), static_cast<double>(plan_->mine.z)}, now);
-  if (!(atMine && near) && !there) return false;
+  if (!(atMine && near) && !there && !hunted) return false;
   bus_.emit(ev::RoutePlayerAvoided{sessionId_, near ? near->id : 0, near ? round1(near->distanceM) : 0.0,
-                                   by     ? "struck"
-                                   : near ? "close"
-                                          : "place",
+                                   by       ? "struck"
+                                   : hunted ? "hunted"
+                                   : near   ? "close"
+                                            : "place",
                                    phaseName(phase_)});
   lastHp_ = view.hp;
-  leaveToHostile(*view.host);
+  leaveToHostile(*view.host, hunted ? std::optional(near->id) : std::nullopt);
   return true;
 }
 
-void GatheringEngine::leaveToHostile(const game::HostState& host) {
+void GatheringEngine::leaveToHostile(const game::HostState& host, std::optional<std::uint32_t> hunter) {
   auto now = clock_.monoMs();
-  lastHitMs_ = now;  // high up, and no descent for a moment
+  runMs_ = now;
   evades_ = 0;
   if (target_) {
     auto key = target_->key;
@@ -279,7 +294,49 @@ void GatheringEngine::leaveToHostile(const game::HostState& host) {
   if (navUsed_) cancelFlight(false);
   plan_.reset();
   phase_ = idlePhase();
-  if (c_.nav && c_.evadeHoverMs > 0 && nextMineSeconds(host) >= kNoMineS) riseHere(host);
+  if (hunter)
+    hide(host, *hunter);
+  else if (c_.nav && c_.evadeHoverMs > 0 && nextMineSeconds(host) >= kNoMineS)
+    riseHere(host);
+}
+
+void GatheringEngine::hide(const game::HostState& host, std::uint32_t from) {
+  Point2 self{host.position.x, host.position.z};
+  std::optional<Point2> theirs;
+  if (auto p = hostiles_.lastSeen(from)) theirs = Point2{p->x, p->z};
+  auto zone = c_.nav && c_.flyMinM > 0 ? hideout(safeZones_, self, theirs) : std::nullopt;
+  if (!zone) return;
+  if (navUsed_) cancelFlight(false);
+  plan_.reset();
+  hide_ = Hide{from, *zone, clock_.monoMs(), 0};
+  phase_ = Phase::Hiding;
+  bus_.emit(
+      ev::RouteHide{sessionId_, from, round1(zone->x), round1(zone->z), round1(std::hypot(zone->x - self.x, zone->z - self.z))});
+}
+
+void GatheringEngine::hiding(const game::HostState& host) {
+  constexpr std::int64_t kWaitMs = 600'000, kMostMs = 1'200'000;
+  constexpr double kThereM = 15, kAwayM = 60;
+  if (!hide_) {
+    phase_ = idlePhase();
+    return;
+  }
+  auto now = clock_.monoMs();
+  double d = std::hypot(host.position.x - hide_->at.x, host.position.z - hide_->at.z);
+  if (hide_->arrivedMs && d > kAwayM) hide_->arrivedMs = 0;  // died there, or was carried off
+  bool waited = hide_->arrivedMs && now - hide_->arrivedMs >= kWaitMs && !hostiles_.inView(host.position, now);
+  if (waited || now - hide_->startMs >= kMostMs) {
+    bus_.emit(ev::RouteHideEnded{sessionId_, hide_->from, (now - hide_->startMs) / 1000, waited ? "waited" : "too_long"});
+    if (navUsed_) cancelFlight(false);
+    hide_.reset();
+    phase_ = idlePhase();
+    return;
+  }
+  if (hide_->arrivedMs) return;
+  bool failed = false;
+  const Point2 at = hide_->at;  // a copy: flyLeg starts and cancels flights
+  if (flyLeg(host, at.x, at.z, failed)) return;
+  if (d <= kThereM && hide_) hide_->arrivedMs = now;
 }
 
 // HP dropped since the last tick. true: the tick is over.
@@ -292,6 +349,7 @@ bool GatheringEngine::handleHit(const WorldView& view) {
     recovering_ = part < (recovering_ ? c_.recoverAbove : c_.recoverBelow);
   }
   if (lost <= 0) return false;
+  if (hide_ || (running() && !target_)) return false;  // on the way out already: no climb, no new start
   if (bear(view, lost)) return false;
   bool wasHigh = hitWithin(c_.highAfterHitMs);
   lastHitMs_ = clock_.monoMs();
@@ -686,7 +744,7 @@ void GatheringEngine::patrol(const game::HostState& host, const std::vector<game
       return;
     }
   }
-  if (stayUp() || hostiles_.closeTo(host.position, clock_.monoMs())) return;  // hurt, just hit, or hunted: not down to a Mine
+  if (stayUp() || hostiles_.inView(host.position, clock_.monoMs())) return;  // hurt, just hit, or hunted: not down to a Mine
   if (auto mine = nearbyMine(host, mines)) {
     beginGathering(host, *mine, std::nullopt);
     return;
@@ -733,7 +791,8 @@ bool GatheringEngine::flyLeg(const game::HostState& host, double x, double z, bo
   auto& nav = *c_.nav;
   if (navUsed_ && (std::fabs(flyX_ - x) > 0.5 || std::fabs(flyZ_ - z) > 0.5)) cancelFlight(!c_.stayAirborne);
   if (!navUsed_) {
-    if (std::hypot(double(host.position.x) - x, double(host.position.z) - z) <= c_.flyMinM && !mustRise(host.position, {x, z}))
+    if (std::hypot(double(host.position.x) - x, double(host.position.z) - z) <= (hide_ ? 10 : c_.flyMinM) &&
+        !mustRise(host.position, {x, z}))
       return false;
     if (clock_.monoMs() < noFlyUntilMs_) return false;
     // Still coming down from a cancelled flight (a new target mid-air): a takeoff now is refused.
@@ -779,7 +838,7 @@ void GatheringEngine::startLeg(const game::HostState& host) {
   bool last = airLeg_ + 1 >= airPath_.size();
   // Staying up: stop the cruise where the Mine is in reach of a gather order (it comes down by itself).
   // A trail point is only passed by: a loose arrival, never a landing.
-  double arrive = !last ? 20.0 : c_.stayAirborne ? c_.approachStartM * 0.8 : c_.flyArriveM;
+  double arrive = !last ? 20.0 : hide_ ? 8.0 : c_.stayAirborne ? c_.approachStartM * 0.8 : c_.flyArriveM;
   // Staying up: cruise at a height over the ground, not over the last leg's height (it ratcheted up
   // to 650 m, 2026-12-21), so each Mine is a short way down.
   double cruise = c_.stayAirborne || !last ? cruiseY({host.position.x, host.position.z}, host.position.y, p) : 0;
@@ -1009,8 +1068,8 @@ double GatheringEngine::cruiseY(Point2 from, double fromY, const AirPoint& to) c
   if (to.alt > 0) return cruiseBaseY(fromY) + to.alt;  // a height drawn on the Route UI
   if (c_.flyClearanceM > 0)
     if (auto top = highestGround(c_.ground, from, {to.x, to.z}))
-      return *top +
-             (hitWithin(c_.highAfterHitMs) || recovering_ ? std::max(c_.flyClearanceM, c_.flyAltitudeM) : c_.flyClearanceM);
+      return *top + (!running() && (hitWithin(c_.highAfterHitMs) || recovering_) ? std::max(c_.flyClearanceM, c_.flyAltitudeM)
+                                                                                 : c_.flyClearanceM);
   return cruiseBaseY(fromY) + c_.flyAltitudeM;
 }
 
@@ -1208,6 +1267,12 @@ nlohmann::json GatheringEngine::status() const {
     for (std::size_t i = airLeg_; i < airPath_.size(); ++i) rest.push_back({airPath_[i].x, airPath_[i].z, airPath_[i].alt});
     j["air_path"] = std::move(rest);
   }
+  if (hide_)
+    j["hide"] = {{"from", hide_->from},
+                 {"x", hide_->at.x},
+                 {"z", hide_->at.z},
+                 {"there", hide_->arrivedMs != 0},
+                 {"for_s", (clock_.monoMs() - hide_->startMs) / 1000}};
   if (plan_)
     j["plan"] = {{"tid", plan_->mine.tid},
                  {"name", nameOf(plan_->mine.info)},

@@ -581,6 +581,23 @@ export interface RouteFallback {
   reason: string;
 }
 
+/** A player who attacked before came back, or killed the character: it flies to a safe zone (x, z, distance_m away) and waits there 10 min. */
+export interface RouteHide {
+  session_id: string;
+  player: number;
+  x: number;
+  z: number;
+  distance_m: number;
+}
+
+/** Out of the safe zone, mining again. reason: waited, or too_long (20 min since route.hide). */
+export interface RouteHideEnded {
+  session_id: string;
+  player: number;
+  hidden_s: number;
+  reason: string;
+}
+
 /** The Route Memory was read at start (result: loaded, missing or corrupt; the last two start empty). gathers and attacks are faded by age. */
 export interface RouteMemoryLoaded {
   result: string;
@@ -621,7 +638,7 @@ export interface RoutePlayerAttack {
   z: number;
 }
 
-/** Left the Mine because of a player who attacked before: struck = attacked now, close = they came near, place = the Mine ahead is where they were. */
+/** Left the Mine because of a player who attacked before: struck = attacked now, close = they came in view, hunted = the same one came back (it hides, route.hide), place = the Mine ahead is where they were. */
 export interface RoutePlayerAvoided {
   session_id: string;
   player: number;
@@ -920,6 +937,8 @@ export interface EventMap {
   "route.decision": RouteDecision;
   "route.evade": RouteEvade;
   "route.fallback": RouteFallback;
+  "route.hide": RouteHide;
+  "route.hide_ended": RouteHideEnded;
   "route.memory_loaded": RouteMemoryLoaded;
   "route.mine_gone": RouteMineGone;
   "route.mob_hit": RouteMobHit;
@@ -1032,6 +1051,8 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "route.decision": "gathering",
   "route.evade": "gathering",
   "route.fallback": "gathering",
+  "route.hide": "gathering",
+  "route.hide_ended": "gathering",
   "route.memory_loaded": "gathering",
   "route.mine_gone": "gathering",
   "route.mob_hit": "gathering",

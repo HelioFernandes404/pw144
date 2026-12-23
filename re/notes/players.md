@@ -43,3 +43,11 @@ tid 3092 while it gathered. So the list at `+0x14`/`+0x20` and the fields `+0x18
 `else_player+0x59c` holds the id of the player's selected target, at the same offset as in the host. In the dump the player beside the
 dead character had its id there; none of the 5 monsters within 60 m had it (`npc+0x1fc`). About 5,000 HP were lost in 11 s, `flyto`
 answered "cannot move now" meanwhile. A selection alone is no attack: `Hostiles` also wants HP lost with no monster after us.
+
+Second death by a player, 2026-12-23 19:13:43: 183840, whose hit at 19:06 had marked them, found the character again 1,300 m away. Dump: 21.9 m off, `+0x59c`
+already 0, our id at `else_player+0x7c8` (meaning unknown). In its last 8 s the character rose 4 m with a flight ordered, as if held: a stun [inferred].
+
+## Safe zones (`maps/<map>/region.clt`) [data]
+
+UTF-16 text; `[region]`: name in quotes, `type points`, then `x y z` per point. The world map has 69: 67 of type 1, most named 安全区 (safe zone),
+the rest 0. That a player cannot attack inside is inferred from the name; not seen live.

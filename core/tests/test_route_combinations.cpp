@@ -87,6 +87,7 @@ struct World {
     engine = std::make_unique<GatheringEngine>(cfg, exec, bus, clock);
     engine->setNavigator(nav.get());
     engine->setMobBook(&book);
+    if (chance(0.5)) engine->setSafeZones({{at.x + 120, at.z}, {at.x - 90, at.z + 60}});
     harsh = chance(0.3) ? 4 : 1;
     hunter = chance(0.3);
     int count = chance(0.5) ? pick(1, 2) : pick(3, 7);

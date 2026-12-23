@@ -145,7 +145,7 @@ struct WorldView {
 
 class GatheringEngine {
  public:
-  enum class Phase { Stopped, Paused, Planning, Traveling, Waiting, Approaching, Gathering, Patrolling, Evading };
+  enum class Phase { Stopped, Paused, Planning, Traveling, Waiting, Approaching, Gathering, Patrolling, Evading, Hiding };
 
   GatheringEngine(RouteConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock);
   GatheringEngine(const GatheringEngine&) = delete;  // the planner calls back into this object
@@ -171,6 +171,8 @@ class GatheringEngine {
   void setMobBook(MobBook* book) { book_ = book; }
   void setMemory(const RouteMemory* memory);  // nullptr: every place costs the same
   // around: the heights include obstacles; fly round them when that is faster than over them.
+  // Where to wait out a player who hunts the character (game/safe_zones.h).
+  void setSafeZones(std::vector<Point2> zones) { safeZones_ = std::move(zones); }
   void setGround(GroundHeight ground, bool around = false) {
     c_.ground = std::move(ground);
     c_.flyAround = around;
@@ -273,7 +275,11 @@ class GatheringEngine {
   bool yieldMine(const game::HostState& host, const std::vector<game::Mine>& mines, const MapCandidate& m, bool arriving);
   // A player attacks, or one who did comes near: away from here. true: the tick is over.
   bool fleePlayers(const WorldView& view);
-  void leaveToHostile(const game::HostState& host);
+  void leaveToHostile(const game::HostState& host, std::optional<std::uint32_t> hunter);
+  void hide(const game::HostState& host, std::uint32_t from);
+  void hiding(const game::HostState& host);
+  // Leaving a player: off sideways at once, not up first (hit again so, 2026-12-23 19:06).
+  bool running() const { return clock_.monoMs() - runMs_ < c_.calmMs; }
   void riseHere(const game::HostState& host);  // straight up over the spot, hover, come down
   void noteGuards();                           // which monsters live beside which Mines, into the book
   // At evade_hp or less, or the next hit like this one could kill.
@@ -287,7 +293,7 @@ class GatheringEngine {
   // for still there. true: given up.
   bool stillGuarded();
   const std::vector<game::Mine>* minesFor(const WorldView& view);
-  Phase idlePhase() const { return patrolMode_ ? Phase::Patrolling : Phase::Planning; }
+  Phase idlePhase() const { return hide_ ? Phase::Hiding : patrolMode_ ? Phase::Patrolling : Phase::Planning; }
 
   RouteConfig c_;
   PlannerConfig planner_;
@@ -321,6 +327,15 @@ class GatheringEngine {
   DamageTicks ticks_;
   Rivals rivals_;
   Hostiles hostiles_;
+  struct Hide {
+    std::uint32_t from = 0;
+    Point2 at;
+    std::int64_t startMs = 0, arrivedMs = 0;
+  };
+  std::vector<Point2> safeZones_;
+  std::optional<Hide> hide_;
+  std::optional<std::uint32_t> killer_;  // hide from it once alive again
+  std::int64_t runMs_ = -1'000'000;
   Guards guards_;
   MobBook ownBook_;
   MobBook* book_ = &ownBook_;

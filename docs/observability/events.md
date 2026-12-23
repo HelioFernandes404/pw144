@@ -816,6 +816,29 @@ The server's map list became unavailable or came back; patrol mode on or off. Co
 | `patrol` | bool |
 | `reason` | string |
 
+## `route.hide`
+
+A player who attacked before came back, or killed the character: it flies to a safe zone (x, z, distance_m away) and waits there 10 min. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `player` | uint |
+| `x` | float |
+| `z` | float |
+| `distance_m` | float |
+
+## `route.hide_ended`
+
+Out of the safe zone, mining again. reason: waited, or too_long (20 min since route.hide). Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `player` | uint |
+| `hidden_s` | int |
+| `reason` | string |
+
 ## `route.memory_loaded`
 
 The Route Memory was read at start (result: loaded, missing or corrupt; the last two start empty). gathers and attacks are faded by age. Component: `gathering`.
@@ -870,7 +893,7 @@ Another player attacked the character: HP lost with it as their target and no mo
 
 ## `route.player_avoided`
 
-Left the Mine because of a player who attacked before: struck = attacked now, close = they came near, place = the Mine ahead is where they were. Component: `gathering`.
+Left the Mine because of a player who attacked before: struck = attacked now, close = they came in view, hunted = the same one came back (it hides, route.hide), place = the Mine ahead is where they were. Component: `gathering`.
 
 | Field | Type |
 |---|---|

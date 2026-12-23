@@ -1,5 +1,7 @@
 #include "apps/daemon/gather_activity.h"
 
+#include "game/safe_zones.h"
+
 #include "apps/daemon/hazard_store.h"
 #include "apps/daemon/world_surface.h"
 #include "features/air_path.h"
@@ -59,6 +61,11 @@ GatherActivity::GatherActivity(const Services& s)
     gathering_.setGround(features::withObstacles(ground, obstacles), true);
   else
     gathering_.setGround(ground);
+  if (s.acc.route.fleePlayers) {
+    std::vector<features::Point2> zones;
+    for (const auto& z : game::loadSafeZones(s.acc.original / "maps" / "world")) zones.push_back({z.x, z.z});
+    gathering_.setSafeZones(std::move(zones));
+  }
   if (s.acc.route.useMemory) startMemory();
   if (s.acc.route.watchMonsters) startMobBook();
   // Map Mine list: rect of the Route Area (or waypoints) plus a margin.

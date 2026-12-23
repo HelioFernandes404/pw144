@@ -130,8 +130,18 @@ fields = [["session_id", "string"], ["player", "uint"], ["distance_m", "float"],
 
 [events."route.player_avoided"]
 component = "gathering"
-description = "Left the Mine because of a player who attacked before: struck = attacked now, close = they came near, place = the Mine ahead is where they were."
+description = "Left the Mine because of a player who attacked before: struck = attacked now, close = they came in view, hunted = the same one came back (it hides, route.hide), place = the Mine ahead is where they were."
 fields = [["session_id", "string"], ["player", "uint"], ["distance_m", "float"], ["reason", "string"], ["phase", "string"]]
+
+[events."route.hide"]
+component = "gathering"
+description = "A player who attacked before came back, or killed the character: it flies to a safe zone (x, z, distance_m away) and waits there 10 min."
+fields = [["session_id", "string"], ["player", "uint"], ["x", "float"], ["z", "float"], ["distance_m", "float"]]
+
+[events."route.hide_ended"]
+component = "gathering"
+description = "Out of the safe zone, mining again. reason: waited, or too_long (20 min since route.hide)."
+fields = [["session_id", "string"], ["player", "uint"], ["hidden_s", "int"], ["reason", "string"]]
 
 [events."route.rush"]
 component = "gathering"

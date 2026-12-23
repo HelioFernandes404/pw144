@@ -1264,7 +1264,7 @@ TEST_CASE("flee_players: one who attacked before comes near: it leaves before th
   r.hp = 5000;
   r.step(80);
   REQUIRE(r.engine->phase() == Phase::Gathering);
-  r.players = {{333968, {-150, 203, 180}, 0}};
+  r.players = {{333968, {-90, 203, 180}, 0}};  // 100 m away
   r.step();
   REQUIRE(r.bus.named("route.player_avoided").size() == 2);
   CHECK(r.bus.named("route.player_avoided")[1].fields["reason"] == "close");
@@ -1276,4 +1276,74 @@ TEST_CASE("flee_players: with no Mine far enough it rises out of the way") {
   r.hp = 4000;
   r.step();
   CHECK(r.engine->phase() == Phase::Evading);
+}
+
+namespace {
+struct HidingRig : HuntedRig {
+  explicit HidingRig() {
+    engine->setSafeZones({{100, 60}, {-100, 100}});
+    players = {{333968, {70, 203, 0}, kSelf}};
+    hp = 4000;
+    step();
+    REQUIRE(engine->phase() != Phase::Hiding);  // the first time it only leaves
+    action.kind = game::ActionKind::Idle;
+    hp = 5000;
+    players.clear();
+    step(200);  // 50 s out of sight
+    players = {{333968, {150, 203, 0}, 0}};
+    host.position = {0, 260, 0};
+    step();
+  }
+};
+}  // namespace
+
+TEST_CASE("flee_players: the same player again: ten minutes in the safe zone they do not reach first") {
+  HidingRig r;
+  REQUIRE(r.engine->phase() == Phase::Hiding);
+  auto hide = r.bus.named("route.hide");
+  REQUIRE(hide.size() == 1);
+  CHECK(hide[0].fields["x"] == -100);  // the other one is nearer to them than to us
+  r.players.clear();
+  r.hp = 3000;  // hit on the way: it goes on
+  r.step(4);
+  CHECK(r.engine->phase() == Phase::Hiding);
+  r.engine->setPaused(true);  // a Challenge
+  r.step(4);
+  r.engine->setPaused(false);
+  CHECK(r.engine->phase() == Phase::Hiding);
+  r.host.position = {-100, 260, 100};
+  r.step(4 * 590);
+  CHECK(r.engine->phase() == Phase::Hiding);
+  r.step(4 * 20);
+  CHECK(r.engine->phase() != Phase::Hiding);
+  REQUIRE(r.bus.named("route.hide_ended").size() == 1);
+  CHECK(r.bus.named("route.hide_ended")[0].fields["reason"] == "waited");
+}
+
+TEST_CASE("flee_players: they wait outside the safe zone: it stays longer, fifteen minutes at most") {
+  HidingRig r;
+  r.host.position = {-100, 260, 100};
+  r.players = {{333968, {-60, 203, 100}, 0}};
+  r.step(4 * 700);
+  CHECK(r.engine->phase() == Phase::Hiding);
+  r.step(4 * 210);
+  REQUIRE(r.bus.named("route.hide_ended").size() == 1);
+  CHECK(r.bus.named("route.hide_ended")[0].fields["reason"] == "waited");
+}
+
+TEST_CASE("flee_players: killed by a known attacker, it hides once alive again") {
+  HuntedRig r;
+  r.engine->setSafeZones({{100, 60}, {-100, 100}});
+  r.players = {{333968, {70, 203, 0}, HuntedRig::kSelf}};
+  r.hp = 4000;
+  r.step();
+  auto dangers = r.engine->status()["dangers"].get<int>();
+  r.hp = 0;
+  r.engine->died(r.host.position);
+  r.step();
+  CHECK(r.bus.named("route.hide").empty());
+  r.hp = 5000;
+  r.step();
+  CHECK(r.engine->phase() == Phase::Hiding);
+  CHECK(r.engine->status()["dangers"].get<int>() == dangers);
 }
