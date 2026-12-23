@@ -268,6 +268,20 @@ class Wings(Case):
         self.assertTrue(c.q.stone((150.0, 100.0)))  # the valley is nearer, but 250 m below it
         self.assertEqual((c.x, c.z), (0, 200))
 
+    def test_clears_its_foes_in_the_water_before_the_stone(self):
+        c = self.flyer(("Vila", 2000, 0), env=1)
+        foes = self.attack(c, 2)  # with them on it the stone was refused 8 times (helioep at 688,953, 2026-12-23)
+        self.assertTrue(c.q.stone((2000, 0)))
+        self.assertFalse(any(m.alive for m in foes))
+
+    def test_takes_off_from_the_water_by_the_daemon(self):
+        c = self.flyer(env=1)
+        start = c.on_job_start
+        c.on_job_start = lambda **kw: (c.__dict__.update(env=2), start(**kw))[1]
+        self.assertTrue(c.q.ashore((500.0, 0.0)))
+        self.assertFalse(c.busy)
+        self.assertEqual(c.said("swimming to"), [])
+
     def test_hands_in_to_the_npc_beside_a_waypoint(self):
         c = self.flyer(("Vila", 2000, 0))
         c.q.SPAWNS[TAKER] = [(-600.0, 0.0), (2010.0, 0.0)]

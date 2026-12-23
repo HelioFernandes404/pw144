@@ -2,15 +2,15 @@
 
 Class 7 (LP). Rules: `tcg know lp`, `tcg know compras`. Its logs and builds are in `/home/helio/pw144-b`.
 
-## State, 2026-12-23 19:46
-- Playing, from front B (`b/up-lp`). Level 51, about 9,000 exp from 52. Cultivation 4 quests handed in (990 at 19:24), 2186 too.
-- Queue: 1597 (only to hand in), then 1486, 1492, 1487: quiet targets, chosen with `scripts/quest-plan 4 --cls 7`.
+## State, 2026-12-23 20:05
+- Playing, from front B (`b/up-lp`). Level 52, 253,214 exp at 20:04, about 31,000 from 53. Cultivation 4 quests handed in.
+- Daemon of build/keep/pvp since 20:04 (it tells who attacks). 1491 (sharks, in the water) killed it at 20:15 with 8 of 20 done: out of the queue until a higher level. Queue: 1492, 1487: quiet targets, chosen with `scripts/quest-plan 4 --cls 7`.
 - Waiting for the user: the reward stone of 1341 (72,000 exp, opens 1342), and gold for potions (650 left of the 20,000).
 - 1518, 1519 and 22409 are left out until there are strong potions: they killed it.
 
 ## Resume (only when the user asks)
     cd /home/helio/pw144-b
-    setsid nohup scripts/keep-daemon 4 $PWD/build/keep/walk/tcgd $PWD/config/accounts/4.toml >> runs/account-4/keep-daemon.out 2>&1 < /dev/null &
+    setsid nohup scripts/keep-daemon 4 $PWD/build/keep/pvp/tcgd $PWD/config/accounts/4.toml >> runs/account-4/keep-daemon.out 2>&1 < /dev/null &
     # once in the world:
     setsid nohup scripts/quest-run --account 4 --cls 7 --points --ride --stones --queue runs/account-4/quest-queue.txt >> runs/account-4/quest-run.out 2>&1 < /dev/null &
 - Rules in `tcg know rules/compras`: gold needs the user's ok each time (skill lessons are released); the user picks the gear.

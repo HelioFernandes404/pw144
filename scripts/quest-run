@@ -696,8 +696,15 @@ def to_open_sky():
 
 
 def ashore(p):
-    """Swimming: no takeoff from water, so swim to the nearest dry ground on the way to p."""
+    """Out of the water: the Daemon swims up and takes off from the surface in 10 s (542,657, 2026-12-23, after 2.5 minutes of
+    swimming against walls); else to the nearest dry ground on the way to p."""
     s = state()
+    if not a.walk and D.ask("job.start", "job", kind="go", x=p[0], z=p[1], fly=True).get("job"):
+        up = wait(lambda s: s["motion"]["env"] != 1, 25)
+        D.ask("job.stop", "ok")
+        if up:
+            log("out of the water at", spot(here(state())))
+            return True
     at, y = here(s), s["position"][1]
     for r in (30, 45, 60, 80, 105, 150, 200, 260):
         dry = []
@@ -828,7 +835,7 @@ NOTHING = [1]  # a kind that does not exist: the farm only hits back at what att
 
 def clear_foes(seconds=45):
     """Kills what is still on the character: with it no mount and no stone, and it follows along (user, 2026-12-23). True: it fought."""
-    if not a.walk or raw_state().get("motion", {}).get("env") != 0 or not on_us():
+    if raw_state().get("motion", {}).get("env") not in ((0,) if a.walk else (0, 1)) or not on_us():  # LP fights in the water too (688,953)
         return False
     foes, until, clear = set(), time.time() + seconds, 0
     log("still attacked: fighting it before leaving")
@@ -1198,9 +1205,16 @@ def at_npc(tid, done, *verb, gate=None, tries=4):
         payload("command", "Win_NPC", "IDCANCEL")
         if ok:
             return
-        log(verb[0], "not confirmed, attempt", attempt + 1, "at", spot(state()["position"]))
+        s = state()
+        log(verb[0], "not confirmed, attempt", attempt + 1, "at", spot(s["position"]), "-", round(math.dist(found[0][1:], here(s)), 1),
+            "m from the NPC,", round(HEIGHT[found[0][0]] - s["position"][1], 1), "m below it")
         if verb[0] == "taskaccept" and asked >= 2 and math.dist(found[0][1:], here(state())) < 4.5:  # asked 4 times from beside it
             raise Refused(f"NPC {tid} refuses it")
+        if not a.walk and attempt == 1:  # "Serviço não disponível" four times at 702,947 (2026-12-23): the Daemon's own way to it
+            cli("go", "npc", tid)
+            wait(lambda _: (D.ask("job.status", "job").get("job") or {}).get("state") not in ("running", "paused"), 60)
+            D.ask("job.stop", "ok")
+            continue
         x, z = here(state())
         aside = 5 if a.walk else 15  # on foot 15 m can be the other side of a wall (48 s around it, 2026-12-23)
         go((x + aside, z + aside), 3, seconds=6 if a.walk else None)  # maybe on a roof or behind something: come again from the side
