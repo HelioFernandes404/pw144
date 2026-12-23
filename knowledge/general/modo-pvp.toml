@@ -3,3 +3,9 @@ names = ["PvP", "PK", "bônus", "EXP"]
 text = "Ao chegar no nível 30, os WBs ligam o modo PvP para ganhar o bônus de EXP do servidor em tudo (mobs, missões, coleta). O bônus soma com a Hiper EXP e vale só até um nível máximo. Com ele ligado, outros jogadores podem atacar."
 source = "user"
 date = 2026-12-23
+
+[morte-para-jogador]
+names = ["PvP", "PK", "morte", "jogador", "WB"]
+text = "Se jogadores matarem os WBs com o PvP ligado: só registrar. Não desligar o PvP, não avisar o usuário e não reagir."
+source = "user"
+date = 2026-12-23

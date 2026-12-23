@@ -23,4 +23,4 @@ In `/home/helio/pw144-b`, where their logs, queue and builds are (`build/keep/pv
 
 - At level 30 the runner turns PvP mode on, for the server's exp bonus: confirm it and measure the bonus (`re/notes/pvp.md`).
 - Ring quests from level 30: 6518, 6520, 1342, 1651. Wings are possible from level 30.
-- Open with the user: turn PvP off by itself if players start killing them, or only warn?
+- Killed by players with PvP on: only record it, no warning and no reaction (user, 2026-12-23; `tcg know pvp`).
