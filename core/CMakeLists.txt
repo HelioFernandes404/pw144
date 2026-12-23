@@ -53,8 +53,9 @@ add_library(tcg_platform STATIC
 target_include_directories(tcg_platform PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tcg_platform PUBLIC tcg_warnings PkgConfig::ZSTD Threads::Threads)
 
-add_library(tcg_game STATIC game/catalog.cpp game/reader.cpp game/safe_zones.cpp game/map_mines.cpp game/mobs.cpp game/weapons.cpp game/skills.cpp game/market.cpp game/quests.cpp game/movemap.cpp game/terrain.cpp game/obstacles.cpp game/pck.cpp game/client_prep.cpp game/teleports.cpp)
+add_library(tcg_game STATIC game/catalog.cpp game/reader.cpp game/safe_zones.cpp game/map_mines.cpp game/mobs.cpp game/levels.cpp game/items.cpp game/shops.cpp game/skill_learning.cpp game/weapons.cpp game/skills.cpp game/market.cpp game/quests.cpp game/movemap.cpp game/terrain.cpp game/obstacles.cpp game/pck.cpp game/client_prep.cpp game/teleports.cpp)
 add_dependencies(tcg_game tcg_generated)
+target_compile_options(tcg_game PRIVATE -O2)  # route searches over millions of cells
 target_include_directories(tcg_game PUBLIC ${GEN} ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(tcg_game PUBLIC tcg_platform nlohmann_json ZLIB::ZLIB OpenSSL::Crypto)
 
@@ -64,19 +65,21 @@ target_include_directories(tcg_observability PUBLIC ${GEN} ${CMAKE_CURRENT_SOURC
 target_link_libraries(tcg_observability PUBLIC tcg_platform nlohmann_json)
 
 add_library(tcg_features STATIC
-  features/booth.cpp
-  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/route_planner.cpp features/route_memory.cpp features/route_telemetry.cpp features/rivals.cpp features/guards.cpp features/mob_book.cpp features/rush_flight.cpp features/hostiles.cpp features/air_path.cpp features/air_height.cpp features/flight_shape.cpp features/host_monitor.cpp features/hunting_grounds.cpp features/farm.cpp features/farm/escape.cpp features/farm/hunting_area.cpp features/farm/looter.cpp features/farm/rotation.cpp features/farm/stat_points.cpp features/farm/survival.cpp features/npc_service.cpp features/questing.cpp features/quest/rules.cpp features/quest/refusals.cpp features/quest/hunt_tracker.cpp features/tk.cpp features/navigator.cpp features/flight.cpp features/teleport_trip.cpp features/session.cpp features/login.cpp features/challenge.cpp config/config.cpp)
+  features/booth.cpp features/party.cpp
+  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/route_planner.cpp features/hostiles.cpp features/rush_flight.cpp features/mob_book.cpp features/guards.cpp features/rivals.cpp features/route_telemetry.cpp features/route_memory.cpp features/air_path.cpp features/air_height.cpp features/flight_shape.cpp features/host_monitor.cpp features/hunting_grounds.cpp features/farm.cpp features/farm/escape.cpp features/farm/hunting_area.cpp features/farm/looter.cpp features/farm/patrol.cpp features/farm/rotation.cpp features/farm/stat_points.cpp features/farm/survival.cpp features/npc_service.cpp features/questing.cpp features/quest/rules.cpp features/quest/refusals.cpp features/quest/hunt_tracker.cpp features/quest/active_tasks.cpp features/quest/user_watch.cpp features/quest/errand.cpp features/quest/watch.cpp features/guided_trip.cpp features/wear.cpp features/npc_visit.cpp features/lessons.cpp features/quest/planner.cpp features/quest/explain.cpp features/tk.cpp features/navigator.cpp features/walk_memory.cpp features/rider.cpp features/flight.cpp features/teleport_trip.cpp features/session.cpp features/client_exit.cpp features/login.cpp features/challenge.cpp config/config.cpp config/knowledge.cpp)
 target_link_libraries(tcg_features PUBLIC tcg_game tcg_observability tomlplusplus)
 
 # ------------------------------------------------------------------ apps
-add_executable(tcgd
-  apps/daemon/main.cpp apps/daemon/daemon.cpp apps/daemon/client_control.cpp apps/daemon/daemon_bus.cpp
-  apps/daemon/hazard_store.cpp apps/daemon/world_surface.cpp apps/daemon/ai_hub.cpp apps/daemon/world.cpp apps/daemon/control_server.cpp
-  apps/daemon/commands/map.cpp apps/daemon/commands/market.cpp apps/daemon/commands/booth.cpp apps/daemon/commands/debug.cpp
-  apps/daemon/gather_activity.cpp apps/daemon/level_kit.cpp apps/daemon/level_activity.cpp apps/daemon/tk_activity.cpp)
-target_link_libraries(tcgd PRIVATE tcg_features)
+add_library(tcg_daemon STATIC
+  apps/daemon/daemon.cpp apps/daemon/tick_watch.cpp apps/daemon/world_surface.cpp apps/daemon/trip_planner.cpp apps/daemon/client_control.cpp apps/daemon/daemon_bus.cpp
+  apps/daemon/hazard_store.cpp apps/daemon/ai_hub.cpp apps/daemon/world.cpp apps/daemon/control_server.cpp
+  apps/daemon/commands/map.cpp apps/daemon/commands/market.cpp apps/daemon/commands/booth.cpp apps/daemon/commands/party.cpp apps/daemon/commands/debug.cpp
+  apps/daemon/gather_activity.cpp apps/daemon/level_kit.cpp apps/daemon/level_activity.cpp apps/daemon/job_desk.cpp apps/daemon/job_actions.cpp apps/daemon/job_lessons.cpp apps/daemon/job_pets.cpp apps/daemon/world_facts.cpp apps/daemon/character_queries.cpp apps/daemon/tk_activity.cpp)
+target_link_libraries(tcg_daemon PUBLIC tcg_features)
+add_executable(tcgd apps/daemon/main.cpp)
+target_link_libraries(tcgd PRIVATE tcg_daemon)
 
-add_executable(tcg apps/cli/main.cpp apps/cli/shop_commands.cpp apps/cli/stats_command.cpp apps/cli/route_commands.cpp apps/cli/client_commands.cpp)
+add_executable(tcg apps/cli/main.cpp apps/cli/shop_commands.cpp apps/cli/stats_command.cpp apps/cli/route_commands.cpp apps/cli/client_commands.cpp apps/cli/quest_commands.cpp apps/cli/know_command.cpp)
 target_link_libraries(tcg PRIVATE tcg_features)
 
 # ------------------------------------------------------------------ tests

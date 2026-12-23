@@ -1,0 +1,20 @@
+[pesquisar]
+names = ["pesquisa de preço", "loja"]
+text = "Preço muda de hora em hora: pesquise sempre antes de vender, com tcg market --item ID --buying. A busca alcança as lojas do servidor inteiro, de qualquer lugar, e devolve no máximo 100 ofertas: consulte um item por vez."
+source = "live"
+date = 2026-12-22
+ref = "re/notes/market-search.md"
+
+[precos]
+names = ["Liga de Aço", "Pó de Corídon", "Coque", "Tábua de Qualidade"]
+tids = [803, 808, 818, 798]
+text = "Liga de Aço, Pó de Corídon, Coque e Tábua de Qualidade: melhores compradores pagavam de 7.111 a 7.117 por unidade."
+source = "live"
+date = 2026-12-22
+
+[lojas-dragao]
+names = ["Cidade do Dragão", "CDO", "comprador"]
+at = [[523, 629], [522, 630], [528, 657]]
+text = "As lojas de jogador que mais pagam ficam na Cidade do Dragão: C>MATS 69 PG+ em 523,629 e CV►MAT em 522,630, que compraram de verdade. A CV.MAT T4 7K, em 528,657, anunciava 7.117 e não comprou."
+source = "live"
+date = 2026-12-22

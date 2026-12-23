@@ -1,0 +1,27 @@
+[pontos]
+names = ["WB", "Bárbaro", "distribuição de pontos"]
+classes = [4]
+text = "FOR e AGI só no mínimo que a arma e a armadura pedem; todo o resto em VIT."
+source = "user"
+date = 2026-12-23
+
+[montaria-e-voo]
+names = ["WB", "Bárbaro", "cavalo", "voar"]
+classes = [4]
+text = "Montaria a partir do nível 20 e voo só depois do 30. Até lá, viagem longa se faz com Pedra de Teleporte até a vila, cidade ou ponto mais perto da missão."
+source = "user"
+date = 2026-12-23
+
+[combo]
+names = ["WB", "Bárbaro", "rotação", "skill", "habilidade"]
+classes = [4]
+text = "Combo de combate, sempre em ciclo: Estilhaçar (106, nível 23), Estrangular (195, nível 3), Martelo de Mil Quilos (104, nível 16), Martelo Bestial (102). Skill não aprendida ou em recarga é pulada. As outras skills do WB o usuário ainda não escolheu."
+source = "user"
+date = 2026-12-23
+ref = "re/data/skill-learning.jsonl"
+
+[cavalo-nivel-20]
+names = ["cavalo", "montaria", "cavalo inicial", "nível 20", "água"]
+text = "No nível 20, liberar o Cavalo Inicial (item 59027, já na bolsa dos dois) no Gerente de Mascotes ou na Domesticadora e comprar 100 Água Fresca (8796) para alimentar. Os dois WBs fazem isso juntos."
+source = "user"
+date = 2026-12-23

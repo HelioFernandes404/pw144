@@ -21,6 +21,7 @@ std::optional<QuestPoint> HuntTracker::spawn(const HuntRequest& h, const platfor
     return out;
   };
   if (!same || !hunt_) return closest();
+  if (!hunt_->stops.empty()) return QuestPoint{static_cast<float>(hunt_->x), 0, static_cast<float>(hunt_->z)};  // a patrol
   QuestPoint current{static_cast<float>(hunt_->x), 0, static_cast<float>(hunt_->z)};
   auto now = clock_.monoMs();
   if (groundMs_ < 0 && distanceTo(here, current) <= c_.huntRadiusM) groundMs_ = now;
@@ -43,7 +44,9 @@ HuntTracker::Result HuntTracker::watch(const HuntRequest& h, const platform::Vec
     startMs_ = now;
     arrived_ = false;
   }
-  if (!arrived_ && distanceTo(here, {static_cast<float>(h.x), 0, static_cast<float>(h.z)}) <= h.radiusM) {
+  auto near = [&](const QuestPoint& p) { return distanceTo(here, p) <= h.radiusM; };
+  if (!arrived_ &&
+      (near({static_cast<float>(h.x), 0, static_cast<float>(h.z)}) || std::any_of(h.stops.begin(), h.stops.end(), near))) {
     arrived_ = true;  // the wait counts from here, not from the start of the trip
     progressMs_ = now;
   }
@@ -65,7 +68,7 @@ HuntTracker::Result HuntTracker::update(const game::ActiveQuest& q, const QuestV
   if (!v.host) return Result::None;
   const auto& here = v.host->position;
   const auto* items = v.items ? &*v.items : nullptr;
-  HuntRequest h{q.id, 0, 0, c_.huntRadiusM, {}};
+  HuntRequest h{q.id, 0, 0, c_.huntRadiusM, {}, {}, 0};
   // Only what is still missing: each finished objective moves the hunt to the next monster.
   for (const auto& m : q.monsters)
     if (!objectiveDone(m, items)) h.tids.insert(m.tid);
@@ -75,7 +78,10 @@ HuntTracker::Result HuntTracker::update(const game::ActiveQuest& q, const QuestV
   if (!at || (!same && distanceTo(here, *at) > c_.giverMaxDistM)) return Result::None;
   h.x = at->x;
   h.z = at->z;
-  if (same && hunt_) h = *hunt_;
+  if (same && hunt_)
+    h = *hunt_;
+  else if (c_.activeOnly)
+    h.stops = spawnsAround(c_, h.tids, *at, c_.huntRangeM), h.rangeM = c_.huntRangeM;
   if (auto r = watch(h, here, huntProgress(q, items), exp); r != Result::Hunting) return r;
   if (!hunt_ || !(*hunt_ == h)) {
     std::string tids;

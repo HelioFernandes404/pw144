@@ -45,6 +45,8 @@ std::optional<double> airSeconds(const GroundHeight& ground, const AirCost& cost
 std::optional<Point2> wayAround(const GroundHeight& ground, const AirCost& cost, Point2 from, double fromY, Point2 to, double toY,
                                 const std::function<bool(Point2 via)>& allowed = {}, double minGainS = 5);
 
+// A place to land on or take off from: open sky and even ground over a disc of a few metres.
+bool openGround(const GroundHeight& terrain, const GroundHeight& obstacles, Point2 p);
 // Where to land for a goal under a roof: the nearest place to it, within maxM, with open sky and
 // even ground. nullopt: the goal itself is in the open (or nothing near it is).
 std::optional<Point2> openLanding(const GroundHeight& terrain, const GroundHeight& obstacles, Point2 goal, double maxM = 60);

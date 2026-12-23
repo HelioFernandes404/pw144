@@ -38,5 +38,18 @@ int readStateCommand(const Args& a);
 int dumpCommand(const Args& a);
 int dumpInfoCommand(const Args& a);
 int pckCommand(const Args& a);
+int questCommand(const Args& a);
+int goCommand(const Args& a);
+int jobCommand(const Args& a);
+int teleportCommand(const Args& a);
+int itemCommand(const Args& a);
+int pointsCommand(const Args& a);
+int npcCommand(const Args& a);
+int skillCommand(const Args& a);
+int petCommand(const Args& a);
+int mobsCommand(const Args& a);
+int killCommand(const Args& a);
+int watchCommand(const Args& a);
+int knowCommand(const Args& a);
 
 }  // namespace tcg::cli

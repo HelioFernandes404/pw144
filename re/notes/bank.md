@@ -1,0 +1,13 @@
+# Bank (storage) of the banker NPCs
+
+Client build 2457, 2026-12-22.
+
+- **Open** [asm]: `0x681b80(password)` sends C2S `{u16 0x25, u32 15, u32 4 + n, u32 n, n bytes of password}` to the
+  greeted NPC; `n = 0` without a password. Service 14 (`0x6f8100`, `CDlgStorageChangePW`) changes the password:
+  `{u16 old length, u16 new length, old, new}`.
+- **Move** [asm]: `0x8c9390(where, bank slot, pack slot)` swaps a bank slot with a main pack slot: C2S
+  `{u16 0x3a, u8 where, u8 bank slot, u8 pack slot}`. `where` = 3 + the number in the dialog's name
+  (`Win_Storage` 3, `Win_Storage1` 4, `Win_Storage2` 5...) [decomp, `0x6f6e80`]. Moving part of a pile is `0x8c9510`.
+- **Contents**: the packs after `host + 0xfa0` are all empty until the bank is opened [runtime, account 2]; which one
+  is `where` 3 is a [hypothesis] until seen filled.
+- Payload verbs `bankopen`, `bankswap <where> <bank slot> <pack slot>`.

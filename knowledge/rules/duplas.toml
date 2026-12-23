@@ -1,0 +1,20 @@
+[wbs]
+names = ["contas 1 e 3", "dupla", "WB", "Bárbaro"]
+classes = [4]
+text = "Os dois WBs fazem as mesmas missões ao mesmo tempo: um espera o outro antes de pegar a próxima."
+source = "user"
+date = 2026-12-23
+
+[reinicio]
+names = ["contas 1 e 3", "dupla", "WB", "reiniciar", "reinício", "PT"]
+classes = [4]
+text = "Só reiniciar quando os dois pararem próximos um do outro, e só voltar às missões quando os dois estiverem em PT e próximos. É o que o scripts/wb-restart faz."
+source = "user"
+date = 2026-12-23
+
+[mesmo-alvo]
+names = ["dupla", "WB", "alvo", "target", "mob"]
+classes = [4]
+text = "Os dois podem bater no mesmo mob. Quem termina a contagem primeiro ajuda o parceiro a terminar a dele."
+source = "user"
+date = 2026-12-23

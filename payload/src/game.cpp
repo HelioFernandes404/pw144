@@ -79,7 +79,13 @@ constexpr std::uint32_t kGameNet = 0x20;
 using SendGameData = bool(__attribute__((thiscall)) *)(void* net, const void* buf, int len);
 constexpr std::uint32_t kHostCanDo =
     offsets::functions::host_can_do;  // bool __thiscall(host, int what), RET 4; 0 = sit (re/notes/combat-natives.md)
-constexpr std::uint32_t kHostState = 0x764, kSittingBit = 0x20;
+constexpr std::uint32_t kHostState = 0x764, kSittingBit = 0x20, kFlyingBit = 0x10;
+// 0: may learn the next level of the skill, else why not (re/notes/skills.md), RET 8.
+constexpr std::uint32_t kLearnCheck = offsets::functions::host_learn_check;
+using LearnCheck = int(__attribute__((thiscall)) *)(void* host, std::uint32_t skill, int unused);
+constexpr std::uint32_t kSummonPet = offsets::functions::host_summon_pet;  // bool(int slot), RET 4 (re/notes/pet.md)
+constexpr std::uint32_t kRecallPet = offsets::functions::host_recall_pet;  // bool(), RET
+using Fn0 = bool(__attribute__((thiscall)) *)(void* host);
 using Fn1 = bool(__attribute__((thiscall)) *)(void* host, int);  // natives return bool in al
 using Fn3 = bool(__attribute__((thiscall)) *)(void* host, int, int, int);
 using Fn4 = bool(__attribute__((thiscall)) *)(void* host, int, int, int, int);
@@ -103,6 +109,9 @@ bool verifyBuild(std::string& why) {
                         {kUseItem, "host_use_item_in_pack"},
                         {kSendGameData, "send_game_data"},
                         {kHostCanDo, "host_can_do"},
+                        {kLearnCheck, "host_learn_check"},
+                        {kSummonPet, "host_summon_pet"},
+                        {kRecallPet, "host_recall_pet"},
                         {offsets::functions::host_cmd_fly, "host_cmd_fly"}};
   for (auto& f : fns) {
     if (!readable(f.address, 16)) {
@@ -180,6 +189,27 @@ bool useItem(int slot, std::string& error) {
   void* h = host();
   if (!verified || !h) return (error = "not in world"), false;
   if (!reinterpret_cast<Fn3>(kUseItem)(h, 0, slot, 1)) return (error = "use refused"), false;
+  return true;
+}
+
+bool mount(int slot, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  auto at = reinterpret_cast<std::uintptr_t>(h);
+  if (u32(at + off::host::riding)) return (error = "already riding"), false;
+  if (u32(at + kHostState) & kFlyingBit) return (error = "flying"), false;
+  std::uint32_t corral = u32(at + off::host::pet_corral);
+  if (slot < 0 || slot > 20 || !corral || !u32(corral + off::pet_corral::slots + 4 * static_cast<std::uint32_t>(slot)))
+    return (error = "no pet in that slot"), false;
+  if (!reinterpret_cast<Fn1>(kSummonPet)(h, slot)) return (error = "summon refused"), false;
+  return true;
+}
+
+bool dismount(std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (!u32(reinterpret_cast<std::uintptr_t>(h) + off::host::riding)) return (error = "not riding"), false;
+  if (!reinterpret_cast<Fn0>(kRecallPet)(h)) return (error = "recall refused"), false;
   return true;
 }
 
@@ -293,12 +323,6 @@ bool boothSell(std::uint32_t crc, const std::vector<BoothSellEntry>& items, std:
   return sendRaw(p.data(), static_cast<int>(p.size()), error);
 }
 
-bool boothBuy(std::uint32_t crc, std::uint32_t tid, int boothSlot, std::uint32_t count, std::string& error) {
-  if (!crc || !tid || !count || boothSlot < 0 || boothSlot > 255) return (error = "bad boothbuy args"), false;
-  auto p = buildBoothBuy(crc, tid, static_cast<std::uint16_t>(boothSlot), count);
-  return sendRaw(p.data(), static_cast<int>(p.size()), error);
-}
-
 bool flyFuel(int packSlot, std::uint32_t count, std::string& error) {
   if (packSlot < 0 || packSlot > 255 || !count) return (error = "bad flyfuel args"), false;
   auto p = buildFlyFuel(static_cast<std::uint8_t>(packSlot), count);
@@ -307,6 +331,47 @@ bool flyFuel(int packSlot, std::uint32_t count, std::string& error) {
 
 bool cancelGather(std::string& error) {
   auto p = buildCancelAction();
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool boothBuy(std::uint32_t crc, std::uint32_t tid, int boothSlot, int count, std::string& error) {
+  if (!crc || !tid || boothSlot < 0 || boothSlot > 255 || count <= 0) return (error = "bad boothbuy args"), false;
+  auto p = buildBoothBuy(crc, tid, static_cast<std::uint16_t>(boothSlot), static_cast<std::uint32_t>(count));
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool npcSell(std::uint32_t tid, int slot, int count, int price, std::string& error) {
+  if (!tid || slot < 0 || slot > 255 || count <= 0 || price < 0) return (error = "bad npcsell args"), false;
+  auto p =
+      buildNpcSell(tid, static_cast<std::uint32_t>(slot), static_cast<std::uint32_t>(count), static_cast<std::uint32_t>(price));
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool pvpMode(bool on, std::string& error) {
+  auto p = buildPvp(on);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool stoneTeleport(int slot, std::uint32_t tid, std::uint32_t waypoint, std::string& error) {
+  if (slot < 0 || slot > 255 || !tid || !waypoint) return (error = "bad stone args"), false;
+  auto p = buildStoneTeleport(static_cast<std::uint16_t>(slot), tid, waypoint);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool teamInvite(std::uint32_t player, std::string& error) {
+  if (!player || player > 0x7fffffff) return (error = "not a player id"), false;
+  auto p = buildTeamInvite(player);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool teamAgree(std::uint32_t inviter, std::uint32_t sequence, std::string& error) {
+  if (!inviter || inviter > 0x7fffffff) return (error = "not a player id"), false;
+  auto p = buildTeamAgree(inviter, sequence);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool teamLeave(std::string& error) {
+  auto p = buildTeamLeave();
   return sendRaw(p.data(), static_cast<int>(p.size()), error);
 }
 
@@ -325,8 +390,40 @@ bool taskReturn(std::uint32_t task, std::uint32_t choice, std::string& error) {
   return sendRaw(p.data(), static_cast<int>(p.size()), error);
 }
 
+bool learnSkill(std::uint32_t skill, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  if (!skill) return (error = "bad skill"), false;
+  if (int why = reinterpret_cast<LearnCheck>(kLearnCheck)(h, skill, 0); why != 0) {
+    char text[40];
+    std::snprintf(text, sizeof text, "cannot learn: %d", why);
+    return (error = text), false;
+  }
+  auto p = buildLearnSkill(skill);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool petHatch(int slot, std::uint32_t tid, std::string& error) {
+  if (slot < 0 || slot > 255 || !tid) return (error = "bad hatch args"), false;
+  auto p = buildPetHatch(static_cast<std::uint32_t>(slot), tid);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
 bool transmit(std::uint32_t index, std::string& error) {
   auto p = buildTransmit(index);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool bankOpen(std::string& error) {
+  auto p = buildBankOpen();
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool bankSwap(int where, int bankSlot, int packSlot, std::string& error) {
+  if (where < 3 || where > 7 || bankSlot < 0 || bankSlot > 255 || packSlot < 0 || packSlot > 255)
+    return (error = "bad bankswap args"), false;
+  auto p =
+      buildBankSwap(static_cast<std::uint8_t>(where), static_cast<std::uint8_t>(bankSlot), static_cast<std::uint8_t>(packSlot));
   return sendRaw(p.data(), static_cast<int>(p.size()), error);
 }
 

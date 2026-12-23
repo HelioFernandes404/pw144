@@ -1,0 +1,42 @@
+[missoes-finais]
+names = ["cultivo"]
+quests = [922, 990, 924, 925]
+text = "Missão que dá cada cultivo: 3 é Princípio Lúcido (922, nível 29); 4 é Compreensão Enigmática (990, nível 39); 5 é Ação Proibida (924, nível 49); 6 é Os Cinco Desastres Sinistros (925, nível 59)."
+source = "game-data"
+date = 2026-12-23
+
+[caminho-3]
+names = ["cultivo"]
+quests = [897, 892, 893, 894, 905, 1096, 909, 1101, 912, 1858, 922]
+text = "Caminho até o cultivo 3, em ordem: 897, 892, 893, 894, 905, 1096, 909, 1101, 912, 1858 e 922. O LP no nível 49 fez da 897 à 1858 em cerca de 1 hora, sem poções fortes e sem morrer; os alvos são de nível 24 a 32."
+source = "live"
+date = 2026-12-23
+
+[principio-lucido]
+names = ["cultivo 3", "Fang Qingzi"]
+tids = [1114, 2901]
+quests = [922, 985, 986, 987, 988, 989]
+at = [[433, 555], [520, 628], [558, 767], [444, 564]]
+text = "Etapas da 922: 6 itens de Predador Venenoso (nível 30, há em 433,555); falar em 520,628; matar Fang Qingzi (nível 32, 20.000 de HP) em 558,767; falar em 520,628; entregar em 444,564."
+source = "game-data"
+date = 2026-12-23
+
+[compreensao-enigmatica]
+names = ["cultivo 4", "Lobo-rei de Hades", "chefe"]
+quests = [1583, 1585, 1594, 1595, 1589, 1596, 1766, 923, 990]
+text = "O caminho do cultivo 4 passa por 1583, 1585, 1594, 1595, 1589, 1596, 1766 e 923. A 1589 tem o chefe Lobo-rei de Hades, nível 42, com 95.904 de HP. Ainda não tentado."
+source = "game-data"
+date = 2026-12-23
+
+[acao-proibida]
+names = ["cultivo 5"]
+quests = [924, 1591, 1767]
+text = "A Ação Proibida (cultivo 5) exige antes a 1591 e a 1767. Ainda não tentada."
+source = "game-data"
+date = 2026-12-23
+
+[morrer-para-o-4]
+names = ["923", "990", "991"]
+text = "A 990, última do cultivo 4, só abre quando o personagem morre depois de entregar a 923. Não custou experiência no nível 51. Um minotauro sozinho em 142,647 matou o LP em cerca de 12 s, mesmo com amuleto de HP."
+source = "live"
+date = 2026-12-23

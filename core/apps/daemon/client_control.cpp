@@ -1,5 +1,6 @@
 #include "apps/daemon/client_control.h"
 
+#include "features/client_exit.h"
 #include "platform/desktop.h"
 #include "platform/files.h"
 #include "platform/process.h"
@@ -52,6 +53,15 @@ std::optional<int> WineClient::clientPid() {
     if (!ec2 && fs::equivalent(cwd, c_.copy, ec2)) return pid;
   }
   return std::nullopt;
+}
+
+bool WineClient::exitClient() {
+  auto pause = [this] {
+    if (onWait_) onWait_();
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    platform::reapChildren();
+  };
+  return features::exitByWindow(exec_, clock_, {[this] { return clientPid().has_value(); }, pause});
 }
 
 void WineClient::closeClient() {

@@ -21,16 +21,31 @@ bool selectTarget(int id, std::string& error);
 bool normalAttack(std::string& error);
 bool castSkill(int skill, std::string& error);
 bool useItem(int slot, std::string& error);
+// Ride the pet of a corral slot / get off it, as the pet shortcut does (re/notes/pet.md).
+bool mount(int slot, std::string& error);
+bool dismount(std::string& error);
 // C2S 0x16: spend attribute points (validated against host unspent points first).
 bool sit(bool down, std::string& error);
 // Accelerated flight on or off (C2S 0x5a), only while flying and not already so.
 bool rushFly(bool on, std::string& error);
 bool reviveInTown(std::string& error);
 // Quests (re/notes/quests.md): NPC hello, then accept / return a task at that NPC.
+// Party packets (re/notes/party.md).
+bool teamInvite(std::uint32_t player, std::string& error);
+bool teamAgree(std::uint32_t inviter, std::uint32_t sequence, std::string& error);
+bool teamLeave(std::string& error);
 bool npcHello(std::uint32_t npcId, std::string& error);
 bool taskAccept(std::uint32_t task, std::string& error);
+// Learn a skill, or its next level, at the trainer greeted with npcHello. Asks the Client's own check
+// first: the error then is "cannot learn: <reason>".
+bool learnSkill(std::uint32_t skill, std::string& error);
 bool taskReturn(std::uint32_t task, std::uint32_t choice, std::string& error);
+// Hatch the egg of a main pack slot at the pet NPC greeted with npcHello.
+bool petHatch(int slot, std::uint32_t tid, std::string& error);
 bool transmit(std::uint32_t index, std::string& error);
+// The greeted banker's bank: open it (no password), swap one of its slots with a main pack slot.
+bool bankOpen(std::string& error);
+bool bankSwap(int where, int bankSlot, int packSlot, std::string& error);
 bool marketSearch(int mode, const std::vector<std::uint32_t>& tids,
                   std::string& error);  // C2S 0x04, only while dead  // meditate (C2S 0x2e) / stand (0x2f)
 bool setStatusPoints(int vit, int intel, int str, int agi, std::string& error);
@@ -62,10 +77,16 @@ bool requestMapMines(int xMin, int zMin, int xMax, int zMax, std::string& error)
 bool npcBuy(std::uint32_t tid, int index, int count, std::string& error);
 // Sell to the open player booth (re/notes/booth.md); crc = host+0xf78.
 bool boothSell(std::uint32_t crc, const std::vector<BoothSellEntry>& items, std::string& error);
-// Buy one kind of item from the open player booth.
-bool boothBuy(std::uint32_t crc, std::uint32_t tid, int boothSlot, std::uint32_t count, std::string& error);
-// Put count element stones of a pack slot into the flyer worn.
+// Buy from the open player booth.
+bool boothBuy(std::uint32_t crc, std::uint32_t tid, int boothSlot, int count, std::string& error);
+// Sell one stack of the main pack to the NPC greeted before (npcHello); the caller checks what is in the slot.
+bool npcSell(std::uint32_t tid, int slot, int count, int price, std::string& error);
+bool pvpMode(bool on, std::string& error);
+// Teleport stone in pack slot `slot` to an activated waypoint (re/notes/quest-awards.md).
+bool stoneTeleport(int slot, std::uint32_t tid, std::uint32_t waypoint, std::string& error);
+// End the gather under way.
 bool cancelGather(std::string& error);
+// Put count element stones of a pack slot into the flyer worn.
 bool flyFuel(int packSlot, std::uint32_t count, std::string& error);
 
 }  // namespace tcg::payload

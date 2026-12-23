@@ -161,4 +161,27 @@ std::unordered_map<std::uint32_t, MonsterRank> rankMonsters(const std::vector<Mo
   return out;
 }
 
+std::unordered_map<std::uint32_t, std::string> loadNpcNames(const std::filesystem::path& install) {
+  constexpr std::size_t kCountAt = 0x175aed2, kStride = 0x370, kNameAt = 4, kNameBytes = 64;
+  constexpr std::uint32_t kCount = 3591;  // another count: another Client build
+  std::unordered_map<std::uint32_t, std::string> out;
+  std::ifstream f(install / "data" / "elements.data", std::ios::binary);
+  std::vector<std::byte> buf(4 + kStride * kCount);
+  f.seekg(static_cast<std::streamoff>(kCountAt));
+  f.read(reinterpret_cast<char*>(buf.data()), static_cast<std::streamsize>(buf.size()));
+  std::uint32_t count = 0;
+  std::memcpy(&count, buf.data(), 4);
+  if (!f || count != kCount) return out;
+  for (std::size_t i = 0; i < kCount; ++i) {
+    auto rec = std::span<const std::byte>(buf).subspan(4 + i * kStride, kStride);
+    std::uint32_t id = 0;
+    std::memcpy(&id, rec.data(), 4);
+    auto name = rec.subspan(kNameAt, kNameBytes);
+    std::size_t len = 0;
+    while (len + 1 < name.size() && (name[len] != std::byte{0} || name[len + 1] != std::byte{0})) len += 2;
+    out[id] = utf16leToUtf8(name.first(len));
+  }
+  return out;
+}
+
 }  // namespace tcg::game

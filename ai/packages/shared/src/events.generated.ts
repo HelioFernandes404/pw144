@@ -79,6 +79,12 @@ export interface ChallengeSolveRequested {
   attempt: number;
 }
 
+/** The Daemon left the game by its exit window, which saves the user's settings; clean = false: the Client did not end in time. */
+export interface ClientExit {
+  clean: boolean;
+  ms: number;
+}
+
 /** The Client process disappeared. */
 export interface ClientExited {
   pid: number;
@@ -100,6 +106,12 @@ export interface DaemonStarted {
 /** The Daemon is exiting. */
 export interface DaemonStopped {
   reason: string;
+}
+
+/** One turn of the Daemon's loop has taken over 5 s and still runs: the phase it is in. */
+export interface DaemonTickStalled {
+  phase: string;
+  ms: number;
 }
 
 /** The executor rejected or failed a command. */
@@ -178,6 +190,14 @@ export interface FarmLooted {
 export interface FarmOutOfPotions {
   hp: number;
   max_hp: number;
+}
+
+/** A quest hunt walks on to another spawn of its monsters: nothing to fight at the last one. */
+export interface FarmPatrolStop {
+  x: number;
+  z: number;
+  distance_m: number;
+  stops: number;
 }
 
 /** The server did not apply the attribute points after the retries; not sent again until the unspent count changes. */
@@ -335,11 +355,63 @@ export interface InventoryLow {
   capacity: number;
 }
 
+/** A job is over: done, failed or cancelled, as read back from memory. */
+export interface JobEnded {
+  id: number;
+  kind: string;
+  state: string;
+  reason: string;
+}
+
+/** Someone asked the character for one thing (tcg go, quest accept, deliver, do). */
+export interface JobStarted {
+  id: number;
+  kind: string;
+  what: string;
+}
+
 /** Respawn time of a gathered Mine, from the first map list entry after the Gathering. */
 export interface MapRespawnObserved {
   tid: number;
   name: string;
   respawn_s: number;
+}
+
+/** The mount was hungry and took one food item: how many are left, its hunger state (0 fed) and loyalty now. */
+export interface MountFed {
+  item: number;
+  left: number;
+  hunger: number;
+  loyalty: number;
+}
+
+/** The food was given several times and the hunger state did not go down: no more until it does. */
+export interface MountFeedFailed {
+  item: number;
+  hunger: number;
+}
+
+/** The mount is hungry and there is no food for it in the bag. */
+export interface MountFoodOut {
+  item: number;
+  hunger: number;
+}
+
+/** The character got off its mount; ms since it was asked for. */
+export interface MountLeft {
+  ms: number;
+}
+
+/** Getting on or off (action: mount or dismount) was not answered; the trip goes on without it. tries: in a row. */
+export interface MountRefused {
+  action: string;
+  tries: number;
+}
+
+/** The character got on its mount; ms since it was asked for. */
+export interface MountRiding {
+  name: string;
+  ms: number;
 }
 
 /** An action from the Navigator advisor's closed menu was validated and executed. */
@@ -387,6 +459,14 @@ export interface NavFlyLanded {
   altitude: number;
 }
 
+/** No takeoff from where the character is (reason: water or roof): it goes to (x, z) first and flies from there. */
+export interface NavFlyLaunch {
+  purpose: string;
+  reason: string;
+  x: number;
+  z: number;
+}
+
 /** A far goal: the trip takes off and climbs to the safe altitude before cruising. */
 export interface NavFlyStarted {
   purpose: string;
@@ -408,7 +488,16 @@ export interface NavRecall {
   result: string;
 }
 
-/** The Navigator planned a trip: legs from the movemap or the terrain, or a straight line when neither knows the ground. */
+/** A trip that could fly was compared with the ride there (by: mount or air). Seconds are estimates; path_m is the ground route, 0 when there is none. */
+export interface NavRideChoice {
+  purpose: string;
+  by: string;
+  ride_s: number;
+  fly_s: number;
+  path_m: number;
+}
+
+/** The Navigator planned a trip: legs from the movemap or the terrain, a straight line when neither knows the ground, or later (no legs yet) when it is to be flown or teleported. */
 export interface NavStarted {
   purpose: string;
   x: number;
@@ -450,11 +539,32 @@ export interface NavTeleported {
   z: number;
 }
 
+/** After a stuck, or past a place that caused one: the trip goes along a trail that was walked before without one. */
+export interface NavTrailFollowed {
+  purpose: string;
+  points: number;
+  x: number;
+  z: number;
+}
+
+/** A trip on foot arrived; the way since its start or last stuck is kept as a trail (shared by every Account). */
+export interface NavTrailLearned {
+  points: number;
+  x: number;
+  z: number;
+}
+
 /** A task was accepted at its giver NPC (it appeared in the active list). */
 export interface QuestAccepted {
   task: number;
   name: string;
   npc_tid: number;
+}
+
+/** Auto Quest on the active tasks only: nothing left to do; the ready ones wait for the user (hand_in, or a reward to choose). */
+export interface QuestAllDone {
+  ready: number;
+  blocked: number;
 }
 
 /** A required item was bought from the NPC shop before accepting the task (it appeared in the task package). */
@@ -534,6 +644,12 @@ export interface QuestTargetChosen {
   x: number;
   z: number;
   distance_m: number;
+}
+
+/** A trip was given up: its task left the active list (task_gone), or the user took the character (user_jumped, user_steering). */
+export interface QuestTripDropped {
+  task: number;
+  reason: string;
 }
 
 /** The character was hit on the Route (ticks of a lasting effect are only counted, in route.visit): where, on the way or at the Mine, and the nearest monsters within 40 m (tid, level, distance_m, above_m), suspects and not proven attackers. At most one every 3 s. monsters_read false = the monster table could not be read. */
@@ -872,10 +988,12 @@ export interface EventMap {
   "challenge.punished": ChallengePunished;
   "challenge.read_failed": ChallengeReadFailed;
   "challenge.solve_requested": ChallengeSolveRequested;
+  "client.exit": ClientExit;
   "client.exited": ClientExited;
   "client.launched": ClientLaunched;
   "daemon.started": DaemonStarted;
   "daemon.stopped": DaemonStopped;
+  "daemon.tick_stalled": DaemonTickStalled;
   "executor.command_failed": ExecutorCommandFailed;
   "farm.died": FarmDied;
   "farm.flee_ended": FarmFleeEnded;
@@ -887,6 +1005,7 @@ export interface EventMap {
   "farm.loot_skipped": FarmLootSkipped;
   "farm.looted": FarmLooted;
   "farm.out_of_potions": FarmOutOfPotions;
+  "farm.patrol_stop": FarmPatrolStop;
   "farm.points_failed": FarmPointsFailed;
   "farm.points_spent": FarmPointsSpent;
   "farm.potion_used": FarmPotionUsed;
@@ -908,22 +1027,35 @@ export interface EventMap {
   "inventory.freed": InventoryFreed;
   "inventory.full": InventoryFull;
   "inventory.low": InventoryLow;
+  "job.ended": JobEnded;
+  "job.started": JobStarted;
   "map.respawn_observed": MapRespawnObserved;
+  "mount.fed": MountFed;
+  "mount.feed_failed": MountFeedFailed;
+  "mount.food_out": MountFoodOut;
+  "mount.left": MountLeft;
+  "mount.refused": MountRefused;
+  "mount.riding": MountRiding;
   "nav.advice_applied": NavAdviceApplied;
   "nav.advice_requested": NavAdviceRequested;
   "nav.arrived": NavArrived;
   "nav.failed": NavFailed;
   "nav.fly_failed": NavFlyFailed;
   "nav.fly_landed": NavFlyLanded;
+  "nav.fly_launch": NavFlyLaunch;
   "nav.fly_started": NavFlyStarted;
   "nav.hazard_added": NavHazardAdded;
   "nav.recall": NavRecall;
+  "nav.ride_choice": NavRideChoice;
   "nav.started": NavStarted;
   "nav.stuck": NavStuck;
   "nav.teleport_failed": NavTeleportFailed;
   "nav.teleport_planned": NavTeleportPlanned;
   "nav.teleported": NavTeleported;
+  "nav.trail_followed": NavTrailFollowed;
+  "nav.trail_learned": NavTrailLearned;
   "quest.accepted": QuestAccepted;
+  "quest.all_done": QuestAllDone;
   "quest.bought": QuestBought;
   "quest.delivered": QuestDelivered;
   "quest.facts_loaded": QuestFactsLoaded;
@@ -935,6 +1067,7 @@ export interface EventMap {
   "quest.started": QuestStarted;
   "quest.stopped": QuestStopped;
   "quest.target_chosen": QuestTargetChosen;
+  "quest.trip_dropped": QuestTripDropped;
   "route.attacked": RouteAttacked;
   "route.decision": RouteDecision;
   "route.evade": RouteEvade;
@@ -986,10 +1119,12 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "challenge.punished": "challenge",
   "challenge.read_failed": "challenge",
   "challenge.solve_requested": "challenge",
+  "client.exit": "session",
   "client.exited": "session",
   "client.launched": "session",
   "daemon.started": "daemon",
   "daemon.stopped": "daemon",
+  "daemon.tick_stalled": "daemon",
   "executor.command_failed": "executor",
   "farm.died": "farm",
   "farm.flee_ended": "farm",
@@ -1001,6 +1136,7 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "farm.loot_skipped": "farm",
   "farm.looted": "farm",
   "farm.out_of_potions": "farm",
+  "farm.patrol_stop": "farm",
   "farm.points_failed": "farm",
   "farm.points_spent": "farm",
   "farm.potion_used": "farm",
@@ -1022,22 +1158,35 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "inventory.freed": "host",
   "inventory.full": "host",
   "inventory.low": "host",
+  "job.ended": "job",
+  "job.started": "job",
   "map.respawn_observed": "gathering",
+  "mount.fed": "mount",
+  "mount.feed_failed": "mount",
+  "mount.food_out": "mount",
+  "mount.left": "mount",
+  "mount.refused": "mount",
+  "mount.riding": "mount",
   "nav.advice_applied": "nav",
   "nav.advice_requested": "nav",
   "nav.arrived": "nav",
   "nav.failed": "nav",
   "nav.fly_failed": "nav",
   "nav.fly_landed": "nav",
+  "nav.fly_launch": "nav",
   "nav.fly_started": "nav",
   "nav.hazard_added": "nav",
   "nav.recall": "nav",
+  "nav.ride_choice": "nav",
   "nav.started": "nav",
   "nav.stuck": "nav",
   "nav.teleport_failed": "nav",
   "nav.teleport_planned": "nav",
   "nav.teleported": "nav",
+  "nav.trail_followed": "nav",
+  "nav.trail_learned": "nav",
   "quest.accepted": "quest",
+  "quest.all_done": "quest",
   "quest.bought": "quest",
   "quest.delivered": "quest",
   "quest.facts_loaded": "quest",
@@ -1049,6 +1198,7 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "quest.started": "quest",
   "quest.stopped": "quest",
   "quest.target_chosen": "quest",
+  "quest.trip_dropped": "quest",
   "route.attacked": "gathering",
   "route.decision": "gathering",
   "route.evade": "gathering",

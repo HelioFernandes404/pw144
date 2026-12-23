@@ -107,22 +107,23 @@ std::optional<Point2> wayAround(const GroundHeight& ground, const AirCost& cost,
   return best;
 }
 
+bool openGround(const GroundHeight& terrain, const GroundHeight& obstacles, Point2 p) {
+  constexpr double kRoomM = 4, kEvenM = 3;  // the landing comes down a few metres off
+  double lo = 1e9, hi = -1e9;
+  for (double x : {-kRoomM, 0.0, kRoomM})
+    for (double z : {-kRoomM, 0.0, kRoomM}) {
+      auto px = static_cast<float>(p.x + x), pz = static_cast<float>(p.z + z);
+      auto h = terrain(px, pz);
+      if (!h) return false;
+      if (auto top = obstacles ? obstacles(px, pz) : std::nullopt; top && *top > *h + 1) return false;
+      lo = std::min(lo, static_cast<double>(*h));
+      hi = std::max(hi, static_cast<double>(*h));
+    }
+  return hi - lo <= kEvenM;
+}
+
 std::optional<Point2> openLanding(const GroundHeight& terrain, const GroundHeight& obstacles, Point2 goal, double maxM) {
-  constexpr double kRoofM = 3, kRoomM = 4, kEvenM = 3, kPi = 3.14159265358979;
-  // Open sky and even ground over a disc of kRoomM: the landing comes down a few metres off.
-  auto open = [&](Point2 p) {
-    double lo = 1e9, hi = -1e9;
-    for (double x : {-kRoomM, 0.0, kRoomM})
-      for (double z : {-kRoomM, 0.0, kRoomM}) {
-        auto px = static_cast<float>(p.x + x), pz = static_cast<float>(p.z + z);
-        auto h = terrain(px, pz);
-        if (!h) return false;
-        if (auto top = obstacles(px, pz); top && *top > *h + 1) return false;
-        lo = std::min(lo, static_cast<double>(*h));
-        hi = std::max(hi, static_cast<double>(*h));
-      }
-    return hi - lo <= kEvenM;
-  };
+  constexpr double kRoofM = 3, kPi = 3.14159265358979;
   auto gx = static_cast<float>(goal.x), gz = static_cast<float>(goal.z);
   auto floor = terrain(gx, gz), roof = obstacles(gx, gz);
   if (!floor || !roof || *roof <= *floor + kRoofM) return std::nullopt;
@@ -131,7 +132,7 @@ std::optional<Point2> openLanding(const GroundHeight& terrain, const GroundHeigh
     int points = std::max(8, static_cast<int>(2 * kPi * r / kStepM));
     for (int i = 0; i < points; ++i) {
       Point2 p{goal.x + r * std::cos(2 * kPi * i / points), goal.z + r * std::sin(2 * kPi * i / points)};
-      if (open(p)) return p;
+      if (openGround(terrain, obstacles, p)) return p;
     }
   }
   return std::nullopt;

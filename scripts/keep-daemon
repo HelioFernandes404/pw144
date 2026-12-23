@@ -1,0 +1,35 @@
+#!/bin/bash
+# Keeps an Account's Daemon up for an unattended run: when it ends, starts the same binary again without a
+# time limit and relogs once if the new Daemon cannot read a Client left open.
+#   scripts/keep-daemon ACCOUNT BINARY PROFILE [PID to wait for first]
+set -u
+cd "$(dirname "$0")/.." || exit 1
+acc=$1 bin=$2 cfg=$3 pid=${4:-}
+sock=runs/account-$acc/account-$acc.sock
+say() { echo "$(date +%T) $*"; }
+ask() { python3 - "$sock" "$1" <<'P'
+import json, socket, sys
+s = socket.socket(socket.AF_UNIX); s.settimeout(6); s.connect(sys.argv[1]); f = s.makefile("rw")
+f.write('{"type":"hello","protocol":1,"role":"cli"}\n'); f.flush(); f.readline()
+f.write(json.dumps({"type": sys.argv[2]}) + "\n"); f.flush()
+for line in f:
+    r = json.loads(line)
+    if r.get("type") in (sys.argv[2], "ok") or r.get("error"):
+        break
+print("ready" if (r.get("status") or {}).get("position") else r.get("type"))
+P
+}
+[ -n "$pid" ] && while kill -0 "$pid" 2>/dev/null; do sleep 2; done
+for try in 1 2 3 4 5 6; do
+  # a window opened with no monitor connected crashed the compositor once: wait for one
+  until hyprctl monitors 2>/dev/null | grep -q '^Monitor'; do sleep 10; done
+  say "starting the Daemon ($try)"
+  "$bin" --account "$acc" --config "$cfg" --root "$PWD" --no-route >>"runs/account-$acc/daemon-keep.log" 2>&1 &
+  pid=$!
+  sleep 60
+  [ "$(ask status 2>/dev/null)" = ready ] || { say "no character yet: relog"; ask relog 2>&1 | tail -1; }
+  wait "$pid"
+  say "Daemon ended with $?"
+  sleep 10
+done
+say "gave up after 6 starts"

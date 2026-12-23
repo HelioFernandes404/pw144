@@ -96,7 +96,10 @@ class RouteGrid {
         minZ_(std::min(az, bz) - o.marginM),
         w_(static_cast<int>((std::max(ax, bx) + o.marginM - minX_) / kCell) + 1),
         h_(static_cast<int>((std::max(az, bz) + o.marginM - minZ_) / kCell) + 1) {
-    if (fits()) heights_.assign(size(), std::numeric_limits<float>::quiet_NaN());
+    if (!fits()) return;
+    heights_.assign(size(), std::numeric_limits<float>::quiet_NaN());
+    if (o.solid) solid_.assign(size(), -1);
+    if (o.walkable) walk_.assign(size(), Walk::Unread);
   }
   bool fits() const { return static_cast<long>(w_) * h_ <= 4'000'000; }  // > 4 km^2: too far for one plan
   std::size_t size() const { return static_cast<std::size_t>(w_) * static_cast<std::size_t>(h_); }
@@ -119,19 +122,19 @@ class RouteGrid {
   }
   // Metres (weighted) from a cell to its neighbour; nullopt: no way there.
   std::optional<float> step(int c, int r, int nc, int nr) {
-    if (nc < 0 || nr < 0 || nc >= w_ || nr >= h_ || blocked(nc, nr)) return std::nullopt;
+    if (nc < 0 || nr < 0 || nc >= w_ || nr >= h_ || blocked(c, r, nc, nr)) return std::nullopt;
     float hp = height(c, r), hq = height(nc, nr);
     if (!std::isfinite(hq)) return std::nullopt;
     bool wp = water(hp), wq = water(hq);
     bool slideDown = false;
     bool known = false;  // walking between two cells the movemap knows: a ramp, a ford, a bridge
     if (o_.walkable)
-      if (auto ok = o_.walkable(x(nc), z(nr)); ok) {
-        bool here = o_.walkable(x(c), z(r)).value_or(false);
+      if (auto ok = walk(nc, nr); ok != Walk::Unknown) {
+        bool here = walk(c, r) == Walk::Yes;
         // Off the walkable ground (slid onto a slope; only the start can be): downhill gets out.
         slideDown = !here && !wp && hq <= hp;
-        if (!*ok && !wq && !slideDown) return std::nullopt;  // a wall
-        known = *ok && here;
+        if (ok == Walk::No && !wq && !slideDown) return std::nullopt;  // a wall
+        known = ok == Walk::Yes && here;
       }
     float len = (nr != r && nc != c ? 1.41421356F : 1.0F) * kCell;
     if (!known && !slideDown && !wp && !wq && std::abs(hq - hp) > o_.maxStepM * len / kCell) return std::nullopt;  // too steep
@@ -139,10 +142,29 @@ class RouteGrid {
       return std::nullopt;                                                               // cliff into the sea
     if (!known && wp && !wq && hq > o_.waterLevel + o_.exitAboveM) return std::nullopt;  // no beach here
     return len * (wq && !known ? o_.swimCost * (nearShore(nc, nr) ? 2.0F : 1.0F) : 1.0F) *
-           (!wq && steep(nc, nr) ? o_.steepCost : 1.0F);
+           (!wq && steep(nc, nr) ? o_.steepCost : 1.0F) * (wq ? 1.0F : solidCost(nc, nr));
+  }
+  // The straight line between two cells of the way leaves it through something the way goes round.
+  bool cutsCorner(std::size_t a, std::size_t b) {
+    int ac = col(a), ar = row(a), dc = col(b) - ac, dr = row(b) - ar, n = std::max(std::abs(dc), std::abs(dr));
+    for (int i = 1; i < n; ++i) {
+      int c = ac + static_cast<int>(std::lround(static_cast<double>(dc) * i / n));
+      int r = ar + static_cast<int>(std::lround(static_cast<double>(dr) * i / n));
+      if (solid(c, r) || inHazard(c, r)) return true;
+    }
+    return false;
   }
 
  private:
+  enum class Walk : std::uint8_t { Unread, Unknown, No, Yes };
+  Walk walk(int c, int r) {
+    auto& w = walk_[index(c, r)];
+    if (w == Walk::Unread) {
+      auto ok = o_.walkable(x(c), z(r));
+      w = !ok ? Walk::Unknown : *ok ? Walk::Yes : Walk::No;
+    }
+    return w;
+  }
   float x(int c) const { return minX_ + (static_cast<float>(c) + 0.5F) * kCell; }
   float z(int r) const { return minZ_ + (static_cast<float>(r) + 0.5F) * kCell; }
   bool water(float hv) const { return hv < o_.waterLevel - 0.3F; }
@@ -158,10 +180,25 @@ class RouteGrid {
       if (c + dc >= 0 && r + dr >= 0 && c + dc < w_ && r + dr < h_ && !water(height(c + dc, r + dr))) return true;
     return false;
   }
-  bool blocked(int c, int r) const {
-    float px = x(c), pz = z(r);
-    return std::any_of(avoid_.begin(), avoid_.end(),
-                       [&](const Hazard& hz) { return (px - hz.x) * (px - hz.x) + (pz - hz.z) * (pz - hz.z) < hz.r * hz.r; });
+  bool blocked(int c, int r, int nc, int nr) const {
+    return std::any_of(avoid_.begin(), avoid_.end(), [&](const Hazard& h) { return h.stops(x(c), z(r), x(nc), z(nr)); });
+  }
+  bool inHazard(int c, int r) const {
+    return std::any_of(avoid_.begin(), avoid_.end(), [&](const Hazard& h) { return h.covers(x(c), z(r)); });
+  }
+  bool solid(int c, int r) {
+    if (solid_.empty() || c < 0 || r < 0 || c >= w_ || r >= h_) return false;
+    auto& s = solid_[index(c, r)];
+    if (s < 0) s = o_.solid(x(c), z(r)) ? 1 : 0;
+    return s == 1;
+  }
+  float solidCost(int c, int r) {
+    if (solid_.empty()) return 1;
+    if (solid(c, r)) return o_.solidCost;
+    for (int dr = -1; dr <= 1; ++dr)
+      for (int dc = -1; dc <= 1; ++dc)
+        if (solid(c + dc, r + dr)) return o_.besideSolidCost;
+    return 1;
   }
 
   Terrain& t_;
@@ -169,11 +206,13 @@ class RouteGrid {
   const std::vector<Hazard>& avoid_;
   float minX_, minZ_;
   int w_, h_;
-  std::vector<float> heights_;  // NaN: not read yet; infinity: unknown ground
+  std::vector<signed char> solid_;  // -1: not read yet; empty: nothing known
+  std::vector<Walk> walk_;          // what o_.walkable says
+  std::vector<float> heights_;      // NaN: not read yet; infinity: unknown ground
 };
 
 // A* from a to b (within one cell of it); the cells of the way, empty when there is none.
-std::vector<std::size_t> searchCells(RouteGrid& grid, int ac, int ar, int bc, int br) {
+std::vector<std::size_t> searchCells(RouteGrid& grid, int ac, int ar, int bc, int br, const std::function<bool()>& stop) {
   constexpr auto kNone = std::numeric_limits<std::uint32_t>::max();
   std::vector<float> g(grid.size(), std::numeric_limits<float>::infinity());
   std::vector<std::uint32_t> from(grid.size(), kNone);
@@ -183,7 +222,8 @@ std::vector<std::size_t> searchCells(RouteGrid& grid, int ac, int ar, int bc, in
   if (!std::isfinite(grid.height(ac, ar))) return {};
   g[grid.index(ac, ar)] = 0;
   open.push({heur(ac, ar), grid.index(ac, ar)});
-  while (!open.empty()) {
+  for (std::uint32_t n = 1; !open.empty(); ++n) {
+    if (n % 1024 == 0 && stop && stop()) return {};
     auto [f, p] = open.top();
     open.pop();
     int c = grid.col(p), r = grid.row(p);
@@ -217,12 +257,16 @@ std::vector<TerrainLeg> Terrain::route(float ax, float az, float bx, float bz, c
                                        const std::vector<Hazard>& avoid) {
   RouteGrid grid(*this, ax, az, bx, bz, o, avoid);
   if (!grid.fits()) return {};
-  auto cells = searchCells(grid, grid.colAt(ax), grid.rowAt(az), grid.colAt(bx), grid.rowAt(bz));
+  auto cells = searchCells(grid, grid.colAt(ax), grid.rowAt(az), grid.colAt(bx), grid.rowAt(bz), o.stop);
   if (cells.empty()) return {};
   std::vector<TerrainLeg> out;
   auto every = static_cast<std::size_t>(std::max(1.0F, o.waypointM / kCell));
   std::size_t last = 0;
   for (std::size_t i = 1; i < cells.size(); ++i) {
+    if (i - last > 1 && grid.cutsCorner(cells[last], cells[i])) {
+      out.push_back(grid.leg(cells[i - 1]));
+      last = i - 1;
+    }
     bool shore = grid.leg(cells[i]).swim != grid.leg(cells[i - 1]).swim;  // a waypoint at every water edge
     if (i - last >= every || shore || i + 1 == cells.size()) {
       out.push_back(grid.leg(cells[i]));

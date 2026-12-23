@@ -23,15 +23,4 @@ int routeSeedCommand(const Args& a) {
   return print({{"file", path.string()}, {"events", events}, {"cells", t.cells}, {"gathers", t.gathers}, {"attacks", t.attacks}});
 }
 
-// Reads the original Client, about 20 s; every Account shares the file.
-int worldObstaclesCommand(const Args& a) {
-  auto c = account(a);
-  game::ObstacleStats s;
-  auto map = game::buildObstacles(c.original, "world", &s);
-  auto path = c.runDir.parent_path() / "shared" / "obstacles-world.bin";
-  if (!map.save(path)) return print({{"error", "cannot write " + path.string()}});
-  return print(
-      {{"file", path.string()}, {"models", s.models}, {"with_hulls", s.withHulls}, {"hulls", s.hulls}, {"cells", map.covered()}});
-}
-
 }  // namespace tcg::cli

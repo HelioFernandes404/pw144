@@ -177,6 +177,24 @@ TEST_CASE("rest (when enabled) below 70% HP, retry sitting, stand when recovered
   CHECK(r.bus.named("farm.rest_ended")[0].fields["reason"] == "recovered");
 }
 
+TEST_CASE("no meditation while an HP amulet is worn; it comes back when the amulet is gone") {
+  features::FarmConfig c = Rig::cfg();
+  c.restHpPct = 70;
+  Rig r(c);
+  r.v.vitals->hp = 100;  // 36%
+  r.v.hpAmulet = true;
+  r.tick();
+  r.tick();
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Seeking);
+  CHECK(r.exec.count("sit") == 0);
+  r.v.hpAmulet = false;
+  r.tick();
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Resting);
+  r.v.hpAmulet = true;  // worn again half way
+  r.tick();
+  CHECK(r.eng.phase() == features::FarmEngine::Phase::Seeking);
+}
+
 TEST_CASE("outside the ground: walk back to its center") {
   Rig r;
   r.v.host->position = {100, 5, 0};
@@ -603,6 +621,29 @@ TEST_CASE("a quest's monster is taken next to another player, but never out of s
   CHECK(r.exec.count("select") == 1);
 }
 
+TEST_CASE("a party member's monster is fought together, before and after it is hurt") {
+  Rig r;
+  r.eng.stop();
+  r.eng.setTargets({25092});
+  r.eng.start(8);
+  auto m = r.mob(2, 25092, 7, 3, 0);
+  m.target = 0x70fb0;
+  r.v.monsters = std::vector<M>{m};
+  r.v.players = std::vector<game::OtherPlayer>{{0x70fb0, {5, 0, 0}}};
+  r.v.mates = {0x70fb0};
+  r.tick();
+  REQUIRE(r.exec.count("select") == 1);
+  r.v.character->selectedTarget = 2;
+  m.maxHp = 100, m.hp = 40;
+  r.v.monsters = std::vector<M>{m};
+  r.tick();
+  CHECK(r.bus.named("farm.target_skipped").empty());
+  r.v.mates.clear();  // the party ended: a stranger's fight again
+  r.tick();
+  REQUIRE(r.bus.named("farm.target_skipped").size() == 1);
+  CHECK(r.bus.named("farm.target_skipped")[0].fields["reason"] == "taken");
+}
+
 TEST_CASE("in the air (not on a Navigator flight) the farm lands before it fights") {
   Rig r;
   r.exec.fly = true;
@@ -616,6 +657,53 @@ TEST_CASE("in the air (not on a Navigator flight) the farm lands before it fight
   r.v.motion = game::Motion{0, 0, 0};  // on the ground
   r.tick();
   CHECK(r.exec.count("select") == 1);
+}
+
+TEST_CASE("the mob just killed is not a new attacker while its body is still listed") {
+  Rig r;
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0), r.mob(3, 25092, 7, 6, 0)};
+  for (auto& m : *r.v.monsters) m.target = kMe;
+  r.tick();
+  r.v.character->selectedTarget = 2;
+  r.tick();
+  r.v.character->selectedTarget = 0;  // HP reads 0/0 again, its target still us
+  r.v.character->exp += 50;
+  r.tick();
+  REQUIRE(r.bus.named("farm.kill").size() == 1);
+  r.tick();
+  CHECK(r.bus.named("farm.target_chosen").back().fields["id"] == 3);
+}
+
+TEST_CASE("guards: a shield inside the fight, only when hurt or outnumbered, then the combo goes on") {
+  auto c = Rig::cfg();
+  c.combo = {128, 127, 125};
+  c.guards = {19};
+  c.guardHpPct = 70;
+  c.guardAttackers = 2;
+  Rig r(c);
+  r.v.skills =
+      std::vector<game::Skill>{{19, 1, 0, 30000}, {125, 1, 0, 1000}, {126, 1, 0, 8000}, {127, 1, 0, 3000}, {128, 1, 0, 8000}};
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  r.v.character->selectedTarget = 2;
+  (*r.v.monsters)[0].hp = 297;
+  (*r.v.monsters)[0].maxHp = 297;
+  (*r.v.monsters)[0].target = kMe;
+  r.v.vitals->hp = r.v.vitals->maxHp;
+  r.tick(2000);
+  CHECK(r.exec.last() == "cast 128");  // one attacker, full HP: no shield
+  SECTION("hurt") { r.v.vitals->hp = r.v.vitals->maxHp * 6 / 10; }
+  SECTION("outnumbered") {
+    r.v.monsters->push_back(r.mob(3, 25092, 7, 4, 0));
+    r.v.monsters->back().target = kMe;
+  }
+  r.tick(2000);
+  CHECK(r.exec.last() == "cast 19");
+  (*r.v.skills)[0].cooldownMs = 30000;
+  (*r.v.skills)[4].cooldownMs = 8000;
+  r.tick(2000);
+  CHECK(r.exec.last() == "cast 127");
+  CHECK(r.exec.count("cast 126") == 0);
 }
 
 TEST_CASE("combo: the listed skills in order, first one off cooldown; normal attacks fill the gaps") {

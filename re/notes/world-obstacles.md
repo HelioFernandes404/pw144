@@ -18,6 +18,9 @@ Investigated 2026-12-22. Code: `core/game/obstacles.*`, test `core/tests/test_ob
   match an obstacle top within 1.5 m; 0 false tops in 2,300 standing on the terrain.
 - Two probes hit the ground under a hull: (-746, -1305) under one at 320-360 m, (-746, -1322) under one
   at 223-254 m. Hypothesis: those rays began below it (their start height was not recorded).
+- The grid is conservative (runtime, account 4): a cell keeps its highest point, so roof edges read a few
+  metres high, and at (-746, -1322) it says 234 where a probe from above saw open ground at 219.5. NPC 3285
+  stands at 222 inside a building with its roof near 300: land beside it and walk in.
 - Five hulls are boxes of a whole 1024 m sub-terrain, y -42..1458: left out (a probe inside one saw the
   bare beach).
 

@@ -96,7 +96,7 @@ void HuntingArea::watchCrowd(const FarmView& v) {
   std::map<std::uint32_t, std::int64_t> still;
   playersNear_ = 0;
   for (const auto& p : *v.players) {
-    if (!contains(p.position)) continue;
+    if (!contains(p.position) || isMate(v, p.id)) continue;
     ++playersNear_;
     auto known = crowdSince_.find(p.id);
     auto since = known != crowdSince_.end() ? known->second : now;

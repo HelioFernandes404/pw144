@@ -85,3 +85,9 @@ least `flyMinWalkM` (1200 m) take off when no worthwhile teleport route was chos
 altitude, then `stop` + `land` and wait for the ground. Teleports keep priority when the
 route saves at least `teleportMinSaveM` (800 m). The Navigator advisor has the `fly` action
 for a stuck trip. Events: `nav.fly_started`, `nav.fly_landed`, `nav.fly_failed`.
+
+## No takeoff while swimming (2026-12-22)
+
+With `move_env` 1 the takeoff is refused, at the surface too — runtime, account 4 (seen by
+`scripts/quest-run`, which swims ashore first). The Navigator goes to dry, even ground 1.5 to 12 m over the
+swimmer (`launchSpot`, core/features/flight_shape.cpp), and only without any in reach swims up and tries.

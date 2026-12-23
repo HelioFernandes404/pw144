@@ -52,9 +52,10 @@ The UI path: dragging a pack item onto the booth's wanted entry (`0x5b88e0`) add
 
 `host+0xf78` is the second field of the S2C booth items message `{owner, crc, n, items}`
 (`0x4f59c0`, which also clears `0xff4`/`0xff8` for another player's booth).
-`0x507c00` (service 0x13, from `host+0xfac`) is the buy from a booth, same entry shape [asm]:
-service 0x13, `{crc, 0, u32 arg (units of 10,000,000 paid otherwise; 0), n, n x {tid, u16 origin, u16 0, u32 count}}`. The Client asks for
-`price x count <= money (host+0x5a0) + arg x 10,000,000` and for free pack slots; the price itself is not sent.
+`0x507c00` (service 0x13, from `host+0xfac`) is the buy from a booth [asm]: the same layout, the third u32
+is how many money bills to use (0 = gold only), and an entry's second u16 is 0. `boothbuy <crc> <tid> <booth slot> <count>` sends
+it (`tcg booth-buy --owner ID --item TID --max PRICE`). Live 2026-12-23: item 8312, count 1, 300,000 gold, bought first try [runtime]. The Client asks for
+`price x count <= money (host+0x5a0) + bills x 10,000,000` and for free pack slots; the price itself is not sent.
 
 Live (2026-12-21): a manual sale filled `0xfb0` with exactly these fields (808: slot 3, 34 units,
 pack slot 12, crc 0x6b29ab5f) and paid 121 x 7075; the Payload's own `boothsell` then sold 797

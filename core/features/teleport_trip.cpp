@@ -12,6 +12,14 @@ namespace {
 double d2(const platform::Vec3& a, float x, float z) { return std::hypot(a.x - x, a.z - z); }
 }  // namespace
 
+std::optional<game::TeleportRoute> worthTeleport(const TeleportTripConfig& c, const game::TeleportLimits& limits,
+                                                 const platform::Vec3& from, const platform::Vec3& goal) {
+  if (!c.network || d2(from, goal.x, goal.z) < c.minWalkM) return std::nullopt;
+  auto r = c.network->plan(from.x, from.z, goal.x, goal.z, limits, c.plan);
+  if (!r || r->walkM - r->costM < c.minSaveM) return std::nullopt;
+  return r;
+}
+
 void TeleportTrip::reset() {
   checked_ = false;
   hop_ = 0;
@@ -36,17 +44,16 @@ void TeleportTrip::startHop() {
 
 bool TeleportTrip::plan(const platform::Vec3& from, const platform::Vec3& goal, const std::string& purpose) {
   if (checked_) return false;
-  if (!c_.network) {
+  if (!c_.network || !allowed_) {
     checked_ = true;
     return false;
   }
   if (!ctx_.valid) return false;
   checked_ = true;
-  if (d2(from, goal.x, goal.z) < c_.minWalkM) return false;
   auto lim = ctx_.limits;
   lim.blocked.insert(blocked_.begin(), blocked_.end());
-  auto r = c_.network->plan(from.x, from.z, goal.x, goal.z, lim, c_.plan);
-  if (!r || r->walkM - r->costM < c_.minSaveM) return false;
+  auto r = worthTeleport(c_, lim, from, goal);
+  if (!r) return false;
   route_ = r->hops;
   hop_ = 0;
   bus_.emit(ev::NavTeleportPlanned{purpose, static_cast<int>(route_.size()), r->fee, r->walkM, r->costM});

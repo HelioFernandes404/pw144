@@ -321,7 +321,7 @@ void TkEngine::begin(const TkStep& s, const TkView& v) {
     huntKilled_ = s.killed;
     huntProgressMs_ = huntSpawnMs_ = now;
     const auto& p = huntOrder_.front();
-    hunt_ = HuntRequest{s.task, p.x, p.z, c_.huntRadiusM, s.tids};
+    hunt_ = HuntRequest{s.task, p.x, p.z, c_.huntRadiusM, s.tids, {}, 0};
     detail = "x=" + std::to_string(static_cast<int>(p.x)) + " z=" + std::to_string(static_cast<int>(p.z));
   } else if (s.kind == TkStep::Kind::Closing) {
     sub_ = Sub::Closing;
@@ -420,6 +420,7 @@ void TkEngine::approach(const TkView& v) {
     subMs_ = now;
     return;
   }
+  if (c_.nav && !c_.nav->afoot()) return;
   auto greeted = npc_.greet(here, npc->id);
   if (greeted == NpcService::Greet::Failed) return fail("hello_failed", v);
   if (greeted == NpcService::Greet::Greeted) sub_ = Sub::Hello;

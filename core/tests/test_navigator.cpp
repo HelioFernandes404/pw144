@@ -11,12 +11,17 @@ struct Rig {
   observability::RecordingBus bus;
   test::FakeExecutor exec;
   std::vector<std::size_t> avoidSizes;
+  bool searching = false;  // the plan is not there yet
+  std::vector<float> askedFrom;
   features::Navigator nav;
   features::NavView v;
 
   static features::NavConfig cfg(Rig* self) {
     features::NavConfig c;
-    c.plan = [self](float, float, float bx, float bz, const std::vector<game::Hazard>& avoid) {
+    c.plan = [self](float ax, float, float bx, float bz,
+                    const std::vector<game::Hazard>& avoid) -> std::optional<std::vector<features::NavLeg>> {
+      self->askedFrom.push_back(ax);
+      if (self->searching) return std::nullopt;
       self->avoidSizes.push_back(avoid.size());
       return std::vector<features::NavLeg>{{bx / 2, 10, false}, {bx, bz, false}};
     };
@@ -48,21 +53,77 @@ TEST_CASE("navigator: walks the plan leg by leg and arrives") {
   CHECK(r.bus.named("nav.arrived").size() == 1);
 }
 
-TEST_CASE("navigator: stuck climbs the ladder (hazard + replan, step aside, jump, recall) then fails") {
+TEST_CASE("navigator: stuck climbs the ladder (back off, aside, jump, wider aside, recall) then fails") {
   Rig r;
   r.nav.go(100, 0, "test", r.v.position);
-  for (int i = 0; i < 80 && r.nav.status() == features::Navigator::Status::Moving; ++i) r.tick(1000);  // never moves
-  CHECK(r.named("nav.stuck", "step") == std::vector<std::string>{"replan", "step_aside", "jump", "recall"});
-  CHECK(r.nav.hazards().size() == 1);
-  CHECK(r.avoidSizes.back() == 1);  // the re-plan went around it
+  int s = 0;
+  for (; s < 80 && r.exec.count("cast 167") == 0; ++s) r.tick(1000);  // never moves
+  CHECK(s <= 35);
+  for (int i = 0; i < 80 && r.nav.status() == features::Navigator::Status::Moving; ++i) r.tick(1000);
+  CHECK(r.named("nav.stuck", "step") == std::vector<std::string>{"back_off", "step_aside", "step_aside", "jump", "step_aside",
+                                                                 "step_aside", "step_aside", "step_aside", "recall"});
+  REQUIRE(r.nav.hazards().size() == 1);  // every hit grew the same one
+  CHECK(r.nav.hazards()[0].r > 5);
   CHECK(r.exec.count("jump") == 1);
   CHECK(r.exec.count("cast 167") == 1);
   CHECK(r.named("nav.recall", "result") == std::vector<std::string>{"still_here"});
   CHECK(r.nav.status() == features::Navigator::Status::Failed);
+  CHECK(r.nav.failure() == "blocked");
   CHECK_FALSE(r.nav.recallReady());
-  auto s = r.nav.situation(r.v);
-  CHECK(s.attempts.back() == "exhausted");
-  CHECK(s.signal == "no_progress");
+  auto at = r.nav.situation(r.v);
+  CHECK(at.attempts.back() == "exhausted");
+  CHECK(at.signal == "no_progress");
+}
+
+TEST_CASE("navigator: backs off the way it came, then plans again round the place") {
+  Rig r;
+  r.nav.go(100, 0, "test", r.v.position);
+  for (float x = 0; x <= 30; x += 3) r.v.position = {x, 0, 2}, r.tick(500);
+  auto plans = r.avoidSizes.size();
+  for (int i = 0; i < 10 && r.bus.named("nav.stuck").empty(); ++i) r.tick(500);
+  CHECK(r.named("nav.stuck", "step") == std::vector<std::string>{"back_off"});
+  r.tick(100);
+  CHECK(r.exec.last() == "moveto 21 2");
+  r.v.position = {21, 0, 2};
+  r.tick(500);
+  CHECK(r.avoidSizes.size() == plans + 1);
+  CHECK(r.avoidSizes.back() == 1);
+}
+
+TEST_CASE("navigator: jittering at one place for 40 s is blocked; nobody is asked on a trip without advice") {
+  Rig r;
+  r.nav.setAdvisor(true);
+  r.nav.go(100, 0, "go", r.v.position);
+  r.nav.noAdvice();
+  r.nav.allowTeleports(false);
+  int s = 0;
+  for (; s < 200 && r.nav.status() == features::Navigator::Status::Moving; ++s) {
+    if (s % 6 == 0) r.v.position = {s % 12 ? 5.0F : 0.0F, 0, s % 24 < 12 ? 6.0F : -6.0F};
+    r.tick(1000);
+  }
+  CHECK(r.nav.status() == features::Navigator::Status::Failed);
+  CHECK(r.nav.failure() == "blocked");
+  CHECK(s <= 50);
+}
+
+TEST_CASE("navigator: a trip without a stuck leaves a trail; one that gets stuck follows it") {
+  Rig r;
+  r.nav.go(100, 0, "test", r.v.position);
+  for (float x = 0; x <= 48; x += 4) r.v.position = {x, 0, x / 5}, r.tick(500);
+  for (float x = 52; x <= 100; x += 4) r.v.position = {x, 0, (100 - x) / 5}, r.tick(500);
+  REQUIRE(r.nav.status() == features::Navigator::Status::Arrived);
+  REQUIRE(r.nav.trails().all().size() == 1);
+  CHECK(r.nav.takeTrailsChanged());
+
+  r.v.position = {0, 0, 0};
+  r.nav.go(100, 0, "test", r.v.position);
+  r.tick();
+  CHECK(r.exec.last() == "moveto 50 10");
+  for (int i = 0; i < 10 && r.bus.named("nav.stuck").empty(); ++i) r.tick(1000);
+  r.v.position = {-8, 0, -2};  // backed off
+  r.tick(500);
+  CHECK(r.bus.named("nav.trail_followed").size() == 1);
+  CHECK(r.nav.status() == features::Navigator::Status::Moving);
 }
 
 TEST_CASE("navigator: nothing moves while Portal da Cidade casts; a teleport re-plans from town") {
@@ -547,6 +608,78 @@ TEST_CASE("navigator: a ramp that gains no height, or is not supported, climbs s
   CHECK(old.exec.last() == "hold 8");
 }
 
+TEST_CASE("navigator: keepClear climbs when the ground comes close, and soon when it stands still") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(500, 0, "quest", r.v.position, true, 0, 45);
+  nav.keepClear(22);
+  auto at = [&](float x, float y, float ground, std::int64_t ms) {
+    r.v.position = {x, y, 0};
+    r.v.motion = game::Motion{3, 2, ground};
+    r.clock.advance(ms);
+    nav.tick(r.v);
+  };
+  nav.tick(r.v);
+  at(0, 0, 0, 2000);
+  at(0, 45, 0, 500);  // cruise
+  at(50, 45, 10, 1000);
+  CHECK(r.exec.last().starts_with("moveto"));
+  at(100, 45, 24, 1000);  // a hill: 21 m left
+  CHECK(r.exec.last() == "hold 8");
+  at(100, 75, 24, 1000);
+  CHECK(r.exec.last() == "hold -1");
+  at(100, 75, 24, 1000);
+  at(100, 75, 24, 5500);
+  CHECK(r.exec.last() == "hold 8");
+  CHECK(r.named("nav.stuck", "signal") == std::vector<std::string>{"low", "no_progress"});
+}
+
+TEST_CASE("navigator: a trip to be flown plans the ground only when it is walked after all") {
+  Rig r;
+  auto c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(5000, 0, "test", r.v.position);
+  CHECK(r.avoidSizes.empty());
+  CHECK(r.bus.named("nav.started")[0].fields["planner"] == "later");
+  nav.walkOnly();
+  r.clock.advance(250);
+  nav.tick(r.v);
+  CHECK(r.avoidSizes.size() == 1);
+  CHECK(r.exec.last() == "moveto 2500 10");
+}
+
+TEST_CASE("navigator: stands while the plan is searched, then walks it") {
+  Rig r;
+  r.searching = true;
+  r.nav.go(100, 0, "test", r.v.position);
+  for (int i = 0; i < 60; ++i) CHECK(r.tick() == features::Navigator::Status::Moving);  // no stuck, no failure
+  CHECK(r.exec.log.empty());
+  CHECK(r.bus.named("nav.stuck").empty());
+  r.v.position = {5, 0, 0};
+  r.tick();
+  CHECK(r.askedFrom.back() == 0);  // the same question: the search goes on
+  r.v.position = {30, 0, 0};
+  r.tick();
+  CHECK(r.askedFrom.back() == 30);  // slid away: from here
+  r.searching = false;
+  r.tick();
+  CHECK(r.exec.last() == "moveto 50 10");
+  // Stuck on the way: the new plan is searched too, and no order goes out without it.
+  r.searching = true;
+  for (int i = 0; i < 10 && r.bus.named("nav.stuck").empty(); ++i) r.tick();
+  r.tick();
+  r.v.position = {23, 0, -4};  // backed off
+  auto orders = r.exec.count("moveto");
+  for (int i = 0; i < 40; ++i) r.tick();
+  CHECK(r.nav.status() == features::Navigator::Status::Moving);
+  CHECK(r.exec.count("moveto") == orders);
+  r.nav.cancel();
+  CHECK(r.tick() == features::Navigator::Status::Idle);
+}
+
 TEST_CASE("navigator: a flight landed beside a roof walks the last metres") {
   Rig r;
   auto cfg = Rig::cfg(&r);
@@ -570,4 +703,58 @@ TEST_CASE("navigator: a flight landed beside a roof walks the last metres") {
   CHECK_FALSE(nav.flying());
   CHECK(nav.status() == features::Navigator::Status::Moving);  // not there yet
   CHECK(tick({1999, 0, 0}, 0) == features::Navigator::Status::Arrived);
+}
+
+TEST_CASE("navigator: a swimmer goes ashore before the takeoff; with no way there it tries from the water") {
+  Rig r;
+  auto cfg = Rig::cfg(&r);
+  cfg.allowFly = true;
+  cfg.launchSpot = [](const platform::Vec3&, const platform::Vec3&, bool swimming) {
+    return swimming ? std::optional(features::LaunchSpot{{30, 0, 0}, "water"}) : std::nullopt;
+  };
+  cfg.plan = [](float, float, float bx, float bz, const std::vector<game::Hazard>&) {
+    return std::vector<features::NavLeg>{{bx, bz, true}};
+  };
+  features::Navigator nav(cfg, r.exec, r.bus, r.clock);
+  auto tick = [&](platform::Vec3 at, int env) {
+    r.clock.advance(1000);
+    return nav.tick({at, game::Motion{0, env, 0}});
+  };
+  nav.go(2000, 0, "test", {0, 0, 0}, true);
+  tick({0, 0, 0}, 1);
+  tick({10, 0, 0}, 1);
+  CHECK(r.exec.last() == "moveto 30 0");
+  CHECK(r.exec.count("takeoff") == 0);
+  CHECK(r.bus.named("nav.fly_launch").size() == 1);
+  CHECK(tick({29, 0, 0}, 0) == features::Navigator::Status::Moving);
+  CHECK(nav.flying());
+  CHECK(r.exec.count("takeoff") == 1);
+  CHECK(nav.destination().x == 2000);
+
+  r.exec.log.clear();
+  nav.cancel();
+  nav.go(2000, 0, "test", {0, 0, 0}, true);
+  for (int i = 0; i < 100 && !nav.flying(); ++i) tick({0, 0, 0}, 1);  // held by something
+  CHECK(nav.flying());
+  CHECK(r.exec.count("cast") == 0);  // never the Portal da Cidade for this
+  CHECK(nav.status() == features::Navigator::Status::Moving);
+}
+
+TEST_CASE("navigator: a climb of 400 m is given the time it takes") {
+  Rig r;
+  auto cfg = Rig::cfg(&r);
+  cfg.allowFly = true;
+  cfg.shapeFlight = [](features::FlightPlan& plan, const platform::Vec3&) { plan.cruiseY = 400; };
+  features::Navigator nav(cfg, r.exec, r.bus, r.clock);
+  nav.go(2000, 0, "test", {0, 0, 0});
+  float y = 0;
+  auto tick = [&](int env) {
+    r.clock.advance(1000);
+    nav.tick({{0, y, 0}, game::Motion{0, env, 0}});
+  };
+  tick(0), tick(2), tick(2);
+  for (; y < 400; y += 5) tick(2);
+  tick(2);
+  CHECK(r.bus.named("nav.fly_failed").empty());
+  CHECK(nav.flying());
 }

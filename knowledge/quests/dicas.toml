@@ -1,0 +1,85 @@
+[planta-celestial]
+names = ["planta celestial", "Rio da Alegria"]
+tids = [6768, 5367]
+quests = [977]
+at = [[281, 403]]
+text = "O Equilíbrio Celestial pede um item que é uma planta celestial (6768) para coletar na margem oeste do Rio da Alegria. Foi achada em 281,403. O rio impede decolar: nade até a margem antes."
+source = "live"
+date = 2026-12-22
+
+[aceitar-parado]
+names = ["aceitar", "entregar", "taskaccept"]
+text = "O NPC ignora quem ainda está andando. Pare cerca de 1 segundo antes de falar; a maior parte das recusas isoladas some na segunda tentativa."
+source = "live"
+date = 2026-12-22
+ref = "re/notes/quests.md"
+
+[refazer]
+names = ["abandonar", "Emblema da Coragem"]
+quests = [945]
+text = "Missão que falhou ou foi abandonada só pode ser refeita se os dados dela permitirem. O Emblema da Coragem (945) permitiu e foi aceito de novo."
+source = "live"
+date = 2026-12-22
+ref = "re/notes/quest-awards.md"
+
+[minotauros-1518]
+names = ["Orelhas dos Guerreiros", "minotauro"]
+quests = [1518, 1519, 1520]
+classes = [7]
+at = [[142, 662], [98, 634]]
+text = "Orelhas dos Guerreiros (108.000 de exp) é perigosa para o LP sem poções: no nível 49 e com a Roda Yin-Yang ele morreu entre minotauro e arqueiro, com 2 de 10 feitos. As 1519 e 1520 usam o mesmo terreno."
+source = "live"
+date = 2026-12-23
+
+[nucleo-alma-sombria]
+names = ["morte"]
+quests = [22409]
+classes = [7]
+at = [[169, 248]]
+text = "Núcleo da Alma Sombria (22409) matou o LP no nível 47 logo na primeira luta, sem nenhuma morte de monstro contada. Voltar só com poções fortes ou nível maior."
+source = "live"
+date = 2026-12-23
+
+[plataforma-poluicao]
+names = ["Poluição do G. de Almas"]
+quests = [22404, 22468]
+at = [[114, 224]]
+text = "A etapa 22468 da Poluição do G. de Almas só fechou no chão, em 114,224 e altura 146: parado em cima da construção ela não fecha."
+source = "live"
+date = 2026-12-23
+
+[mensagem-do-sistema]
+names = ["1867", "1868", "6460"]
+text = "Passo chamado Mensagem do Sistema não tem lugar nem NPC: o jogo abre uma janela a cada 60 s e o passo fecha quando ela é fechada. Se outra missão automática estiver na frente (como a 6460), feche a dela primeiro."
+source = "live"
+date = 2026-12-23
+
+[dragoes-voadores]
+names = ["1582", "1725"]
+text = "A 1582 pede 10 Dragões Sanguinários, que voam a uns 160 m do chão, por volta de 470,575. O LP mata voando, parado a 17 m deles, com o combo normal; no nível 50 fez 7 em 10 min sem morrer."
+source = "live"
+date = 2026-12-23
+
+[calha-sempre-cheia]
+names = ["1585", "3863", "3853", "2305"]
+text = "A 1585 pede 1 Calha Sempre Cheia (3863), vendida só pelo Asceta Ocidental na Vila dos Pescadores por 3.000 de ouro; a missão devolve 3.300. O usuário comprou à mão. O NPC da entrega, Cecil Stein, fica num deque sobre a água: pousar em cima dele, não chegar a pé."
+source = "live"
+date = 2026-12-23
+
+[lobo-rei-de-hades]
+names = ["1589", "4359"]
+text = "Chefe da 1589, em 567,762: 95.904 de HP. O LP no nível 51 o matou sozinho no chão em menos de 3 min, com amuleto de HP, poções 1801 e 1809 e o combo normal, mas morreu junto no último golpe. Contou mesmo assim. Os golpes tiram de 160 a 460. Atacar do ar não deu certo: o voo acabou no primeiro golpe."
+source = "live"
+date = 2026-12-23
+
+[etiqueta-afiada]
+names = ["Etiqueta Afiada", "troca no correio", "arma do nível 20"]
+text = "As etiquetas da Caixa Perfeita trocam por missão na Caixa de Correio (NPC 8542, a mais perto da área atual em 391,520): 18990 Etiqueta Afiada II usa a Alma da Lâmina (2); escolha 0 = Marreta Dupla do Guarda 24387 (nível 20, força 62, agilidade 13, ataque 199-299, contra 100-150 do Martelo Duplo da Chama Férrea). 18989 = arma de nível 5; 22545 Pena Imortal = voo de 3 dias; 22543 = amuleto."
+source = "live"
+date = 2026-12-23
+
+[equilibrio-celestial-plantas]
+names = ["O Equilíbrio Celestial", "planta celestial WB", "Praia dos Pardais"]
+text = "O Equilíbrio Celestial tem uma planta por raça, e só a da própria raça deixa coletar: WB/selvagens (978, etapa 1937) = planta 6767 na Praia dos Pardais, em 374,648, 354,669 e 367,685; EP/EA (977, etapa 1935) = 6768 no Rio da Alegria, em 281,404; humanos (etapa 1936) = 6769 em 544,901. Testado em 2026-12-23: a planta do EP recusa a coleta do WB a 0,5 m. O texto da própria missão diz a região certa."
+source = "live"
+date = 2026-12-23

@@ -1,11 +1,14 @@
 #include "game/teleports.h"
 
+#include "game/mobs.h"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iterator>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -123,14 +126,10 @@ std::vector<Teleporter> parseTeleporters(std::string_view text) {
 }
 
 std::vector<Waypoint> parseWorldTargets(std::string_view b) {
-  std::string text;  // UTF-16LE to ASCII: only digits, quotes and separators matter here
-  std::size_t start =
-      b.size() >= 2 && static_cast<unsigned char>(b[0]) == 0xff && static_cast<unsigned char>(b[1]) == 0xfe ? 2 : 0;
-  for (std::size_t i = start; i + 1 < b.size(); i += 2) {
-    auto c = static_cast<unsigned>(static_cast<unsigned char>(b[i])) |
-             (static_cast<unsigned>(static_cast<unsigned char>(b[i + 1])) << 8);
-    text.push_back(c < 128 ? static_cast<char>(c) : '?');
-  }
+  auto bytes = std::as_bytes(std::span(b));
+  if (b.size() >= 2 && static_cast<unsigned char>(b[0]) == 0xff && static_cast<unsigned char>(b[1]) == 0xfe)
+    bytes = bytes.subspan(2);
+  auto text = utf16leToUtf8(bytes.first(bytes.size() / 2 * 2));
   std::vector<Waypoint> out;
   std::istringstream in(text);
   std::string line;
@@ -143,7 +142,7 @@ std::vector<Waypoint> parseWorldTargets(std::string_view b) {
       auto id = std::stoul(line.substr(0, q1));
       auto world = std::stoi(line.substr(q2 + 1, q3 - q2 - 1));
       std::istringstream xyz(line.substr(q3 + 1, q4 - q3 - 1));
-      Waypoint w{static_cast<std::uint32_t>(id), 0, 0, 0};
+      Waypoint w{static_cast<std::uint32_t>(id), 0, 0, 0, line.substr(q1 + 1, q2 - q1 - 1)};
       char c1 = 0, c2 = 0;
       if (world != 1 || !(xyz >> w.x >> c1 >> w.y >> c2 >> w.z)) continue;
       out.push_back(w);

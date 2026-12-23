@@ -40,4 +40,11 @@ int classOf(const std::vector<int>& learnedSkillIds, const SkillTable& table) {
   return best;
 }
 
+const char* className(int cls) {
+  static constexpr const char* kNames[] = {"blademaster (Guerreiro)", "wizard (Mago)",       "psychic (Místico)",
+                                           "venomancer (Feiticeira)", "barbarian (Bárbaro)", "assassin (Mercenário)",
+                                           "archer (Arqueiro)",       "cleric (Sacerdote)"};
+  return cls >= 0 && cls < 8 ? kNames[cls] : "unknown";
+}
+
 }  // namespace tcg::game

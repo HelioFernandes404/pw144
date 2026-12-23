@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""The only way to restart the two WBs (user's rule, 2026-12-23): both stop close to each other and out of a fight,
+and they play again only when both are in the world, in a party with each other and close.
+  scripts/wb-restart            # game and runners
+  scripts/wb-restart --runners  # only the quest runners (the game stays open)
+Waits for the running quest to be handed in first; --now does not. Fails without starting the quests when a condition is not met."""
+import json, math, subprocess, sys, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+PAIR, NEAR_M = (1, 3), 25
+only_runners, at_once = "--runners" in sys.argv, "--now" in sys.argv
+
+
+def say(*w):
+    print(time.strftime("%H:%M:%S"), *w, flush=True)
+
+
+def fail(why):
+    say("STOPPED:", why, "- the quests were not started")
+    sys.exit(1)
+
+
+def tcg(n, *w):
+    try:
+        return json.loads(subprocess.run([ROOT / "build/keep/watch/tcg", "--account", str(n), *map(str, w)], capture_output=True, text=True, timeout=10, cwd=ROOT).stdout or "{}")
+    except (ValueError, subprocess.TimeoutExpired):
+        return {}
+
+
+def until(ok, seconds, step=1.0):
+    end = time.time() + seconds
+    while time.time() < end:
+        if ok():
+            return True
+        time.sleep(step)
+    return False
+
+
+def look(n):
+    return tcg(n, "status").get("status") or {}
+
+
+def spot(n):
+    p = look(n).get("position")
+    return (p[0], p[2]) if p and (p[0] or p[2]) else None
+
+
+def apart():
+    a, b = (spot(n) for n in PAIR)
+    return math.dist(a, b) if a and b else math.inf
+
+
+def runners():
+    return subprocess.run(["pgrep", "-f", f"scripts/quest-run --account [{PAIR[0]}{PAIR[1]}] "], capture_output=True).returncode == 0
+
+
+def together(when):
+    """Both on foot to the same place: the second walks to the first."""
+    if apart() <= NEAR_M:
+        return
+    x, z = spot(PAIR[0]) or fail(f"no position {when}")
+    say(f"{apart():.0f} m apart {when}: account {PAIR[1]} walks to account {PAIR[0]}")
+    for _ in range(3):
+        tcg(PAIR[1], "go", f"{x / 10 + 400:.1f},{z / 10 + 550:.1f}", "--walk")
+        if until(lambda: apart() <= NEAR_M, 90):
+            return
+    fail(f"still {apart():.0f} m apart {when}")
+
+
+def detached(name, *w):
+    subprocess.Popen(["systemd-run", "--user", "--scope", "--quiet", f"--unit={name}-{int(time.time())}", *map(str, w)], cwd=ROOT, start_new_session=True,
+                     stdin=subprocess.DEVNULL, stdout=open(ROOT / f"runs/shared/{name}.out", "a"), stderr=subprocess.STDOUT)
+
+
+def party():
+    subprocess.run([ROOT / "scripts/wb-party"], timeout=90, cwd=ROOT).returncode == 0 or fail("they are not in a party with each other")
+
+
+def quests_done():
+    """Quests each side has left, handed in or not: one may give up what the other finishes, and `DONE` alone waited an hour."""
+    logs = [(ROOT / f"runs/account-{n}/quest-run.out").read_text(errors="replace") for n in PAIR]
+    return [sum(t.count(f" {w} ") for w in ("DONE", "LATER", "SKIPPED")) for t in logs]
+
+
+def main():
+    # the rules of the quest runner, against each other and offline (10 s): never load a runner that breaks one (user, 2026-12-23)
+    t = subprocess.run([sys.executable, "-B", "scripts/test_quest_rules.py"], cwd=ROOT, capture_output=True, text=True, timeout=120, check=False)
+    t.returncode == 0 or fail("the quest rules tests fail: " + t.stderr[-600:])
+    if runners() and not at_once:
+        before = quests_done()
+        say("waiting for both to hand in the running quest")
+        until(lambda: all(b > a for a, b in zip(before, quests_done())), 3600, 0.5) or fail("no quest handed in for an hour")
+    stops = [ROOT / f"runs/account-{n}/quest-run.stop" for n in PAIR]
+    [s.touch() for s in stops]
+    ok = until(lambda: not runners(), 40)
+    [s.unlink(missing_ok=True) for s in stops]
+    ok or fail("a quest runner did not stop")
+    until(lambda: all((look(n).get("farm") or {}).get("phase") != "fighting" for n in PAIR), 40) or fail("still fighting")
+    together("before the restart")
+    if not only_runners:
+        old = {n: (look(n).get("session") or {}).get("pid") for n in PAIR}
+        for n in PAIR:
+            detached(f"wb-daemon-{n}", ROOT / "scripts/wb-daemon", n)
+            time.sleep(10)
+        say("both games restarting")
+        back = lambda n: (lambda s: bool(spot(n)) and (s.get("session") or {}).get("pid") not in (None, old[n]))(look(n))
+        until(lambda: all(back(n) for n in PAIR), 180) or fail("a character did not come back to the world")
+        time.sleep(5)
+    party()
+    together("after the restart")
+    for n in PAIR:
+        detached(f"wb-quests-{n}", ROOT / "scripts/wb-quests", n, sum(PAIR) - n)
+    say(f"both playing, {apart():.0f} m apart, in a party")
+
+
+main()

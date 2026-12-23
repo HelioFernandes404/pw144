@@ -61,6 +61,24 @@ int boothCommand(const Args& a) {
   return print(ask(acc, {{"type", "booth.read"}}));
 }
 
+// tcg booth-buy --owner ID --item TID --max PRICE [--count N]: buy from that booth, once (a late reply would buy twice)
+int boothBuyCommand(const Args& a) {
+  auto acc = account(a);
+  auto owner = std::stoul(a.flag("owner", "0"), nullptr, 0);
+  auto tid = std::stoul(a.flag("item", "0"), nullptr, 0);
+  auto limit = std::stoll(a.flag("max", a.flag("max-price", "0")));
+  if (!owner || !tid || limit <= 0) return print({{"error", "--owner, --item and --max (gold a unit) required"}});
+  auto sent = ask(acc, {{"type", "booth.open"}, {"owner", owner}});
+  if (!sent.value("sent", false)) return print({{"error", "not sent (activity running, or not in world)"}});
+  std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+  auto buy = ask(acc, {{"type", "booth.buy"}, {"tid", tid}, {"count", std::stoi(a.flag("count", "1"))}, {"max_price", limit}});
+  if (buy.value("sent", false)) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(2000));
+    buy["money_after"] = ask(acc, {{"type", "booth.read"}}).value("money", -1);
+  }
+  return print(buy);
+}
+
 // tcg booth-sell --owner ID [--item TID,...]: sell to that booth's wanted list
 int boothSellCommand(const Args& a) {
   auto acc = account(a);
@@ -83,24 +101,6 @@ int boothSellCommand(const Args& a) {
     if (sale.value("money_after", -1) > sale.value("money_before", -1)) break;
   }
   return print(sale);
-}
-
-// tcg booth-buy --owner ID --item T --count N --max-price P. One packet, never repeated: a late reply would buy twice.
-int boothBuyCommand(const Args& a) {
-  auto acc = account(a);
-  auto owner = std::stoul(a.flag("owner", "0"), nullptr, 0);
-  auto tid = std::stoul(a.flag("item", "0"));
-  int count = std::stoi(a.flag("count", "0")), most = std::stoi(a.flag("max-price", "0"));
-  if (!owner || !tid || count <= 0 || most <= 0) return print({{"error", "--owner, --item, --count and --max-price required"}});
-  if (!ask(acc, {{"type", "booth.open"}, {"owner", owner}}).value("sent", false))
-    return print({{"error", "not sent (activity running, or not in world)"}});
-  std::this_thread::sleep_for(std::chrono::milliseconds(1500));
-  auto buy = ask(acc, {{"type", "booth.buy"}, {"tid", tid}, {"count", count}, {"max_price", most}});
-  if (buy.value("sent", false)) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(2500));
-    buy["money_after"] = ask(acc, {{"type", "booth.read"}}).value("money", -1);
-  }
-  return print(buy);
 }
 
 // tcg refuel [--item T --count N]

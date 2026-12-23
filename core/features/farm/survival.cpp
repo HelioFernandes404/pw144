@@ -64,10 +64,10 @@ void Survival::startRest(const game::Vitals& vit) {
   bus_.emit(ev::FarmRestStarted{vit.hp, vit.mp});
 }
 
-bool Survival::rest(const game::Vitals& vit, bool attacked) {
+bool Survival::rest(const game::Vitals& vit, bool attacked, bool amulet) {
   auto now = clock_.monoMs();
-  bool recovered =
-      vit.hp * 100.0 >= c_.restUntilPct * vit.maxHp && (c_.restMpPct <= 0 || vit.mp * 100.0 >= c_.restUntilPct * vit.maxMp);
+  bool recovered = amulet || (vit.hp * 100.0 >= c_.restUntilPct * vit.maxHp &&
+                              (c_.restMpPct <= 0 || vit.mp * 100.0 >= c_.restUntilPct * vit.maxMp));
   if (attacked || recovered) {
     bus_.emit(ev::FarmRestEnded{vit.hp, vit.mp, now - restStartMs_, attacked ? "attacked" : "recovered"});
     if (vit.sitting && !attacked) exec_.sit(false);  // the attack stands up by itself

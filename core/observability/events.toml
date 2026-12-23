@@ -10,6 +10,11 @@ component = "daemon"
 description = "The Daemon started for an Account."
 fields = [["version", "string"], ["pid", "int"], ["hours", "float"]]
 
+[events."daemon.tick_stalled"]
+component = "daemon"
+description = "One turn of the Daemon's loop has taken over 5 s and still runs: the phase it is in."
+fields = [["phase", "string"], ["ms", "int"]]
+
 [events."daemon.stopped"]
 component = "daemon"
 description = "The Daemon is exiting."
@@ -30,6 +35,11 @@ fields = [["pid", "int"]]
 component = "session"
 description = "The Client reached the game world after a login."
 fields = [["pid", "int"], ["attempt", "int"], ["login_ms", "int"]]
+
+[events."client.exit"]
+component = "session"
+description = "The Daemon left the game by its exit window, which saves the user's settings; clean = false: the Client did not end in time."
+fields = [["clean", "bool"], ["ms", "int"]]
 
 [events."session.disconnected"]
 component = "session"
@@ -394,10 +404,26 @@ component = "farm"
 description = "The server did not apply the attribute points after the retries; not sent again until the unspent count changes."
 fields = [["level", "int"], ["unspent", "int"]]
 
+[events."farm.patrol_stop"]
+component = "farm"
+description = "A quest hunt walks on to another spawn of its monsters: nothing to fight at the last one."
+fields = [["x", "float"], ["z", "float"], ["distance_m", "float"], ["stops", "int"]]
+
 [events."farm.ground_changed"]
 component = "farm"
 description = "Auto Farm moved to another Hunting Ground: the current one is too low for the character's level."
 fields = [["level", "int"], ["ground_level", "int"], ["name", "string"], ["x", "float"], ["z", "float"], ["radius_m", "float"], ["distance_m", "float"]]
+
+# ------------------------------------------------------------------ jobs (docs/protocol/socket.md)
+[events."job.started"]
+component = "job"
+description = "Someone asked the character for one thing (tcg go, quest accept, deliver, do)."
+fields = [["id", "int"], ["kind", "string"], ["what", "string"]]
+
+[events."job.ended"]
+component = "job"
+description = "A job is over: done, failed or cancelled, as read back from memory."
+fields = [["id", "int"], ["kind", "string"], ["state", "string"], ["reason", "string"]]
 
 # ------------------------------------------------------------------ tk (docs/design/phase-0.8-tk.md)
 [events."tk.started"]
@@ -481,9 +507,19 @@ component = "quest"
 description = "No task to accept, hunt or deliver right now."
 fields = [["reason", "string"]]
 
+[events."quest.trip_dropped"]
+component = "quest"
+description = "A trip was given up: its task left the active list (task_gone), or the user took the character (user_jumped, user_steering)."
+fields = [["task", "uint"], ["reason", "string"]]
+
+[events."quest.all_done"]
+component = "quest"
+description = "Auto Quest on the active tasks only: nothing left to do; the ready ones wait for the user (hand_in, or a reward to choose)."
+fields = [["ready", "int"], ["blocked", "int"]]
+
 [events."nav.started"]
 component = "nav"
-description = "The Navigator planned a trip: legs from the movemap or the terrain, or a straight line when neither knows the ground."
+description = "The Navigator planned a trip: legs from the movemap or the terrain, a straight line when neither knows the ground, or later (no legs yet) when it is to be flown or teleported."
 fields = [["purpose", "string"], ["x", "float"], ["z", "float"], ["legs", "int"], ["planner", "string"]]
 
 [events."nav.stuck"]
@@ -495,6 +531,16 @@ fields = [["purpose", "string"], ["step", "string"], ["signal", "string"], ["x",
 component = "nav"
 description = "A place to keep out of was learned (shared by every Account on this map)."
 fields = [["x", "float"], ["z", "float"], ["r", "float"], ["reason", "string"]]
+
+[events."nav.trail_followed"]
+component = "nav"
+description = "After a stuck, or past a place that caused one: the trip goes along a trail that was walked before without one."
+fields = [["purpose", "string"], ["points", "int"], ["x", "float"], ["z", "float"]]
+
+[events."nav.trail_learned"]
+component = "nav"
+description = "A trip on foot arrived; the way since its start or last stuck is kept as a trail (shared by every Account)."
+fields = [["points", "int"], ["x", "float"], ["z", "float"]]
 
 [events."nav.arrived"]
 component = "nav"
@@ -535,6 +581,46 @@ fields = [["purpose", "string"], ["x", "float"], ["z", "float"], ["altitude", "f
 component = "nav"
 description = "The flight reached its destination and landed."
 fields = [["purpose", "string"], ["ms", "int"], ["altitude", "float"]]
+
+[events."nav.fly_launch"]
+component = "nav"
+description = "No takeoff from where the character is (reason: water or roof): it goes to (x, z) first and flies from there."
+fields = [["purpose", "string"], ["reason", "string"], ["x", "float"], ["z", "float"]]
+
+[events."nav.ride_choice"]
+component = "nav"
+description = "A trip that could fly was compared with the ride there (by: mount or air). Seconds are estimates; path_m is the ground route, 0 when there is none."
+fields = [["purpose", "string"], ["by", "string"], ["ride_s", "int"], ["fly_s", "int"], ["path_m", "int"]]
+
+[events."mount.riding"]
+component = "mount"
+description = "The character got on its mount; ms since it was asked for."
+fields = [["name", "string"], ["ms", "int"]]
+
+[events."mount.left"]
+component = "mount"
+description = "The character got off its mount; ms since it was asked for."
+fields = [["ms", "int"]]
+
+[events."mount.refused"]
+component = "mount"
+description = "Getting on or off (action: mount or dismount) was not answered; the trip goes on without it. tries: in a row."
+fields = [["action", "string"], ["tries", "int"]]
+
+[events."mount.fed"]
+component = "mount"
+description = "The mount was hungry and took one food item: how many are left, its hunger state (0 fed) and loyalty now."
+fields = [["item", "uint"], ["left", "int"], ["hunger", "int"], ["loyalty", "int"]]
+
+[events."mount.feed_failed"]
+component = "mount"
+description = "The food was given several times and the hunger state did not go down: no more until it does."
+fields = [["item", "uint"], ["hunger", "int"]]
+
+[events."mount.food_out"]
+component = "mount"
+description = "The mount is hungry and there is no food for it in the bag."
+fields = [["item", "uint"], ["hunger", "int"]]
 
 [events."nav.fly_failed"]
 component = "nav"

@@ -25,6 +25,8 @@ inline constexpr int attack = 1, bless = 2, curse = 3, passive = 5;
 using SkillTable = std::unordered_map<int, SkillInfo>;
 SkillTable parseSkillTable(std::string_view jsonl);
 SkillTable loadSkillTable(const std::filesystem::path& file);
+// Class ids (the Client's profession enum; PT-BR names on The Classic); "unknown" outside them.
+const char* className(int cls);
 // The character's class: the class most of its learned skills belong to (-1: none known).
 int classOf(const std::vector<int>& learnedSkillIds, const SkillTable& table);
 

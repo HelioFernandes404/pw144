@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace tcg::game {
@@ -79,6 +80,7 @@ struct InventoryItem {
   int slot = 0;
   std::uint32_t tid = 0;
   int count = 0;
+  std::uint32_t equipMask = 0;  // bit n: worn in equipment slot n; 0: not worn
 };
 
 // A player booth opened with the NPC hello on its owner (re/notes/booth.md).
@@ -93,12 +95,53 @@ struct Booth {
   std::vector<BoothItem> buying;   // what it buys ("Itens Desejados")
 };
 
+// The first mount of the corral (re/notes/pet.md).
+struct Mount {
+  int slot = 0;
+  std::uint32_t species = 0;
+  std::string name;
+  int loyalty = 0, level = 0;
+  int hunger = 0;       // 0 fed; higher is hungrier
+  bool alive = true;    // a dead one cannot be summoned
+  bool ridden = false;  // the character is on it now
+  int foodCooldownMs = 0;
+};
+
+// Where hatched pets live (re/notes/pet.md, Hatching).
+struct PetCorral {
+  int capacity = 0;        // open slots
+  std::vector<int> taken;  // slots with a pet
+};
+// A pet egg of the bag: what the Client's hatch dialog asks for.
+struct PetEgg {
+  std::uint32_t species = 0;
+  int level = 0;  // of the character
+  std::uint32_t classMask = 0;
+  int cost = 0;
+};
+
 // re/notes/combat-natives.md
 struct Character {
   std::uint32_t id = 0;
   int level = 0, exp = 0, unspentPoints = 0;
   int vit = 0, intel = 0, str = 0, agi = 0;
   std::uint32_t selectedTarget = 0;  // 0 none
+  int classId = -1;                  // game::className
+  int spirit = 0, cultivation = 0;   // what skills cost and ask for
+};
+
+// The party (re/notes/party.md); leader 0 and no members without one. The members include the character.
+struct PartyMember {
+  std::uint32_t id = 0;
+  std::string name;  // empty until the Client knows it
+};
+struct Party {
+  std::uint32_t leader = 0;
+  std::vector<PartyMember> members;
+};
+// A party invite waiting for an answer; the Client drops it after 20 s.
+struct PartyInvite {
+  std::uint32_t from = 0, sequence = 0;
 };
 
 struct Skill {
@@ -117,6 +160,17 @@ struct Monster {
   bool hasTarget() const { return target != 0 && target != kNoTarget; }
 };
 
+// What the Client's move work is doing (re/notes/movement.md).
+struct MoveOrder {
+  // Straight: a click on the ground, or an auto path that found no route.
+  enum Kind { Straight = 0, Line3d = 1, Direction = 2, Keys = 3, AutoPath = 5 };
+  int kind = 0;
+  Vec3 to;  // meaningless for Direction and Keys
+};
+
+inline constexpr int kFlightSlot = 12;
+inline constexpr int kHpAmuletSlot = 20;  // live 2026-12-23: 27070 Amuleto de Platina; 21 is the MP one
+
 class GameReader {
  public:
   explicit GameReader(const platform::Memory& memory) : m_(memory) {}
@@ -124,7 +178,16 @@ class GameReader {
   std::optional<HostState> host() const;
   std::optional<Motion> motion(const HostState& h) const;
   std::optional<RushFly> rushFly(const HostState& h) const;  // nullopt: no flyer worn, or unreadable
+  // nullopt: no mount, or unreadable.
+  std::optional<Mount> mount(const HostState& host) const;
+  std::optional<PetCorral> petCorral(const HostState& host) const;
+  // Nullopt when that bag slot holds no pet egg.
+  std::optional<PetEgg> petEgg(const HostState& host, int bagSlot) const;
+  // Metres per second in the air; nullopt: unreadable or not a speed.
+  std::optional<float> flySpeed(const HostState& host) const;
   std::optional<ActionState> action(const HostState& host) const;
+  // The move work in progress; nullopt: not walking.
+  std::optional<MoveOrder> moveOrder(const HostState& host) const;
   // nullopt when the table is unreadable or changed mid-walk.
   std::optional<std::vector<Mine>> mines(const HostState& host) const;
   // re/notes/host-vitals-inventory.md
@@ -136,6 +199,8 @@ class GameReader {
   std::optional<std::vector<GroundItem>> groundItems(const HostState& host) const;
   // Occupied slots of the main pack.
   std::optional<std::vector<InventoryItem>> items(const HostState& host) const;
+  // What is worn, by equipment slot (kFlightSlot: wings, sword...).
+  std::optional<std::vector<InventoryItem>> equipment(const HostState& host) const;
   // Quest items (the separate task pack); slots are that pack's.
   std::optional<std::vector<InventoryItem>> taskItems(const HostState& host) const;
   // The last player booth opened (npchello on its owner); empty lists when none.
@@ -143,10 +208,16 @@ class GameReader {
   // crc of that booth, sent back when selling to it.
   std::optional<std::uint32_t> boothCrc(const HostState& host) const;
   std::optional<Character> character(const HostState& host) const;
+  std::optional<Party> party(const HostState& host) const;
+  std::optional<std::vector<PartyInvite>> partyInvites() const;
+  // A player's name, if the Client has seen it.
+  std::string playerName(std::uint32_t id) const;
   // Money in the bag (host +0x5a0) and the activated teleport waypoints (re/notes/quests.md).
   std::optional<int> money(const HostState& host) const;
   std::optional<std::vector<std::uint16_t>> waypoints(const HostState& host) const;
   std::optional<std::vector<Skill>> skills(const HostState& host) const;
+  // The passive ones too.
+  std::optional<std::vector<Skill>> allSkills(const HostState& host) const;
   // Monsters (CECMonster) in the NPC manager; service NPCs are skipped.
   std::optional<std::vector<Monster>> monsters(const HostState& host) const;
   // Service NPCs (CECNPCServer) in the NPC manager: quest givers, shops, transport.
@@ -154,6 +225,7 @@ class GameReader {
 
  private:
   std::optional<std::vector<InventoryItem>> packItems(std::uint32_t packPtr) const;
+  std::optional<std::vector<Skill>> skillArray(std::uint32_t dataAt, std::uint32_t countAt) const;
   const platform::Memory& m_;
 };
 

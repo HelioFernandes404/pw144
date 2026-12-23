@@ -53,8 +53,25 @@ inline std::array<unsigned char, 18> buildTaskReturn(std::uint32_t task, std::ui
   return buildNpcService<2>(6, {task, choice});
 }
 
+// Learn skill `skill` or its next level: service 9 {skill id} (0x7c54b0; re/notes/skills.md).
+inline std::array<unsigned char, 14> buildLearnSkill(std::uint32_t skill) { return buildNpcService<1>(9, {skill}); }
+
+// Hatch the pet egg `tid` of main pack slot `slot`: service 0x1c {u32 slot, u32 tid} (0x69fda0; re/notes/pet.md).
+inline std::array<unsigned char, 18> buildPetHatch(std::uint32_t slot, std::uint32_t tid) {
+  return buildNpcService<2>(0x1c, {slot, tid});
+}
+
 // Teleport to entry `index` of the NPC's NPC_TRANSMIT_SERVICE target list (GP_NPCSEV_TRANSMIT = 5).
 inline std::array<unsigned char, 14> buildTransmit(std::uint32_t index) { return buildNpcService<1>(5, {index}); }
+
+// Open the bank of the greeted NPC, with no password: service 15 {u32 length, password} (0x681b80; re/notes/bank.md).
+inline std::array<unsigned char, 14> buildBankOpen() { return buildNpcService<1>(15, {0}); }
+
+// Swap a bank slot with a main pack slot: C2S 0x3a {u8 where, u8 bank slot, u8 pack slot} (0x8c9390); where 3 =
+// the first bank (Win_Storage), 4 = Win_Storage1...
+inline std::array<unsigned char, 5> buildBankSwap(std::uint8_t where, std::uint8_t bankSlot, std::uint8_t packSlot) {
+  return {0x3a, 0, where, bankSlot, packSlot};
+}
 
 // Sell to the open player booth (its wanted list): service 0x15 (0x507ef0; re/notes/booth.md)
 // {u32 booth crc (host+0xf78), u32 0, u32 0, u32 n, n x {u32 tid, u16 booth slot, u16 pack slot, u32 count}}.
@@ -64,14 +81,13 @@ struct BoothSellEntry {
   std::uint16_t packSlot = 0;
   std::uint32_t count = 0;
 };
-inline std::vector<unsigned char> buildBoothDeal(std::uint32_t service, std::uint32_t crc,
-                                                 const std::vector<BoothSellEntry>& items) {
+inline std::vector<unsigned char> buildBoothTrade(std::uint32_t service, std::uint32_t crc,
+                                                  const std::vector<BoothSellEntry>& items) {
   std::vector<unsigned char> b(10 + 16 + 12 * items.size());
   const std::uint16_t op = 0x25;
-  const std::uint32_t type = service, len = static_cast<std::uint32_t>(16 + 12 * items.size()),
-                      n = static_cast<std::uint32_t>(items.size());
+  const std::uint32_t len = static_cast<std::uint32_t>(16 + 12 * items.size()), n = static_cast<std::uint32_t>(items.size());
   std::memcpy(b.data(), &op, 2);
-  std::memcpy(b.data() + 2, &type, 4);
+  std::memcpy(b.data() + 2, &service, 4);
   std::memcpy(b.data() + 6, &len, 4);
   std::memcpy(b.data() + 10, &crc, 4);
   std::memcpy(b.data() + 22, &n, 4);
@@ -84,15 +100,6 @@ inline std::vector<unsigned char> buildBoothDeal(std::uint32_t service, std::uin
   }
   return b;
 }
-inline std::vector<unsigned char> buildBoothSell(std::uint32_t crc, const std::vector<BoothSellEntry>& items) {
-  return buildBoothDeal(0x15, crc, items);
-}
-// Buy from the open booth: service 0x13 (0x507c00), the same shape; the pack slot is always 0.
-inline std::vector<unsigned char> buildBoothBuy(std::uint32_t crc, std::uint32_t tid, std::uint16_t boothSlot,
-                                                std::uint32_t count) {
-  return buildBoothDeal(0x13, crc, {{tid, boothSlot, 0, count}});
-}
-
 // C2S 0x2a: ends the action under way, a gather among them (0x4e5550; re/notes/action-manager.md).
 inline std::array<unsigned char, 2> buildCancelAction() { return {0x2a, 0}; }
 
@@ -102,5 +109,56 @@ inline std::array<unsigned char, 7> buildFlyFuel(std::uint8_t packSlot, std::uin
   std::memcpy(b.data() + 3, &count, 4);
   return b;
 }
+
+inline std::vector<unsigned char> buildBoothSell(std::uint32_t crc, const std::vector<BoothSellEntry>& items) {
+  return buildBoothTrade(0x15, crc, items);
+}
+
+// Buy from the open player booth (its sale list): service 0x13 (0x507c00), the same layout with pack slot 0. The
+// fourth u32 is how many money bills to use: 0, gold only.
+inline std::vector<unsigned char> buildBoothBuy(std::uint32_t crc, std::uint32_t tid, std::uint16_t boothSlot,
+                                                std::uint32_t count) {
+  return buildBoothTrade(0x13, crc, {{tid, boothSlot, 0, count}});
+}
+
+// Sell to the NPC being talked to (0x507880): service 2, {u32 n, n x {u32 tid, u32 pack slot, u32 count, u32 price}}; price
+// is the item's own (+0x1c).
+inline std::vector<unsigned char> buildNpcSell(std::uint32_t tid, std::uint32_t slot, std::uint32_t count, std::uint32_t price) {
+  const std::uint32_t data[] = {2, 4 + 16, 1, tid, slot, count, price};
+  std::vector<unsigned char> b(2 + sizeof data);
+  b[0] = 0x25;
+  std::memcpy(b.data() + 2, data, sizeof data);
+  return b;
+}
+
+// Teleport stone (0x5ed400): use one item of the main pack and go to an activated waypoint. u16 0x6d, u8 pack 0, u8 count
+// 1, u16 slot, u32 item, u32 waypoint id.
+inline std::vector<unsigned char> buildStoneTeleport(std::uint16_t slot, std::uint32_t tid, std::uint32_t waypoint) {
+  std::vector<unsigned char> b(14);
+  b[0] = 0x6d;
+  b[3] = 1;
+  std::memcpy(b.data() + 4, &slot, 2);
+  std::memcpy(b.data() + 6, &tid, 4);
+  std::memcpy(b.data() + 10, &waypoint, 4);
+  return b;
+}
+
+// PvP (PK) mode: what the buttons Game_PVPOpen and Game_PVPClose send (0x7ccc7d, 0x7cccd9). The Client offers it from level 30.
+inline std::array<unsigned char, 2> buildPvp(bool on) { return {static_cast<unsigned char>(on ? 0x52 : 0x53), 0}; }
+
+// Party (re/notes/party.md): invite a player 0x1b {u32 id} (0x4e3010); accept 0x1c {u32 inviter, u32 sequence}
+// (0x7cc0ee); leave 0x1e (0x712e90).
+inline std::array<unsigned char, 6> buildTeamInvite(std::uint32_t player) {
+  std::array<unsigned char, 6> b{0x1b, 0};
+  std::memcpy(b.data() + 2, &player, 4);
+  return b;
+}
+inline std::array<unsigned char, 10> buildTeamAgree(std::uint32_t inviter, std::uint32_t sequence) {
+  std::array<unsigned char, 10> b{0x1c, 0};
+  std::memcpy(b.data() + 2, &inviter, 4);
+  std::memcpy(b.data() + 6, &sequence, 4);
+  return b;
+}
+inline std::array<unsigned char, 2> buildTeamLeave() { return {0x1e, 0}; }
 
 }  // namespace tcg::payload

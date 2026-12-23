@@ -2,7 +2,7 @@
 //   tcg status [--account N]                 live state from the Daemon socket
 //   tcg booth [--owner ID]                   open a player booth (owner = market search owner), read it
 //   tcg booth-sell --owner ID [--item T,..]  sell our pack to that booth's wanted list
-//   tcg booth-buy --owner ID --item T --count N --max-price P   buy there, never above P a unit
+//   tcg booth-buy --owner ID --item T --max P [--count N]   buy there once, never above P a unit
 //   tcg refuel [--item T --count N]          the worn flyer's charge; with an item, puts N of those stones in
 //   tcg stats [--account N] [--hours H]      aggregates from the event log (no Daemon needed)
 //   tcg route-seed [--account N]             Route Memory from the event logs (no Daemon needed)
@@ -13,6 +13,15 @@
 //   tcg dump --pid P --out FILE              full memory dump (zstd)
 //   tcg dump-info FILE                       regions of a dump
 //   tcg pck list FILE | pck extract FILE PATH OUT | pck replace FILE OUT PATH=LOCAL...
+//   tcg quest list | accept ID | deliver ID [--choice N] | do ID | goto ID | only ID,.. | choose ID N
+//   tcg go X,Z | go npc ID|NAME [--fly|--walk|--teleport]; tcg job [ID] | watch [--timeout S] | stop
+//   tcg char | equip SLOT|ITEM | quest rewards ID | teleport list | teleport to NAME|INDEX [--dry-run]
+//   tcg quest suggest [--minutes 60] | quest why ID | mobs [--near M] | kill ID|NAME [--count N]
+//   tcg party [state] | invite ID | accept --from ID | leave   accepts only that player's invite
+//   tcg skill list [--all] | skill learn ID|NAME | skill learn --all (--dry-run)
+//   tcg pet hatch [SLOT|ITEM] [--dry-run]    the egg of the bag, at the nearest pet NPC
+//   tcg use SLOT|ITEM | points --int N .. | npc list | npc shop NPC | npc buy NPC --item ITEM [--count N] (--dry-run)
+//   tcg know [WORDS...] [--json] | know add BRANCH/FILE/ENTRY --text T --source S ...   knowledge tree, offline
 //   common: --root DIR (repository root, default cwd), --config FILE
 #include "apps/cli/cli.h"
 #include "platform/unix_socket.h"
@@ -21,6 +30,7 @@
 #include <filesystem>
 #include <functional>
 #include <iostream>
+#include <set>
 
 namespace fs = std::filesystem;
 using nlohmann::json;
@@ -30,7 +40,7 @@ namespace tcg::cli {
 tcg::config::AccountConfig account(const Args& a) {
   fs::path root = a.flag("root", fs::current_path().string());
   fs::path file = a.flag("config");
-  if (file.empty()) file = root / "config" / "accounts" / (a.flag("account", "1") + ".toml");
+  if (file.empty()) file = root / "config" / "accounts" / (tcg::config::accountNamed(a.flag("account", "1"), root) + ".toml");
   return tcg::config::loadAccount(file, root);
 }
 
@@ -61,7 +71,9 @@ Args parse(int argc, char** argv) {
     std::string s = argv[i];
     if (s.rfind("--", 0) == 0) {
       std::string k = s.substr(2);
-      if (i + 1 < argc && std::string(argv[i + 1]).rfind("--", 0) != 0)
+      static const std::set<std::string> alone{"fly",     "walk", "teleport", "clear",
+                                               "dry-run", "all",  "json"};  // never take a value
+      if (!alone.contains(k) && i + 1 < argc && std::string(argv[i + 1]).rfind("--", 0) != 0)
         a.flags[k] = argv[++i];
       else
         a.flags[k] = "1";
@@ -95,6 +107,17 @@ json peekRequest(const Args& a) {
           {"len", std::stoul(a.flag("len", "64"), nullptr, 0)}};
 }
 
+// tcg party [state] | invite ID | accept --from ID | leave
+json partyRequest(const Args& a) {
+  const auto what = a.positional.size() > 1 ? a.positional[1] : std::string("state");
+  auto id = [](const std::string& s) { return static_cast<std::uint32_t>(std::stoul(s, nullptr, 0)); };
+  if (what == "state") return {{"type", "party.state"}};
+  if (what == "leave") return {{"type", "party.leave"}};
+  if (what == "invite" && a.positional.size() > 2) return {{"type", "party.invite"}, {"id", id(a.positional[2])}};
+  if (what == "accept" && a.flags.contains("from")) return {{"type", "party.accept"}, {"from", id(a.flag("from"))}};
+  throw std::runtime_error("usage: tcg party [state] | invite ID | accept --from ID | leave");
+}
+
 // Commands that are one request to the Daemon, whose answer is printed.
 const std::map<std::string, Request>& requests() {
   auto plain = [](const char* type) { return [type](const Args&) { return json{{"type", type}}; }; };
@@ -111,10 +134,13 @@ const std::map<std::string, Request>& requests() {
       {"quest-start", plain("quest.start")},
       {"quest-stop", plain("quest.stop")},
       {"quests", plain("quest.list")},
+      {"stop", plain("job.stop")},
+      {"char", plain("char.state")},
       {"tk-start", plain("tk.start")},
       {"tk-stop", plain("tk.stop")},
       {"route-start", plain("route.start")},
       {"route-stop", plain("route.stop")},
+      {"party", partyRequest},
       {"payload", payloadRequest},
       {"peek", peekRequest},
       {"move-to",
@@ -142,6 +168,20 @@ const std::map<std::string, Handler>& handlers() {
       {"dump", dumpCommand},
       {"dump-info", dumpInfoCommand},
       {"pck", pckCommand},
+      {"quest", questCommand},
+      {"go", goCommand},
+      {"job", jobCommand},
+      {"teleport", teleportCommand},
+      {"equip", itemCommand},
+      {"use", itemCommand},
+      {"points", pointsCommand},
+      {"npc", npcCommand},
+      {"skill", skillCommand},
+      {"pet", petCommand},
+      {"mobs", mobsCommand},
+      {"kill", killCommand},
+      {"watch", watchCommand},
+      {"know", knowCommand},
   };
   return table;
 }

@@ -476,6 +476,14 @@ TEST_CASE("movemap: land() reads rows south first and leaves ledges out") {
   CHECK(m.land(-4000, 5632 - 50) == false);  // its mirror image
   CHECK(m.walkable(-4094, ledge) == true);
   CHECK(m.land(-4094, ledge) == false);
+  // A spawn 5 m into the wall is stood at on the edge; one on the ledge or deep in the wall is not.
+  float edge = 5632 - 1024 + 100;
+  auto at = m.standable(-4000, south, -3950, edge + 5);
+  REQUIRE(at);
+  CHECK(at->first == -3950);
+  CHECK(at->second < edge + 1);
+  CHECK_FALSE(m.standable(-4000, south, -4094, ledge));
+  CHECK_FALSE(m.standable(-4000, south, -3950, edge + 100));
   std::filesystem::remove_all(dir);
 }
 

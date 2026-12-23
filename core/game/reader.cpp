@@ -1,8 +1,10 @@
 #include "game/reader.h"
 
-#include <span>
-
+#include "game/mobs.h"
 #include "game/offsets.h"  // generated
+
+#include <array>
+#include <span>
 
 #include <cmath>
 #include <unordered_set>
@@ -31,6 +33,55 @@ std::optional<Motion> GameReader::motion(const HostState& h) const {
   auto ground = m_.get<float>(h.host + off::host::ground_height);
   if (!mode || !env || !ground) return std::nullopt;
   return Motion{*mode, *env, *ground};
+}
+
+std::optional<Mount> GameReader::mount(const HostState& h) const {
+  namespace pc = off::pet_corral;
+  namespace pd = off::pet_data;
+  constexpr std::uint32_t kSlots = 21;
+  constexpr std::int32_t kMountKind = 0;
+  auto corral = m_.u32(h.host + off::host::pet_corral);
+  if (!corral || !*corral || m_.u32(*corral) != pc::vtable) return std::nullopt;
+  for (std::uint32_t i = 0; i < kSlots; ++i) {
+    auto pet = m_.u32(*corral + pc::slots + 4 * i);
+    if (!pet || !*pet || m_.u32(*pet) != pd::vtable || m_.get<std::int32_t>(*pet + pd::kind) != kMountKind) continue;
+    auto species = m_.u32(*pet + pd::species);
+    auto loyalty = m_.get<std::int32_t>(*pet + pd::loyalty), hunger = m_.get<std::int32_t>(*pet + pd::hunger);
+    auto level = m_.get<std::int32_t>(*pet + pd::level);
+    auto hp = m_.get<float>(*pet + pd::hp_ratio);
+    auto riding = m_.u32(h.host + off::host::riding);
+    if (!species || !loyalty || !hunger || !level || !hp || !riding) return std::nullopt;
+    Mount out{static_cast<int>(i), *species, "", *loyalty, *level, *hunger, *hp > 0, *riding != 0, 0};
+    out.foodCooldownMs = m_.get<std::int32_t>(h.host + off::host::item_cooldown_pet_food).value_or(0);
+    if (auto text = m_.u32(*pet + pd::name); text && *text) {
+      std::array<std::byte, 64> raw{};
+      auto len = m_.get<std::int32_t>(*text - 8);
+      if (len && *len > 0 && *len <= 32 && m_.read(*text, std::span(raw).first(static_cast<std::size_t>(*len) * 2)))
+        out.name = utf16leToUtf8(std::span<const std::byte>(raw).first(static_cast<std::size_t>(*len) * 2));
+    }
+    return out;
+  }
+  return std::nullopt;
+}
+
+std::optional<PetCorral> GameReader::petCorral(const HostState& h) const {
+  namespace pc = off::pet_corral;
+  constexpr int kSlots = 21;
+  auto corral = m_.u32(h.host + off::host::pet_corral);
+  if (!corral || !*corral || m_.u32(*corral) != pc::vtable) return std::nullopt;
+  auto open = m_.get<std::int32_t>(*corral + pc::capacity);
+  std::array<std::uint32_t, kSlots> pets{};
+  if (!open || *open < 0 || *open > kSlots || !m_.read(*corral + pc::slots, std::as_writable_bytes(std::span(pets))))
+    return std::nullopt;
+  PetCorral out{*open, {}};
+  for (int i = 0; i < *open; ++i)
+    if (pets[static_cast<std::size_t>(i)]) out.taken.push_back(i);
+  return out;
+}
+
+std::optional<float> GameReader::flySpeed(const HostState& h) const {
+  auto v = m_.get<float>(h.host + off::host::fly_speed);
+  return v && *v > 0.5F && *v < 50 ? v : std::nullopt;
 }
 
 std::optional<ActionState> GameReader::action(const HostState& h) const {
@@ -62,6 +113,25 @@ std::optional<ActionState> GameReader::action(const HostState& h) const {
       st.kind = ActionKind::Busy;
   }
   return st;
+}
+
+std::optional<MoveOrder> GameReader::moveOrder(const HostState& h) const {
+  auto am = m_.u32(h.host + off::host::action_manager);
+  if (!am || !*am || m_.u32(*am) != off::action_manager::vtable) return std::nullopt;
+  auto group = m_.u32(*am + off::action_manager::active_group);
+  if (!group || *group > 2) return std::nullopt;
+  std::uint32_t base = *group * off::action_manager::group_stride;
+  auto vec = m_.u32(*am + off::action_manager::groups + base);
+  auto count = m_.u32(*am + off::action_manager::group_counts + base);
+  if (!vec || !count || *count > 64) return std::nullopt;
+  for (std::uint32_t i = 0; i < *count; ++i) {
+    auto work = m_.u32(*vec + 4 * i);
+    if (!work || !*work || m_.u32(*work) != off::move_work::vtable) continue;
+    auto kind = m_.u32(*work + off::move_work::kind);
+    auto to = m_.get<Vec3>(*work + off::move_work::destination);
+    if (kind && to) return MoveOrder{static_cast<int>(*kind), *to};
+  }
+  return std::nullopt;
 }
 
 std::optional<std::vector<Mine>> GameReader::mines(const HostState& h) const {
@@ -220,8 +290,32 @@ std::optional<InventorySpace> GameReader::inventory(const HostState& host) const
   return inv;
 }
 
+std::optional<PetEgg> GameReader::petEgg(const HostState& h, int bagSlot) const {
+  namespace pe = off::pet_egg;
+  auto pack = m_.u32(h.host + hv::pack);
+  if (!pack || !*pack || m_.u32(*pack) != hv::pack_vtable) return std::nullopt;
+  auto items = m_.u32(*pack + hv::pack_items);
+  auto size = m_.get<std::int32_t>(*pack + hv::pack_size);
+  if (!items || !size || bagSlot < 0 || bagSlot >= *size) return std::nullopt;
+  auto egg = m_.u32(*items + 4 * static_cast<std::uint32_t>(bagSlot));
+  if (!egg || !*egg || m_.u32(*egg) != pe::vtable) return std::nullopt;
+  auto level = m_.get<std::int32_t>(*egg + pe::level);
+  auto pet = m_.get<std::int16_t>(*egg + pe::pet_level);
+  auto classes = m_.u32(*egg + pe::class_mask);
+  auto rec = m_.u32(*egg + pe::record);
+  if (!level || !pet || !classes || !rec || !*rec) return std::nullopt;
+  auto species = m_.u32(*rec + off::pet_egg_record::species);
+  auto cost = m_.get<std::int32_t>(*rec + off::pet_egg_record::hatch_cost);
+  if (!species || !cost) return std::nullopt;
+  return PetEgg{*species, std::max(*level, static_cast<int>(*pet)), *classes, *cost};
+}
+
 std::optional<std::vector<InventoryItem>> GameReader::items(const HostState& host) const {
   return packItems(host.host + hv::pack);
+}
+
+std::optional<std::vector<InventoryItem>> GameReader::equipment(const HostState& host) const {
+  return packItems(host.host + offsets::host::equip_pack);
 }
 
 std::optional<std::vector<InventoryItem>> GameReader::taskItems(const HostState& host) const {
@@ -242,7 +336,7 @@ std::optional<std::vector<InventoryItem>> GameReader::packItems(std::uint32_t pa
     auto tid = m_.u32(slots[i] + offsets::item::tid);
     auto count = m_.get<std::int32_t>(slots[i] + offsets::item::count);
     if (!tid || !count || *count < 1) continue;
-    out.push_back(InventoryItem{static_cast<int>(i), *tid, *count});
+    out.push_back(InventoryItem{static_cast<int>(i), *tid, *count, m_.u32(slots[i] + offsets::item::equip_mask).value_or(0)});
   }
   return out;
 }
@@ -307,7 +401,71 @@ std::optional<Character> GameReader::character(const HostState& host) const {
   c.intel = *in;
   c.str = *str;
   c.agi = *agi;
+  c.classId = m_.get<std::int32_t>(host.host + h::profession).value_or(-1);
+  c.spirit = m_.get<std::int32_t>(host.host + h::spirit).value_or(0);
+  c.cultivation = m_.get<std::int32_t>(host.host + h::cultivation).value_or(0);
   return c;
+}
+
+std::string GameReader::playerName(std::uint32_t id) const {
+  namespace pm = off::player_manager;
+  constexpr int kMaxChain = 200;
+  constexpr std::int32_t kMaxName = 32;
+  auto game = m_.u32(off::globals::game);
+  auto players = game && *game ? m_.u32(*game + off::game::player_manager) : std::nullopt;
+  if (!players || !*players) return {};
+  auto buckets = m_.u32(*players + pm::name_buckets), size = m_.u32(*players + pm::name_bucket_count);
+  if (!buckets || !*buckets || !size || !*size) return {};
+  auto node = m_.u32(*buckets + 4 * (id % *size));
+  for (int i = 0; node && *node && i < kMaxChain; ++i, node = m_.u32(*node)) {
+    if (m_.u32(*node + 8) != id) continue;
+    auto holder = m_.u32(*node + 4);
+    auto text = holder && *holder ? m_.u32(*holder) : std::nullopt;
+    auto len = text && *text ? m_.get<std::int32_t>(*text - 8) : std::nullopt;
+    std::array<std::byte, 2 * kMaxName> raw{};
+    if (!len || *len <= 0 || *len > kMaxName) return {};
+    auto used = std::span(raw).first(static_cast<std::size_t>(*len) * 2);
+    return m_.read(*text, used) ? utf16leToUtf8(used) : std::string{};
+  }
+  return {};
+}
+
+std::optional<Party> GameReader::party(const HostState& host) const {
+  constexpr std::int32_t kMaxMembers = 10;
+  auto team = m_.u32(host.host + off::host::team);
+  if (!team) return std::nullopt;
+  if (!*team) return Party{};
+  if (m_.u32(*team) != off::team::vtable) return std::nullopt;
+  auto leader = m_.u32(*team + off::team::leader), data = m_.u32(*team + off::team::members);
+  auto count = m_.get<std::int32_t>(*team + off::team::member_count);
+  if (!leader || !data || !count || *count < 0 || *count > kMaxMembers) return std::nullopt;
+  Party out{*leader, {}};
+  for (std::int32_t i = 0; i < *count; ++i) {
+    auto member = m_.u32(*data + 4 * static_cast<std::uint32_t>(i));
+    if (!member || !*member || m_.u32(*member) != off::team_member::vtable) return std::nullopt;
+    auto id = m_.u32(*member + off::team_member::id);
+    if (!id) return std::nullopt;
+    out.members.push_back({*id, playerName(*id)});
+  }
+  return out;
+}
+
+std::optional<std::vector<PartyInvite>> GameReader::partyInvites() const {
+  namespace q = off::ui_question;
+  constexpr std::uint32_t kEntry = 0x1c, kMaxWaiting = 64;
+  static constexpr std::array<char, 17> kInvite{"Game_InviteGroup"};
+  auto data = m_.u32(off::globals::ui_questions), count = m_.u32(off::globals::ui_question_count);
+  if (!data || !count || *count > kMaxWaiting) return std::nullopt;
+  std::vector<PartyInvite> out;
+  for (std::uint32_t i = 0; i < *count; ++i) {
+    const std::uint32_t at = *data + kEntry * i;
+    auto name = m_.u32(at + q::name);
+    if (!name || !*name || m_.get<std::array<char, 17>>(*name) != kInvite) continue;
+    auto from = m_.u32(at + q::data), sequence = m_.u32(at + q::data2);
+    if (!from || !sequence) return std::nullopt;
+    out.push_back({*from, *sequence});
+  }
+  return out;
 }
 
 std::optional<int> GameReader::money(const HostState& host) const {
@@ -327,8 +485,20 @@ std::optional<std::vector<std::uint16_t>> GameReader::waypoints(const HostState&
 }
 
 std::optional<std::vector<Skill>> GameReader::skills(const HostState& host) const {
-  auto data = m_.u32(host.host + off::host::skills);
-  auto count = m_.get<std::int32_t>(host.host + off::host::skill_count);
+  return skillArray(host.host + off::host::skills, host.host + off::host::skill_count);
+}
+
+std::optional<std::vector<Skill>> GameReader::allSkills(const HostState& host) const {
+  auto all = skills(host),
+       passive = skillArray(host.host + off::host::passive_skills, host.host + off::host::passive_skill_count);
+  if (!all || !passive) return std::nullopt;
+  all->insert(all->end(), passive->begin(), passive->end());
+  return all;
+}
+
+std::optional<std::vector<Skill>> GameReader::skillArray(std::uint32_t dataAt, std::uint32_t countAt) const {
+  auto data = m_.u32(dataAt);
+  auto count = m_.get<std::int32_t>(countAt);
   if (!data || !count || *count < 0 || *count > 256) return std::nullopt;
   std::vector<Skill> out;
   if (*count == 0) return out;

@@ -2,6 +2,8 @@
 
 #include "observability/events.h"  // generated
 
+#include <algorithm>
+
 namespace tcg::features {
 
 namespace ev = tcg::events;
@@ -19,6 +21,8 @@ void FlightController::enterClimb(const platform::Vec3& p) {
   enter(State::Climb);
   progressMs_ = stateMs_;
   climbBest_ = p.y;
+  // Up at 5 m/s or more; climbStallMs catches a stall long before this.
+  climbMs_ = std::max(c_.climbTimeoutMs, static_cast<std::int64_t>((targetY_ - p.y) * 400));
 }
 
 void FlightController::climbStraight(const platform::Vec3& p) {
@@ -30,6 +34,8 @@ void FlightController::climbStraight(const platform::Vec3& p) {
 void FlightController::enterCruise(const platform::Vec3& p) {
   enter(State::Cruise);
   best_ = static_cast<float>(goalDist(p));
+  // Slow wings do about 5 m/s; progressMs catches a stall long before this.
+  cruiseMs_ = std::max(c_.cruiseTimeoutMs, static_cast<std::int64_t>(goalDist(p) * 400));
   progressMs_ = stateMs_;
   issueMs_ = 0;
 }
@@ -78,7 +84,7 @@ FlightController::Result FlightController::tick(const NavView& v) {
     case State::Climb: return climb(p, airborne);
     case State::Descend: return descend(p, airborne);
     case State::Clear: return clear(p, airborne);
-    case State::Cruise: return cruise(p, airborne);
+    case State::Cruise: return cruise(v, airborne);
     case State::Land: return land(v, airborne);
     case State::None: break;
   }
@@ -149,7 +155,7 @@ FlightController::Result FlightController::climb(const platform::Vec3& p, bool a
     bus_.emit(ev::NavStuck{plan_.purpose, "fly_clear", "climb_stalled", p.x, p.z});
     return Result::Flying;
   }
-  return now - stateMs_ > c_.climbTimeoutMs ? fail("climb_timeout") : Result::Flying;
+  return now - stateMs_ > climbMs_ ? fail("climb_timeout") : Result::Flying;
 }
 
 FlightController::Result FlightController::descend(const platform::Vec3& p, bool airborne) {
@@ -170,27 +176,32 @@ FlightController::Result FlightController::clear(const platform::Vec3& p, bool a
   return Result::Flying;
 }
 
-FlightController::Result FlightController::cruise(const platform::Vec3& p, bool airborne) {
+// Something ahead rises to the cruise height (a hill, 2026-12-21): climb and go on.
+FlightController::Result FlightController::higher(const platform::Vec3& p, const char* why) {
+  if (cruiseClimbs_ >= (plan_.clearM > 0 ? c_.clearClimbs : c_.cruiseClimbs)) return fail("no_progress");
+  ++cruiseClimbs_;
+  targetY_ = p.y + static_cast<float>(c_.cruiseClimbM);
+  exec_.stop();
+  exec_.holdInput(kUp);
+  enterClimb(p);
+  bus_.emit(ev::NavStuck{plan_.purpose, "fly_higher", why, p.x, p.z});
+  return Result::Flying;
+}
+
+FlightController::Result FlightController::cruise(const NavView& v, bool airborne) {
+  const auto& p = v.position;
   auto now = clock_.monoMs();
   if (!airborne) return fail("landed_early");
   double d = goalDist(p);
   if (d <= plan_.arriveM) return arrive();
-  if (now - stateMs_ > c_.cruiseTimeoutMs) return fail("cruise_timeout");
+  if (now - stateMs_ > cruiseMs_) return fail("cruise_timeout");
   if (d < best_ - c_.progressM) {
     best_ = static_cast<float>(d);
     progressMs_ = now;
-  } else if (now - progressMs_ > c_.progressMs) {
-    // Blocked in the cruise: the ground ahead rises above the cruise height (a hill, 2026-12-21).
-    // Climb higher and go on before giving up.
-    if (cruiseClimbs_ >= c_.cruiseClimbs) return fail("no_progress");
-    ++cruiseClimbs_;
-    targetY_ = p.y + static_cast<float>(c_.cruiseClimbM);
-    exec_.stop();
-    exec_.holdInput(kUp);
-    enterClimb(p);
-    bus_.emit(ev::NavStuck{plan_.purpose, "fly_higher", "no_progress", p.x, p.z});
-    return Result::Flying;
+  } else if (now - progressMs_ > (plan_.clearM > 0 ? c_.clearStillMs : c_.progressMs)) {
+    return higher(p, "no_progress");
   }
+  if (plan_.clearM > 0 && v.motion && p.y - v.motion->groundHeight < plan_.clearM) return higher(p, "low");
   if (now - issueMs_ >= c_.reissueMs) {
     exec_.moveTo(plan_.goal);
     issueMs_ = now;

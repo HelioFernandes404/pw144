@@ -1,0 +1,25 @@
+[por-nivel]
+names = ["arma mágica", "próxima arma", "LP", "Sacerdote"]
+tids = [12841, 12503, 8308, 8309, 36135, 8312]
+classes = [7]
+text = "Ataque mágico das melhores armas que o LP pode buscar: 14 ☆Cajado das Cinco Cores 104-106; 19 ☆☆☆Cetro Curto do Iniciante 242-248; 22 ★Espada Mágica da Sombra Negra 217-265; 30 ★Espada da Estrela Oculta 284-347; 40 ★Espada Mágica Real 417-510; 43 ★Roda Yin-Yang da Alma Apanhada 333-499."
+source = "game-data"
+date = 2026-12-23
+
+[roda-yin-yang]
+names = ["Roda Yin-Yang", "arma"]
+tids = [8312]
+classes = [7]
+at = [[527, 659]]
+text = "★Roda Yin-Yang da Alma Apanhada: nível 43, FOR 26, INT 129. Comprada por 300.000 em loja de jogador e equipada no LP; demorou cerca de 7 horas até aparecer uma à venda."
+source = "live"
+date = 2026-12-23
+
+[varinha-filial]
+names = ["arma"]
+tids = [30215]
+quests = [23519]
+classes = [7]
+text = "☆☆☆Varinha Filial (nível 40, 366-373) é prêmio de uma missão que nenhum NPC oferece nos dados. Não achada à venda."
+source = "game-data"
+date = 2026-12-23

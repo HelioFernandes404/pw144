@@ -31,38 +31,73 @@ void Navigator::go(float x, float z, const std::string& purpose, const platform:
   signal_.clear();
   step_ = recoveries_ = advices_ = detours_ = 0;
   holdUntilMs_ = 0;
-  adviceWanted_ = false;
+  adviceWanted_ = adviceOff_ = false;
   recallFrom_.reset();
+  walked_.clear();
+  recent_.clear();
+  stuckAt_.reset();
+  trailTried_ = false;
+  failure_.clear();
   lastGood_ = from;
   haveY_ = false;
   startMs_ = clock_.monoMs();
   status_ = Status::Moving;
+  orders_.clear();
   goal_ = dest_;
   teleport_.reset();
   flight_.reset();
   flyDisabled_ = false;
+  launch_.reset();
+  launchAsked_ = false;
   travelDecided_ = false;
-  replan(from);
-  bus_.emit(ev::NavStarted{purpose_, x, z, static_cast<int>(legs_.size()), legs_.size() > 1 ? "plan" : "straight"});
+  mayRide_ = false;
+  rideGoalY_.reset();
+  ride_ = Ride::Undecided;
+  rideAskedMs_ = -1;
+  // The ground plan of a long trip can take most of a minute: only when it is walked after all.
+  planDue_ = c_.allowFly && (forceFly || d2(from, x, z) >= c_.flyMinWalkM);
+  planDue_ ? legs_.clear() : replan(from);
+  bus_.emit(ev::NavStarted{purpose_, x, z, static_cast<int>(legs_.size()),
+                           planDue_ || searching_ ? "later"
+                           : legs_.size() > 1     ? "plan"
+                                                  : "straight"});
 }
 
 void Navigator::cancel(bool land) {
   flight_.cancel(land);
   teleport_.cancel();
   status_ = Status::Idle;
+  searching_ = false;
   legs_.clear();
   detour_.reset();
 }
 
 void Navigator::replan(const platform::Vec3& from) {
-  legs_ = c_.plan ? c_.plan(from.x, from.z, dest_.x, dest_.z, hazards_) : std::vector<NavLeg>{};
-  if (legs_.empty() || std::hypot(legs_.back().x - dest_.x, legs_.back().z - dest_.z) > c_.arriveM)
-    legs_.push_back({dest_.x, dest_.z, false});
+  planDue_ = false;
+  searchFrom_ = from;
+  legs_.clear();
   leg_ = 0;
   detour_.reset();
-  lastMoveMs_ = 0;
+  search();
+}
+
+void Navigator::search() {
   progressMs_ = clock_.monoMs();
-  best_ = legDist(from);
+  if (followTrail(searchFrom_)) {
+    searching_ = false;
+  } else {
+    auto legs = c_.plan ? c_.plan(searchFrom_.x, searchFrom_.z, dest_.x, dest_.z, hazardsToAvoid(hazards_, dest_))
+                        : std::vector<NavLeg>{};
+    searching_ = !legs;
+    if (!legs) return;
+    legs_ = std::move(*legs);
+  }
+  constexpr double kGapM = 30;  // the route stops this far short: it does not get there
+  planKnown_ = !legs_.empty() && std::hypot(legs_.back().x - dest_.x, legs_.back().z - dest_.z) <= kGapM;
+  if (legs_.empty() || std::hypot(legs_.back().x - dest_.x, legs_.back().z - dest_.z) > c_.arriveM)
+    legs_.push_back({dest_.x, dest_.z, false});
+  lastMoveMs_ = 0;
+  best_ = legDist(searchFrom_);
 }
 
 double Navigator::legDist(const platform::Vec3& p) const {
@@ -73,15 +108,16 @@ double Navigator::legDist(const platform::Vec3& p) const {
 
 void Navigator::issue(float x, float z, std::int64_t now) {
   exec_.moveTo({x, dest_.y, z});
+  orders_.push_back({x, dest_.y, z});
+  if (orders_.size() > 2) orders_.erase(orders_.begin());
   lastMoveMs_ = now;
 }
 
 void Navigator::addHazard(const game::Hazard& h, const std::string& reason) {
-  for (const auto& o : hazards_)
-    if (std::hypot(o.x - h.x, o.z - h.z) < std::max(o.r, h.r) * 0.5F) return;  // known already
-  hazards_.push_back(h);
+  const auto* now = learnHazard(hazards_, h);
+  if (!now) return;  // known already
   hazardsChanged_ = true;
-  bus_.emit(ev::NavHazardAdded{h.x, h.z, h.r, reason});
+  bus_.emit(ev::NavHazardAdded{now->x, now->z, now->r, reason});
 }
 
 bool Navigator::takeHazardsChanged() {
@@ -92,7 +128,8 @@ bool Navigator::takeHazardsChanged() {
 
 void Navigator::fail(const std::string& reason, const platform::Vec3& at) {
   detour_.reset();
-  if (advisor_ && advices_ < c_.maxAdvicePerTrip) {
+  failure_ = reason;
+  if (advisor_ && !adviceOff_ && advices_ < c_.maxAdvicePerTrip) {
     ++advices_;
     status_ = Status::Advising;
     adviceWanted_ = true;
@@ -123,6 +160,8 @@ void Navigator::walkToGoal(const platform::Vec3& from) {
 bool Navigator::teleportTick(const NavView& v) {
   const auto& p = v.position;
   if (teleport_.plan(p, goal_, purpose_)) walkToHop(p);
+  constexpr double kTalkM = 6;
+  if (teleport_.active() && d2(p, teleport_.hop().x, teleport_.hop().z) <= kTalkM && !afoot()) return true;
   switch (teleport_.tick(p)) {
     case TeleportTrip::Result::Walking: return false;
     case TeleportTrip::Result::Busy: break;
@@ -144,14 +183,126 @@ bool Navigator::teleportTick(const NavView& v) {
   return true;
 }
 
+double Navigator::groundAhead(const platform::Vec3& p) const {
+  if (leg_ >= legs_.size()) return d2(p, dest_.x, dest_.z);
+  double m = 0;
+  float x = p.x, z = p.z;
+  for (std::size_t i = leg_; i < legs_.size() && !legs_[i].swim; ++i) {
+    m += std::hypot(legs_[i].x - x, legs_[i].z - z);
+    x = legs_[i].x, z = legs_[i].z;
+  }
+  return m;
+}
+
+bool Navigator::inSaddle(const NavView& v) {
+  auto* r = c_.rider;
+  if (!r || !r->config().ride) return false;
+  double ahead = detour_ ? 0 : groundAhead(v.position);
+  bool wet = (v.motion && v.motion->env == 1) || (!detour_ && leg_ < legs_.size() && legs_[leg_].swim);
+  bool busy = wet ? r->dismount() : ahead >= r->config().minM && r->mount(v.motion);
+  if (ride_ == Ride::Chosen && !r->riding() && !busy && !r->available()) {
+    flyInstead();
+    return true;
+  }
+  if (!busy) return false;
+  progressMs_ = clock_.monoMs();
+  best_ = legDist(v.position);
+  lastMoveMs_ = 0;
+  return true;
+}
+
+bool Navigator::afoot() { return !c_.rider || !c_.rider->config().ride || !c_.rider->dismount(); }
+
+void Navigator::flyInstead() {
+  ride_ = Ride::No;
+  travelDecided_ = false;
+  forceFly_ = true;  // what the ride replaced
+  dest_ = goal_;
+  step_ = recoveries_ = detours_ = 0;
+  detour_.reset();
+  signal_.clear();
+  searching_ = false;
+}
+
+// A trip about to fly: is it faster on the mount? Its ground route is looked for first.
+bool Navigator::choosingRide(const NavView& v) {
+  const auto& p = v.position;
+  auto* r = c_.rider;
+  auto now = clock_.monoMs();
+  if (ride_ != Ride::Undecided) return false;
+  bool replaceable = (!forceFly_ || mayRide_) && flightPlan_.landAtEnd && !flightPlan_.hoverMs && !launch_;
+  bool dry = v.motion && v.motion->env == 0;
+  if (!r || !r->available() || !replaceable || !dry ||
+      (rideGoalY_ && c_.groundGoal && !c_.groundGoal({goal_.x, *rideGoalY_, goal_.z}))) {
+    ride_ = Ride::No;
+    return false;
+  }
+  if (rideAskedMs_ < 0) {
+    rideAskedMs_ = now;
+    replan(p);
+  } else if (searching_) {
+    search();
+  }
+  if (searching_ && now - rideAskedMs_ < c_.rideSearchMs) return true;
+  bool dryRoute = !searching_ && planKnown_ && std::none_of(legs_.begin(), legs_.end(), [](const NavLeg& l) { return l.swim; });
+  double path = dryRoute ? groundAhead(p) : 0;
+  auto flight = flightPlan_;
+  if (flight.cruiseY <= 0) flight.cruiseY = p.y + c_.flight.altitudeM;
+  if (c_.shapeFlight) c_.shapeFlight(flight, p);
+  double mps = r->flyMps() > 0 ? r->flyMps() : 7.5;
+  double fly = flightSeconds(d2(p, goal_.x, goal_.z), flight.cruiseY - p.y, mps);
+  double ride = path / r->config().speedMps + r->config().getOnOffS;
+  bool chosen = path >= r->config().minM && ride < fly;
+  ride_ = chosen ? Ride::Chosen : Ride::No;
+  bus_.emit(ev::NavRideChoice{purpose_, chosen ? "mount" : "air", dryRoute ? static_cast<int>(ride) : 0, static_cast<int>(fly),
+                              static_cast<int>(path)});
+  if (!chosen) {
+    legs_.clear();
+    leg_ = 0;
+    searching_ = false;
+    planDue_ = true;
+  }
+  return false;
+}
+
+bool Navigator::launching(const NavView& v) {
+  const auto& p = v.position;
+  bool swimming = v.motion && v.motion->env == 1, airborne = v.motion && v.motion->env == 2;
+  if (!launchAsked_) {
+    launchAsked_ = true;
+    if (!airborne && c_.launchSpot) launch_ = c_.launchSpot(p, goal_, swimming);
+    if (!launch_) return false;
+    launchMs_ = clock_.monoMs();
+    bus_.emit(ev::NavFlyLaunch{purpose_, launch_->reason, launch_->at.x, launch_->at.z});
+    dest_ = {launch_->at.x, p.y, launch_->at.z};
+    replan(p);
+    return true;
+  }
+  if (!launch_) return false;
+  bool there = d2(p, launch_->at.x, launch_->at.z) <= c_.arriveM;
+  if (!there && recoveries_ < 3 && clock_.monoMs() - launchMs_ < c_.launchTimeoutMs) return true;
+  launch_.reset();
+  dest_ = {goal_.x, p.y, goal_.z};
+  step_ = recoveries_ = detours_ = 0;
+  detour_.reset();
+  searching_ = false;
+  return false;
+}
+
 void Navigator::startFlight(const platform::Vec3& from) {
   flightPlan_.goal = {goal_.x, dest_.y, goal_.z};
-  if (c_.shapeFlight && flightPlan_.cruiseY <= 0) c_.shapeFlight(flightPlan_, from);
+  if (c_.shapeFlight) c_.shapeFlight(flightPlan_, from);
   flight_.start(flightPlan_, from);
 }
 
 void Navigator::arrived(int recoveries) {
   status_ = Status::Arrived;
+  auto points = static_cast<int>(walked_.size());
+  if (points && trails_.add(std::exchange(walked_, {}))) {
+    const auto& t = trails_.all().back();
+    trailsChanged_ = true;
+    bus_.emit(ev::NavTrailLearned{points, t.back().first, t.back().second});
+  }
   bus_.emit(ev::NavArrived{purpose_, static_cast<int>(clock_.monoMs() - startMs_), recoveries});
 }
 
@@ -184,55 +335,113 @@ bool Navigator::takeAdviceRequest() {
   return w;
 }
 
-void Navigator::recover(const NavView& v, const std::string& signal) {
+void Navigator::stepTo(const platform::Vec3& p, float dx, float dz, double m) {
+  detour_ = NavLeg{p.x + dx * static_cast<float>(m), p.z + dz * static_cast<float>(m), false};
+  lastMoveMs_ = 0;
+}
+
+std::string Navigator::recoveryStep(const NavView& v) {
   const auto& p = v.position;
-  auto now = clock_.monoMs();
-  signal_ = signal;
-  ++recoveries_;
-  float tx = detour_ ? detour_->x : leg_ < legs_.size() ? legs_[leg_].x : dest_.x;
-  float tz = detour_ ? detour_->z : leg_ < legs_.size() ? legs_[leg_].z : dest_.z;
-  double len = std::max(1e-3, d2(p, tx, tz));
-  auto dx = static_cast<float>((tx - p.x) / len), dz = static_cast<float>((tz - p.z) / len);
-  for (;;) {
-    ++step_;
-    std::string name;
-    if (step_ == 1) {
-      name = "replan";
-      if (signal == "no_progress") addHazard({p.x + dx * c_.hazardAhead, p.z + dz * c_.hazardAhead, c_.hazardR}, "blocked");
-      replan(p);
-    } else if (step_ == 2) {
-      name = "step_aside";
-      float side = recoveries_ % 2 ? 1.0F : -1.0F;
-      detour_ =
-          NavLeg{p.x - dz * static_cast<float>(c_.stepAsideM) * side, p.z + dx * static_cast<float>(c_.stepAsideM) * side, false};
-      lastMoveMs_ = 0;
-    } else if (step_ == 3) {
-      if (v.motion && v.motion->mode == 4) continue;  // no jumping while sliding
-      name = "jump";
+  // Pressed against something the first side may be the closed one: both, wider each time.
+  float side = recoveries_ % 2 ? 1.0F : -1.0F;
+  auto aside = [&](double times) {
+    stepTo(p, -aheadZ_ * side, aheadX_ * side, c_.stepAsideM * times);
+    return "step_aside";
+  };
+  switch (step_) {
+    case 1: {
+      if (signal_ != "no_progress") {
+        replan(p);  // in the water, down a slope: a new way from here
+        return "replan";
+      }
+      for (auto it = recent_.rbegin(); it != recent_.rend(); ++it)
+        if (d2(p, it->x, it->z) >= c_.backOffM) {
+          detour_ = NavLeg{it->x, it->z, false};
+          lastMoveMs_ = 0;
+          return "back_off";
+        }
+      stepTo(p, -aheadX_, -aheadZ_, c_.backOffM);
+      return "back_off";
+    }
+    case 2:
+    case 3: return aside(1);
+    case 4:
+      if (v.motion && v.motion->mode == 4) return "";  // no jumping while sliding
       exec_.jump();
-      lastMoveMs_ = 0;
-    } else if (step_ == 4) {
-      if (!lastGood_ || d2(p, lastGood_->x, lastGood_->z) < c_.legReachM) continue;
-      name = "back";
-      detour_ = NavLeg{lastGood_->x, lastGood_->z, false};
-      lastMoveMs_ = 0;
-    } else if (step_ == 5) {
-      if (!c_.allowRecall || !recallReady()) continue;
-      name = "recall";
+      stepTo(p, aheadX_, aheadZ_, c_.backOffM);
+      return "jump";
+    case 5:
+    case 6: return aside(2);
+    case 7:
+    case 8: return aside(3);
+    case 9:
+      if (!c_.allowRecall || !teleport_.allowed() || !recallReady()) return "";
       exec_.stop();
       exec_.castSkill(c_.recallSkill);
-      holdUntilMs_ = now + c_.recallHoldMs;
+      holdUntilMs_ = clock_.monoMs() + c_.recallHoldMs;
       recallFrom_ = p;
-    } else {
-      attempts_.push_back("exhausted");
-      return fail("exhausted", p);
-    }
-    attempts_.push_back(name);
-    bus_.emit(ev::NavStuck{purpose_, name, signal, p.x, p.z});
-    progressMs_ = now;
-    best_ = legDist(p);
-    return;
+      return "recall";
+    default: return "exhausted";
   }
+}
+
+bool Navigator::samePlaceTooLong(const platform::Vec3& p) {
+  auto now = clock_.monoMs();
+  if (!stuckAt_ || d2(p, stuckAt_->x, stuckAt_->z) > c_.samePlaceM) stuckAt_ = p, stuckMs_ = now;
+  return now - stuckMs_ >= c_.blockedMs || recoveries_ >= c_.maxRecoveries;
+}
+
+void Navigator::recover(const NavView& v, const std::string& signal) {
+  const auto& p = v.position;
+  signal_ = signal;
+  ++recoveries_;
+  walked_.clear();
+  if (launch_ && recoveries_ >= 3) return;  // no way to that spot: launching() takes off from here
+  if (ride_ == Ride::Chosen && recoveries_ >= 2) return flyInstead();
+  float tx = detour_ ? detour_->x : leg_ < legs_.size() ? legs_[leg_].x : dest_.x;
+  float tz = detour_ ? detour_->z : leg_ < legs_.size() ? legs_[leg_].z : dest_.z;
+  auto len = static_cast<float>(std::max(1e-3, d2(p, tx, tz)));
+  float dx = (tx - p.x) / len, dz = (tz - p.z) / len;
+  if (!detour_) aheadX_ = dx, aheadZ_ = dz;
+  if (signal == "no_progress") addHazard({p.x + dx * c_.hazardAhead, p.z + dz * c_.hazardAhead, c_.hazardR}, "blocked");
+  constexpr int kRecallStep = 9;
+  if (samePlaceTooLong(p)) step_ = std::max(step_, kRecallStep - 1);
+  std::string name;
+  while (name.empty()) {
+    ++step_;
+    name = recoveryStep(v);
+  }
+  attempts_.push_back(name);
+  if (name == "exhausted") return fail("blocked", p);
+  bus_.emit(ev::NavStuck{purpose_, name, signal, p.x, p.z});
+  progressMs_ = clock_.monoMs();
+  best_ = legDist(p);
+}
+
+void Navigator::remember(const NavView& v) {
+  const auto& p = v.position;
+  constexpr double kStrideM = 2, kJumpM = 30;
+  constexpr std::size_t kRecent = 16;
+  if (!recent_.empty() && d2(p, recent_.back().x, recent_.back().z) > kJumpM) recent_.clear(), walked_.clear();
+  if (recent_.empty() || d2(p, recent_.back().x, recent_.back().z) >= kStrideM) {
+    recent_.push_back(p);
+    if (recent_.size() > kRecent) recent_.erase(recent_.begin());
+    if (!recoveries_ && passThroughHazards(hazards_, p, searchFrom_)) hazardsChanged_ = true;
+  }
+  if (v.motion && v.motion->env != 0)
+    walked_.clear();
+  else if (walked_.empty() || d2(p, walked_.back().first, walked_.back().second) >= TrailBook::kStepM)
+    walked_.emplace_back(p.x, p.z);
+}
+
+bool Navigator::followTrail(const platform::Vec3& from) {
+  if (trailTried_ || (!recoveries_ && !troubleBetween(hazards_, from, dest_))) return false;
+  auto t = trails_.follow(from, dest_);
+  if (t.empty()) return false;
+  trailTried_ = true;
+  for (auto [x, z] : t) legs_.push_back({x, z, false});
+  bus_.emit(ev::NavTrailFollowed{purpose_, static_cast<int>(t.size()), t.front().first, t.front().second});
+  return true;
 }
 
 bool Navigator::holding(const NavView& v) {
@@ -264,6 +473,7 @@ Navigator::Status Navigator::tick(const NavView& v) {
   const auto& p = v.position;
   if (status_ == Status::Advising && clock_.monoMs() - adviceAskedMs_ > c_.adviceTimeoutMs) {
     status_ = Status::Failed;
+    failure_ = "no_advice";
     bus_.emit(ev::NavFailed{purpose_, "no_advice", p.x, p.z});
   }
   if (status_ != Status::Moving || holding(v) || teleportTick(v)) return status_;
@@ -272,16 +482,29 @@ Navigator::Status Navigator::tick(const NavView& v) {
     return status_;
   }
   if (!travelDecided_ && teleport_.planned() && !teleport_.active()) {
-    travelDecided_ = true;
-    if (c_.allowFly && !flyDisabled_ && (forceFly_ || d2(p, goal_.x, goal_.z) >= c_.flyMinWalkM)) {
+    bool fly = c_.allowFly && !flyDisabled_ && (launch_ || forceFly_ || d2(p, goal_.x, goal_.z) >= c_.flyMinWalkM);
+    if (fly && choosingRide(v)) return status_;
+    fly = fly && ride_ != Ride::Chosen;
+    bool launch = fly && launching(v);
+    if (fly && !launch && !afoot()) {
+      forceFly_ = true;  // decided: the takeoff waits for the mount
+      return status_;
+    }
+    travelDecided_ = !launch;
+    if (fly && travelDecided_) {
       startFlight(p);
       return status_;
     }
   }
-  if (!teleport_.active() && d2(p, dest_.x, dest_.z) <= c_.arriveM)
-    arrived(recoveries_);
-  else
-    walk(v);
+  if (!teleport_.active() && d2(p, dest_.x, dest_.z) <= c_.arriveM) {
+    if (afoot()) arrived(recoveries_);
+  } else if (!planDue_ || teleport_.planned()) {  // else the teleport context comes next tick
+    if (planDue_ || (searching_ && d2(p, searchFrom_.x, searchFrom_.z) > c_.searchDriftM))
+      replan(p);
+    else if (searching_)
+      search();
+    if (!searching_) walk(v);
+  }
   return status_;
 }
 
@@ -301,12 +524,13 @@ std::string Navigator::stuckSignal(const NavView& v, bool plannedSwim) {
 bool Navigator::watchProgress(const NavView& v) {
   const auto& p = v.position;
   auto now = clock_.monoMs();
-  if (now - progressMs_ < 1 || windowMs_ != progressMs_) windowStart_ = p, windowMs_ = progressMs_;
+  if (now - progressMs_ < 1 || windowMs_ != progressMs_) windowStart_ = p, windowMs_ = progressMs_, windowFarM_ = 0;
+  windowFarM_ = std::max(windowFarM_, d2(p, windowStart_.x, windowStart_.z));
   if (double d = legDist(p); d < best_ - c_.progressM) {
     best_ = d;
     progressMs_ = now;
-  } else if (now - progressMs_ > c_.progressMs) {
-    if (d2(p, windowStart_.x, windowStart_.z) > c_.movingM && detours_ < c_.maxDetours) {
+  } else if (now - progressMs_ > (detour_ ? c_.stepMs : c_.progressMs)) {
+    if (windowFarM_ > c_.movingM && !detour_ && detours_ < c_.maxDetours) {
       // Walking, just not closer to this leg (the Client paths around something): re-plan, no hazard.
       ++detours_;
       replan(p);
@@ -324,22 +548,27 @@ void Navigator::walk(const NavView& v) {
   bool plannedSwim = detour_ ? detour_->swim : leg_ < legs_.size() && legs_[leg_].swim;
   if (leg_ > 0 && leg_ <= legs_.size() && legs_[leg_ - 1].swim) plannedSwim = true;
   if (auto signal = stuckSignal(v, plannedSwim); !signal.empty()) return recover(v, signal);
-  // Leg reached
-  if (legDist(p) <= c_.legReachM) {
+  if (inSaddle(v)) return;
+  remember(v);
+  // Leg reached. Past the last one only the arrival counts: "reached" there would restart the move every
+  // tick between arriveM and legReachM, for ever.
+  if ((detour_ || leg_ < legs_.size()) && legDist(p) <= c_.legReachM) {
     if (detour_) {
       detour_.reset();
-      if (step_ >= 2) replan(p);
+      replan(p);
+      if (searching_) return;
     } else {
       lastGood_ = p;
       ++leg_;
-      step_ = detours_ = 0;
+      detours_ = 0;
+      if (!stuckAt_ || d2(p, stuckAt_->x, stuckAt_->z) > c_.samePlaceM) step_ = 0;
       signal_.clear();
     }
     progressMs_ = now;
     best_ = legDist(p);
     lastMoveMs_ = 0;
   }
-  if (!watchProgress(v)) return;
+  if (!watchProgress(v) || searching_) return;
   if (now - lastMoveMs_ >= c_.moveReissueMs) {
     if (detour_)
       issue(detour_->x, detour_->z, now);
@@ -394,13 +623,17 @@ bool Navigator::applyAdvice(const NavAdvice& a, const NavView& v, std::string& r
     else {
       detour_.reset();
       goal_ = dest_;
-      travelDecided_ = true;
       status_ = Status::Moving;
       step_ = 0;
-      startFlight(p);
+      ride_ = Ride::No;
+      travelDecided_ = afoot();
+      forceFly_ = forceFly_ || !travelDecided_;  // off the mount first: tick() takes off then
+      if (travelDecided_) startFlight(p);
     }
   } else if (a.action == "recall") {
-    if (!recallReady())
+    if (!teleport_.allowed())
+      ok = false, reason = "teleports are the user's to allow";
+    else if (!recallReady())
       ok = false, reason = "on cooldown";
     else {
       exec_.stop();

@@ -26,7 +26,7 @@ struct FlightConfig {
   double arriveM = 8;
   std::int64_t takeoffWaitMs = 1800;  // takeoff animation / CECHPWorkFly before up input
   std::int64_t takeoffTimeoutMs = 5000;
-  // In water the Client refuses takeoff until the character is at the surface (0x50c880): swim
+  // Fallback without a shore in reach (NavConfig::launchSpot): the Client refuses takeoff in water (0x50c880): swim
   // up and retry the takeoff this often, for at most surfaceTimeoutMs.
   std::int64_t takeoffRetryMs = 1500;
   std::int64_t surfaceTimeoutMs = 20000;
@@ -35,6 +35,8 @@ struct FlightConfig {
   std::int64_t rampStallMs = 1500;  // no height gained on the ramp this long: straight up instead
   int climbClears = 2;              // a stalled climb (under a roof, a ledge): fly toward the goal, then climb again
   std::int64_t clearMs = 3000;
+  int clearClimbs = 25;  // climbs of a flight with clearM
+  std::int64_t clearStillMs = 5000;
   std::int64_t cruiseTimeoutMs = 240'000;
   std::int64_t progressMs = 20'000;
   double progressM = 5;
@@ -53,6 +55,9 @@ struct FlightPlan {
   // Climb along this ramp instead of straight up; the caller knows the ground under it is clear. It
   // aims past cruiseY: the climb ends on the way, still at full speed.
   std::optional<platform::Vec3> ramp;
+  // > 0: climb again whenever the ground comes this close below, or the flight stands still a moment
+  // (live 2026-12-22, scripts/quest-run); 0: only when no progress is made for progressMs.
+  double clearM = 0;
 };
 
 class FlightController {
@@ -79,7 +84,8 @@ class FlightController {
   Result climb(const platform::Vec3& p, bool airborne);
   Result descend(const platform::Vec3& p, bool airborne);
   Result clear(const platform::Vec3& p, bool airborne);
-  Result cruise(const platform::Vec3& p, bool airborne);
+  Result cruise(const NavView& v, bool airborne);
+  Result higher(const platform::Vec3& p, const char* why);
   Result arrive();
   Result land(const NavView& v, bool airborne);
   Result fail(const std::string& reason);
@@ -98,6 +104,7 @@ class FlightController {
   State state_ = State::None;
   std::int64_t stateMs_ = 0, progressMs_ = 0, issueMs_ = 0, takeoffTryMs_ = 0, hoverStartMs_ = 0;
   float targetY_ = 0, best_ = 0, climbBest_ = 0;
+  std::int64_t cruiseMs_ = 0, climbMs_ = 0;  // this cruise, this climb may take
   int climbClears_ = 0, cruiseClimbs_ = 0;
   bool surfacing_ = false;
   bool firstTick_ = false;

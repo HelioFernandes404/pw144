@@ -1,0 +1,20 @@
+[efeito]
+names = ["Pergaminho de Treino", "exp em dobro", "bônus de exp"]
+tids = [63210, 12967]
+text = "+50% de exp e +50% de alma ao derrotar monstros, por 1 hora. O tempo corre mesmo deslogado. Não se negocia nem se larga, não soma com Sutra nem com outra mudança de exp, e não funciona em servidor com bônus de exp permanente."
+source = "game-data"
+date = 2026-12-23
+
+[quando-usar]
+names = ["Pergaminho de Treino", "exp em dobro", "bônus de exp", "mobada"]
+tids = [63210, 12967]
+text = "O bot nunca usa este pergaminho: ele fica na bolsa para as mobadas do próprio usuário. Não gastar fazendo missão."
+source = "user"
+date = 2026-12-23
+
+[duvidas]
+names = ["Pergaminho de Treino", "exp em dobro", "bônus de exp"]
+tids = [63210, 12967]
+text = "O prêmio de missão não deve receber o bônus, já que ele fala só de derrotar monstros. Se funciona no The Classic ainda não se sabe."
+source = "inferred"
+date = 2026-12-23

@@ -19,6 +19,7 @@ using Busy = std::function<bool()>;
 void addMapCommands(CommandTable& table, const Services& s);                      // map.mines, map.request
 void addMarketCommands(CommandTable& table, const Services& s);                   // market.search, market.results
 void addBoothCommands(CommandTable& table, const Services& s, const Busy& busy);  // booth.open, .sell, .read
+void addPartyCommands(CommandTable& table, const Services& s);                    // party.state, .invite, .accept, .leave
 void addDebugCommands(CommandTable& table, const Services& s, const Busy& busy);  // move.to, payload.cmd, mem.read
 
 }  // namespace tcg::daemon

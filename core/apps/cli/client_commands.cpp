@@ -3,6 +3,7 @@
 #include "features/hunting_grounds.h"
 #include "game/client_prep.h"
 #include "game/mobs.h"
+#include "game/obstacles.h"
 #include "game/pck.h"
 #include "game/reader.h"
 #include "platform/dump.h"
@@ -106,6 +107,17 @@ int huntingGroundsCommand(const Args& a) {
                    {"points", pts}});
   }
   return print({{"monsters", data.monsters.size()}, {"spawns", data.spawns.size()}, {"grounds", arr}});
+}
+
+// Reads the original Client, about 20 s; every Account shares the file.
+int worldObstaclesCommand(const Args& a) {
+  auto c = account(a);
+  tcg::game::ObstacleStats s;
+  auto map = tcg::game::buildObstacles(c.original, "world", &s);
+  auto path = c.runDir.parent_path() / "shared" / "obstacles-world.bin";
+  if (!map.save(path)) return print({{"error", "cannot write " + path.string()}});
+  return print(
+      {{"file", path.string()}, {"models", s.models}, {"with_hulls", s.withHulls}, {"hulls", s.hulls}, {"cells", map.covered()}});
 }
 
 int prepareClientCommand(const Args& a) {

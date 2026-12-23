@@ -100,6 +100,10 @@ void runOne() {
     ok = tcg::payload::castSkill(std::atoi(arg(2)), error);
   else if (verb == "useitem" && f.size() >= 3)
     ok = tcg::payload::useItem(std::atoi(arg(2)), error);
+  else if (verb == "mount" && f.size() >= 3)
+    ok = tcg::payload::mount(std::atoi(arg(2)), error);
+  else if (verb == "dismount")
+    ok = tcg::payload::dismount(error);
   else if (verb == "points" && f.size() >= 6)
     ok = tcg::payload::setStatusPoints(std::atoi(arg(2)), std::atoi(arg(3)), std::atoi(arg(4)), std::atoi(arg(5)), error);
   else if (verb == "sit" || verb == "stand")
@@ -156,10 +160,18 @@ void runOne() {
                        static_cast<std::uint16_t>(std::atoi(arg(i + 1))), static_cast<std::uint16_t>(std::atoi(arg(i + 2))),
                        static_cast<std::uint32_t>(std::strtoul(arg(i + 3), nullptr, 0))});
     ok = tcg::payload::boothSell(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), items, error);
-  } else if (verb == "boothbuy" && f.size() >= 6)  // boothbuy <crc> <tid> <booth slot> <count>
+  } else if (verb == "boothbuy" && f.size() >= 6)  // <crc> <tid> <booth slot> <count>
     ok = tcg::payload::boothBuy(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)),
                                 static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)), std::atoi(arg(4)),
-                                static_cast<std::uint32_t>(std::strtoul(arg(5), nullptr, 0)), error);
+                                std::atoi(arg(5)), error);
+  else if (verb == "npcsell" && f.size() >= 6)  // <item tid> <pack slot> <count> <unit price>
+    ok = tcg::payload::npcSell(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), std::atoi(arg(3)), std::atoi(arg(4)),
+                               std::atoi(arg(5)), error);
+  else if (verb == "pvp" && f.size() >= 3)  // 1 on, 0 off
+    ok = tcg::payload::pvpMode(std::atoi(arg(2)) != 0, error);
+  else if (verb == "stone" && f.size() >= 5)  // <pack slot> <item tid> <waypoint id>
+    ok = tcg::payload::stoneTeleport(std::atoi(arg(2)), static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)),
+                                     static_cast<std::uint32_t>(std::strtoul(arg(4), nullptr, 0)), error);
   else if (verb == "flyfuel" && f.size() >= 4)  // flyfuel <pack slot> <count>
     ok = tcg::payload::flyFuel(std::atoi(arg(2)), static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)), error);
   else if (verb == "npchello" && f.size() >= 3)
@@ -169,8 +181,23 @@ void runOne() {
   else if (verb == "taskreturn" && f.size() >= 4)
     ok = tcg::payload::taskReturn(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)),
                                   static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)), error);
+  else if (verb == "learnskill" && f.size() >= 3)
+    ok = tcg::payload::learnSkill(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
+  else if (verb == "hatch" && f.size() >= 4)  // <pack slot> <egg tid>
+    ok = tcg::payload::petHatch(std::atoi(arg(2)), static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)), error);
   else if (verb == "transmit" && f.size() >= 3)
     ok = tcg::payload::transmit(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
+  else if (verb == "teaminvite" && f.size() >= 3)
+    ok = tcg::payload::teamInvite(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
+  else if (verb == "teamagree" && f.size() >= 4)
+    ok = tcg::payload::teamAgree(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)),
+                                 static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)), error);
+  else if (verb == "teamleave")
+    ok = tcg::payload::teamLeave(error);
+  else if (verb == "bankopen")
+    ok = tcg::payload::bankOpen(error);
+  else if (verb == "bankswap" && f.size() >= 5)
+    ok = tcg::payload::bankSwap(std::atoi(arg(2)), std::atoi(arg(3)), std::atoi(arg(4)), error);
   else if (verb == "revive")
     ok = tcg::payload::reviveInTown(error);
   else if (verb == "jump")

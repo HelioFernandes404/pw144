@@ -12,7 +12,8 @@ std::atomic<bool> gStop{false};
 void onSignal(int) { gStop = true; }
 
 void usage() {
-  std::cerr << "usage: tcgd --account N [--config FILE] [--root DIR] [--hours H] [--observe] [--no-route] [--no-solver]\n"
+  std::cerr << "usage: tcgd --account N [--config FILE] [--root DIR] [--hours H] [--observe] [--no-route] [--no-solver] "
+               "[--keep-client]\n"
                "  --observe   read-only: attach to the running Client, never launch/command/answer\n";
 }
 }  // namespace
@@ -41,6 +42,8 @@ int main(int argc, char** argv) {
       root = next();
     else if (a == "--hours")
       o.hours = std::stod(next());
+    else if (a == "--keep-client")
+      o.keepClient = true;
     else if (a == "--observe")
       o.observe = true;
     else if (a == "--no-route")

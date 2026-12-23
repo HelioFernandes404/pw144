@@ -1,19 +1,20 @@
-# Account 1 profile. Paths are relative to the repository root unless absolute or ~/.
+# Account 1, character heliowb: WB (class 4), quests from level 1 with scripts/quest-run.
+# Heliox (same login) uses config/accounts/1.toml of ~/pw144.
 [account]
 id = 1
-role = "Heliox"
+role = "heliowb"
 area = "The Classic PW"         # server group, not the server name
 keyring_app = "theclassicpw"    # secret-tool lookup app <keyring_app> campo usuario|senha
 mode = "farm"                  # "gather" (Route) | "farm" (Auto Farm); one activity per Account
 
 [client]
 original = "The Classic PW 1.4.4"   # never modified
-copy = "build/clients/account-1"
+copy = "/home/helio/pw144/build/clients/account-1"   # shared with ~/pw144: one Daemon at a time
 wineprefix = "~/.local/share/wineprefixes/theclassicpw"
 choose_click = [379, 716]           # "Escolher" on the server list (911x1023 window)
 executor = "payload"                # "bridge" = Lua Bridge fallback
 no_tree_collision = false           # true swaps trees.pck <-> grasses.pck: NPCs lose collision too
-# payload_port = 47101              # default 47100 + account id
+# payload_port = 47104              # default 47100 + account id
 
 [route]
 # Route Area (x, z polygon). Provisional rectangle over the west of the Floresta island; the
@@ -51,15 +52,35 @@ incident_cap_gb = 100
 retention_days = 30
 no_gathering_incident_s = 300
 
-[farm]                      # Auto Farm (docs/design/phase-0.4.md)
+[quest]                     # Auto Quest (tcg quest-start)
+active_only = true              # the user accepts; it does the objectives of the active Tasks
+hand_in = "user"                # and hands them in ("user": left to the user)
+hunt_range_m = 60               # a hunt walks a loop over the spawns this close to its first one
+resume_delay_s = 5             # after finishing: wait this long after the user's last accept or step
+
+[farm]                      # Auto Leveling (docs/design/phase-0.4.md)
+fast = true                     # shortest pauses and a 10 ms loop
 ground = [2895, -3065]          # Hunting Ground center: island 1, Sacerdote Invocador de Demônios / Mulher Sem Coração lv11
 radius_m = 60
-skills = [1111]                 # always in the Rotation (Mercenary: Ataque Continuo)
+skills = []                   # no fixed skills: the rotation takes the learned ones
+# Combo (user, 2026-12-23): Estilhacar, Estrangular, Martelo de Mil Quilos, Martelo Bestial, then again; one
+# not learned yet or on cooldown is passed over, and normal attacks fill the gaps
+combo = [106, 195, 104, 102]
 auto_rotation = true            # + every learned attack/curse skill of the class (re/data/skills.jsonl)
+loot = [3044]                # money on the ground (tid 0xbe4): coins only; hypothesis, confirm live
+auto_points = false              # the user gives the build
 exclude_skills = [167]          # Portal da Cidade: emergencies only (future)
 buffs = []                      # self-buffs between fights, e.g. 1097 (lv14), 1098 (lv19) once learned
 # Amuleto de Platina equipped: it refills HP below 50% (10 s interval), so potions only cover its gap.
-potion_hp_pct = 30
-rest_hp_pct = 20
+potion_hp_pct = 40
+rest_hp_pct = 50
 flee_hp_pct = 15
-# hp_potions / mp potions: default = every size, cheapest first (core/features/farm.h)
+
+[world]                    # buildings and rocks of the map in flights
+obstacles = true
+
+[mount]
+ride = true                     # no effect until the horse is out (level 20)
+feed = true
+min_m = 80
+speed = 8.0

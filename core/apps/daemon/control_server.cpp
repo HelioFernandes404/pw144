@@ -13,7 +13,10 @@ constexpr int kSocketProtocol = 1;
 // An activity command sent to an Account in another mode.
 std::optional<json> otherMode(const std::string& type) {
   auto error = [](const char* e) { return json{{"type", "error"}, {"error", e}}; };
-  if (type == "quest.start" || type == "quest.stop" || type == "farm.start" || type == "farm.stop")
+  if (type == "quest.start" || type == "quest.stop" || type == "farm.start" || type == "farm.stop" || type == "quest.state" ||
+      type == "quest.only" || type == "quest.rewards" || type == "quest.why" || type == "quest.suggest" || type == "char.state" ||
+      type == "teleport.list" || type == "npc.list" || type == "npc.shop" || type == "mobs.list" || type == "skill.list" ||
+      type == "quest.choose" || type.rfind("job.", 0) == 0)
     return error("mode is not farm");
   if (type == "tk.start" || type == "tk.stop") return error("mode is not tk");
   if (type == "route.stop") return json{{"type", "ok"}};  // nothing to stop
@@ -31,6 +34,7 @@ ControlServer::ControlServer(platform::UnixServer& server, const Services& s, fe
   addMapCommands(table_, s_);
   addMarketCommands(table_, s_);
   addBoothCommands(table_, s_, busy);
+  addPartyCommands(table_, s_);
   addDebugCommands(table_, s_, busy);
 }
 
@@ -99,7 +103,9 @@ json ControlServer::questList(const World& w) const {
   json out{{"type", "quest.list"}};
   const auto& host = w.view.host;
   auto active = w.memory && host ? game::readActiveQuests(*w.memory, host->host) : std::nullopt;
-  auto finished = w.memory && host ? game::readFinishedQuests(*w.memory, host->host) : std::nullopt;
+  auto history = w.memory && host ? game::readQuestHistory(*w.memory, host->host) : std::nullopt;
+  std::optional<std::set<std::uint32_t>> finished;
+  if (history) finished = history->done;
   if (!active) {
     out["error"] = "unreadable";
     return out;
@@ -123,9 +129,17 @@ json ControlServer::questList(const World& w) const {
                              {"level", {q.levelMin, q.levelMax}},
                              {"monsters", mons}});
   }
-  if (finished) out["finished"] = *finished;
-  out["npcs"] = json::array();
-  features::QuestView qv{host, w.character, active, finished, std::nullopt, std::nullopt, std::nullopt};
+  if (history) out["finished"] = history->done, out["failed"] = history->failed;
+  out["npcs"] = json::array();  // service NPCs the Client has loaded
+  auto npcs = w.reader().serviceNpcs(*host);
+  if (npcs)
+    for (const auto& n : *npcs) out["npcs"].push_back({{"id", n.id}, {"tid", n.tid}, {"x", n.position.x}, {"z", n.position.z}});
+  features::QuestView qv;
+  qv.host = host;
+  qv.character = w.character;
+  qv.active = std::move(active);
+  qv.finished = std::move(finished);
+  if (history) qv.failed = history->failed;
   activity_.describeQuests(qv, out);
   return out;
 }

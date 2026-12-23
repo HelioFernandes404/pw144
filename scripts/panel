@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Web page to follow the characters without opening the game: http://127.0.0.1:8144
+Read-only (status, quests, runner log, a picture of each window) and only for this computer. Pictures and
+radar are taken only while somebody has the page on screen.
+  scripts/panel [ACCOUNT...] [--port P]      # default: 1 3"""
+import argparse, json, math, os, re, subprocess, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+import journal
+
+ROOT = Path(__file__).resolve().parent.parent
+ap = argparse.ArgumentParser()
+ap.add_argument("accounts", nargs="*", type=int, default=[1, 3])
+ap.add_argument("--port", type=int, default=8144)
+a = ap.parse_args()
+PAGE = ROOT / "scripts/panel-web/index.html"
+state = {n: {"account": n} for n in a.accounts}
+shots = {}  # account -> (jpeg, time)
+seen_at = [0.0]  # last request of a page on screen
+RULES = [(r"accepted \d+ (.*)", "quest", "Aceitou {0}"), (r"DONE \d+ (.*?) level (\d+) exp \d+ -> level (\d+)", "done", "Entregou {0}"),
+         (r"SKILL (\d+) level (\d+) -> (\d+)", "skill", "Skill {0} subiu para o nível {2}"),
+         (r"points .*-> str (\d+) agi (\d+) vit (\d+)", "skill", "Pontos: força {0}, agilidade {1}, vitalidade {2}"),
+         (r"DIED", "bad", "Morreu"), (r"(?:trip )?stuck at ([\d,]+)", "warn", "Travou perto de {0}"),
+         (r"stone to (.*?) - .*; (\d+) stones", "note", "Pedra de teleporte para {0}, restam {1}"),
+         (r"left \{(.*?)\}", "hunt", ""), (r"waiting", "wait", "Esperando o parceiro"), (r"LATER|SKIPPED", "warn", "Deixou a missão para depois"),
+         (r"PARTY missing", "bad", "Fora do grupo do parceiro"), (r"PARTY with", "note", "Grupo refeito"),
+         (r"START", "note", "Script iniciado"), (r"END", "note", "Script parado"), (r"IDLE", "warn", "Sem missão para fazer"),
+         (r"Traceback|queue error", "bad", "Erro no script")]
+SKILLS = {"106": "Estilhaçar", "195": "Estrangular", "104": "Martelo de Mil Quilos", "102": "Martelo Bestial"}
+
+
+def run(*w, t=6, text=True, cwd=ROOT):
+    try:
+        return subprocess.run([str(x) for x in w], capture_output=True, text=text, timeout=t, cwd=cwd)
+    except (subprocess.TimeoutExpired, OSError):
+        return subprocess.CompletedProcess(w, 1, "" if text else b"", "")
+
+
+def tcg(n, *w):
+    cwd = ROOT if (ROOT / f"runs/account-{n}/account-{n}.sock").exists() else Path.home() / "pw144"
+    try:
+        return json.loads(run(ROOT / "build/keep/watch/tcg", "--account", n, *w, cwd=cwd).stdout or "{}")
+    except ValueError:
+        return {}
+
+
+def clean(name):
+    return re.sub(r"^\^?[0-9a-fA-F]{4,6}(?=\W|[A-ZÀ-Ý])", "", name).strip()
+
+
+def log_of(n):
+    f = ROOT / f"runs/account-{n}/quest-run.out"
+    out = []
+    for line in f.read_text(errors="replace").splitlines()[-400:] if f.exists() else []:
+        m = re.match(r"(\d\d:\d\d:\d\d) (.*)", line)
+        if not m:
+            continue
+        for pat, kind, say in RULES:
+            g = re.match(pat, m[2])
+            if not g:
+                continue
+            args = [clean(x or "") for x in g.groups()]
+            if kind == "hunt":
+                left = sum(int(x) for x in re.findall(r": (\d+)", args[0]))
+                say = f"Faltam {left} na caça" if left else "Caça terminada"
+            elif pat.startswith("SKILL"):
+                args[0] = SKILLS.get(args[0], args[0])
+            elif pat.startswith("DONE") and args[1] != args[2]:
+                say += f" e chegou ao nível {args[2]}"
+            e = {"at": m[1], "kind": kind, "text": say.format(*args)}
+            if out and out[-1]["kind"] == kind and kind in ("hunt", "wait"):
+                out[-1] = e
+            else:
+                out.append(e)
+            break
+    return out[-40:]
+
+
+def follow(n):
+    d, rate, anchor, i = state[n], None, None, 0
+    while True:
+        s = tcg(n, "status").get("status") or {}
+        p, c, v = s.get("position"), s.get("character") or {}, s.get("vitals") or {}
+        now = time.time()
+        new = {"online": bool(p), "session": (s.get("session") or {}).get("state", "closed"), "phase": (s.get("farm") or {}).get("phase"),
+               "moving": (s.get("nav") or {}).get("status") == 1, "level": c.get("level"), "exp": c.get("exp"), "bag_free": (s.get("inventory") or {}).get("free"),
+               "hp": v.get("hp"), "max_hp": v.get("max_hp"), "mp": v.get("mp"), "max_mp": v.get("max_mp"), "dead": v.get("dead"),
+               "map": [round(p[0] / 10 + 400, 1), round(p[2] / 10 + 550, 1)] if p else None, "t": now}
+        if p:
+            at = (p[0], p[2])
+            if not anchor or math.dist(anchor[0], at) > 8 or anchor[2] != c.get("exp") or new["phase"] == "fighting":
+                anchor = (at, now, c.get("exp"))
+            new["still_s"] = round(now - anchor[1])
+            if i % 10 == 0:
+                ch = tcg(n, "char")
+                new.update(gold=ch.get("gold"), exp_need=(ch.get("exp") or 0) + (ch.get("exp_to_level") or 0) or None)
+            if i % 4 == 0:
+                q = tcg(n, "quests").get("active") or []
+                tops = {k: x for k, x in enumerate(q) if x.get("parent") == -1}
+                new["quests"] = []
+                for x in q:
+                    kills = [{"left": max(0, m["wanted"] - m["killed"]), "wanted": m["wanted"], "killed": m["killed"]} for m in x["monsters"] if m.get("wanted")]
+                    if x.get("parent") != -1:
+                        new["quests"].append({"name": clean((tops.get(x["parent"]) or x)["name"]), "step": clean(x["name"]), "kills": kills})
+            if now - seen_at[0] < 12:
+                new["mobs"] = [{"name": m["name"], "level": m["level"], "map": m["map"]} for m in tcg(n, "mobs", "--near", 60).get("monsters") or []]
+            # exp gained since the page's server started, for the pace
+            if rate and c.get("exp") is not None:
+                gain = c["exp"] - rate["exp"] if c["level"] == rate["level"] else (rate["need"] or rate["exp"]) - rate["exp"] + c["exp"]
+                rate.update(sum=rate["sum"] + gain, exp=c["exp"], level=c["level"])
+            elif c.get("exp") is not None:
+                rate = {"t0": now, "sum": 0, "exp": c["exp"], "level": c["level"], "need": None}
+            if rate:
+                rate["need"] = new.get("exp_need") or rate["need"]
+                if now - rate["t0"] > 300:
+                    new["exp_hour"] = round(rate["sum"] * 3600 / (now - rate["t0"]))
+        else:
+            anchor = None
+        new["log"] = log_of(n)
+        new["journal"] = [{k: q.get(k) for k in ("name", "result", "why", "t", "seconds", "spent", "exp")} | {"name": clean(q["name"]), "stuck": sum(e["kind"] in ("stuck", "refused") for e in q["events"]),
+                           "stones": sum(e["kind"] == "stone" for e in q["events"])} for q in journal.read(ROOT / f"runs/account-{n}", 12)]
+        new["runner"] = run("pgrep", "-f", f"scripts/quest-run --account {n} ").returncode == 0
+        d.update(new)
+        i += 1
+        time.sleep(2)
+
+
+def picture():
+    while True:
+        if time.time() - seen_at[0] < 12:
+            try:
+                wins = json.loads(run("hyprctl", "clients", "-j").stdout or "[]")
+            except ValueError:
+                wins = []
+            for c in wins:
+                if "elementclient" not in c["class"].lower():
+                    continue
+                try:
+                    n = int(os.readlink(f"/proc/{c['pid']}/cwd").rsplit("account-", 1)[1])
+                except (OSError, IndexError, ValueError):
+                    continue
+                if n in state:
+                    r = run("grim", "-t", "jpeg", "-q", 70, "-T", c["stableId"], "-", text=False, t=5)
+                    if r.returncode == 0 and r.stdout:
+                        shots[n] = (r.stdout, time.time())
+        time.sleep(3)
+
+
+class Web(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.headers.get("Host", "").rsplit(":", 1)[0] not in ("127.0.0.1", "localhost"):
+            return self.send_error(403)  # a page of another site must not read this one
+        path = self.path.split("?")[0]
+        if path == "/":
+            return self.reply("text/html; charset=utf-8", PAGE.read_bytes())
+        if path == "/state":
+            seen_at[0] = time.time()
+            body = [d | {"shot_t": shots.get(n, (0, None))[1]} for n, d in state.items()]
+            return self.reply("application/json", json.dumps({"now": time.time(), "accounts": body}, ensure_ascii=False).encode())
+        m = re.fullmatch(r"/shot/(\d+)\.jpg", path)
+        if m and int(m[1]) in shots:
+            return self.reply("image/jpeg", shots[int(m[1])][0])
+        self.send_error(404)
+
+    def reply(self, kind, body):
+        self.send_response(200)
+        for k, v in (("Content-Type", kind), ("Content-Length", len(body)), ("Cache-Control", "no-store")):
+            self.send_header(k, str(v))
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def log_message(self, *_):
+        pass
+
+
+for n in a.accounts:
+    threading.Thread(target=follow, args=(n,), daemon=True).start()
+threading.Thread(target=picture, daemon=True).start()
+print(f"http://127.0.0.1:{a.port}", flush=True)
+ThreadingHTTPServer(("127.0.0.1", a.port), Web).serve_forever()

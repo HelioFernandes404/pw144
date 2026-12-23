@@ -59,6 +59,7 @@ TEST_CASE("world_targets.txt: UTF-16 rows, world 1 only") {
   auto w = game::parseWorldTargets(u16);
   REQUIRE(w.size() == 1);
   CHECK(w[0].id == 3501);
+  CHECK(w[0].name == "Cidade");
   CHECK(w[0].x == Catch::Approx(-1479.5));
   CHECK(w[0].z == Catch::Approx(988.4));
 }

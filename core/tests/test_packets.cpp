@@ -6,6 +6,7 @@ using tcg::payload::buildBoothBuy;
 using tcg::payload::buildBoothSell;
 using tcg::payload::buildCancelAction;
 using tcg::payload::buildFlyFuel;
+using tcg::payload::buildLearnSkill;
 using tcg::payload::buildNpcHello;
 using tcg::payload::buildRushFly;
 using tcg::payload::buildStatusPoints;
@@ -43,6 +44,46 @@ TEST_CASE("C2S NPC hello / task accept / task return layouts") {
   CHECK(buildTaskReturn(20489, 2) == ret);
   const std::array<unsigned char, 14> tp{0x25, 0, 5, 0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0};
   CHECK(buildTransmit(1) == tp);
+  const std::array<unsigned char, 14> learn{0x25, 0, 9, 0, 0, 0, 4, 0, 0, 0, 125, 0, 0, 0};
+  std::array<unsigned char, 18> hatch{0x25, 0, 0x1c, 0, 0, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0x93, 0xe6, 0, 0};
+  CHECK(tcg::payload::buildPetHatch(2, 59027) == hatch);  // as 0x69feb2 builds it
+  CHECK(buildLearnSkill(125) == learn);                   // as 0x7c54b0 builds it
+}
+
+TEST_CASE("Bank: open (service 15, no password) as 0x681b80, slot swap (0x3a) as 0x8c9390") {
+  const std::array<unsigned char, 14> open{0x25, 0, 15, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0};
+  CHECK(tcg::payload::buildBankOpen() == open);
+  const std::array<unsigned char, 5> swap{0x3a, 0, 3, 7, 28};
+  CHECK(tcg::payload::buildBankSwap(3, 7, 28) == swap);
+}
+
+TEST_CASE("C2S booth buy (service 0x13) layout, as 0x507c00 builds it") {
+  const std::vector<unsigned char> want{0x25, 0, 0x13, 0, 0, 0, 28, 0,    0,    0, 0x7b, 0x96, 0x29, 0x6b, 0, 0, 0, 0, 0,
+                                        0,    0, 0,    1, 0, 0, 0,  0x78, 0x20, 0, 0,    5,    0,    0,    0, 1, 0, 0, 0};
+  CHECK(tcg::payload::buildBoothBuy(0x6b29967b, 8312, 5, 1) == want);
+}
+
+TEST_CASE("C2S teleport stone (0x6d) layout, as 0x5ed400 builds it") {
+  const std::vector<unsigned char> want{0x6d, 0, 0, 1, 12, 0, 0x7c, 0x84, 0, 0, 0xa9, 0x16, 0, 0};
+  CHECK(tcg::payload::buildStoneTeleport(12, 33916, 5801) == want);
+}
+
+TEST_CASE("C2S sell to an NPC (service 2) layout, as 0x507880 builds it") {
+  const std::vector<unsigned char> want{0x25, 0, 2, 0, 0, 0, 20, 0, 0, 0, 1, 0,    0,    0, 0x27,
+                                        0x32, 0, 0, 7, 0, 0, 0,  1, 0, 0, 0, 0xe8, 0x03, 0, 0};
+  CHECK(tcg::payload::buildNpcSell(12839, 7, 1, 1000) == want);
+}
+
+TEST_CASE("C2S PvP mode, as 0x7ccc7d and 0x7cccd9 build it") {
+  CHECK(tcg::payload::buildPvp(true) == std::array<unsigned char, 2>{0x52, 0});
+  CHECK(tcg::payload::buildPvp(false) == std::array<unsigned char, 2>{0x53, 0});
+}
+
+TEST_CASE("C2S party packets, as 0x4e3010, 0x7cc0ee and 0x712e90 build them") {
+  CHECK(tcg::payload::buildTeamInvite(0x90281) == std::array<unsigned char, 6>{0x1b, 0, 0x81, 0x02, 0x09, 0});
+  CHECK(tcg::payload::buildTeamAgree(0x8d4c1, 0x01020304) ==
+        std::array<unsigned char, 10>{0x1c, 0, 0xc1, 0xd4, 0x08, 0, 4, 3, 2, 1});
+  CHECK(tcg::payload::buildTeamLeave() == std::array<unsigned char, 2>{0x1e, 0});
 }
 
 TEST_CASE("C2S booth sell (service 0x15) layout, as 0x507ef0 builds it") {

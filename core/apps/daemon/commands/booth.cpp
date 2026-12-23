@@ -26,7 +26,7 @@ void addBuying(CommandTable& table, const Services& s, const Busy& busy) {
       return out;
     }
     auto tid = req.value("tid", std::uint32_t{0});
-    auto buy = features::planBoothBuy(*booth, tid, req.value("count", 0), req.value("max_price", 0), *money);
+    auto buy = features::planBoothBuy(*booth, tid, req.value("count", 1), req.value("max_price", 0), *money);
     out["money_before"] = *money;
     if (!buy) {
       out["error"] = "not on sale at that price, or no money";

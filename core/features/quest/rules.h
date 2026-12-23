@@ -26,13 +26,25 @@ int missingNeeded(const game::TaskInfo& t, const Items* items, std::uint32_t& ti
 // Tasks worked on: without the excluded roots (TK) and every step under them.
 std::vector<game::ActiveQuest> withoutRoots(const std::vector<game::ActiveQuest>& all, const std::set<std::uint32_t>& roots);
 
+// Why a wanted monster is too much for the character ("" = it is not).
+std::string monsterFilter(const QuestConfig& c, std::uint32_t tid, int level);
 // Why a catalog task is not eligible by kind ("" = eligible).
 std::string kindFilter(const QuestConfig& c, const game::TaskInfo& t, int level, bool factsLoaded);
 
-// Nearest walkable spawn of `tid`, none near a `tried` one. `cross`: when there is none, one on
+// Nearest walkable spawn of `tid` (any, with wings), none near a `tried` one. `cross`: when there is none, one on
 // another island that a planned trip reaches.
 std::optional<QuestPoint> nearestSpawn(const QuestConfig& c, const SpawnMap& spawns, std::uint32_t tid,
-                                       const platform::Vec3& from, bool cross, const std::vector<QuestPoint>& tried = {});
+                                       const platform::Vec3& from, bool cross, const std::vector<QuestPoint>& tried = {},
+                                       bool wings = false);
+
+// Walkable spawns of `tids` within rangeM of `centre`: the stops of a hunt.
+std::vector<QuestPoint> spawnsAround(const QuestConfig& c, const std::set<std::uint32_t>& tids, const QuestPoint& centre,
+                                     double rangeM);
+
+// The Task is for the class (an unknown class passes).
+bool classAllowed(const game::TaskInfo& t, int classId);
+// Enough of the Tasks that must come first are finished.
+bool premisesMet(const game::TaskInfo& t, const std::set<std::uint32_t>& finished);
 
 // Whether a task may be accepted now.
 struct Eligibility {

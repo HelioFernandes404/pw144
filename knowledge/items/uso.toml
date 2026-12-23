@@ -1,0 +1,81 @@
+[atlas]
+names = ["Atlas Geográfico", "teleporte"]
+tids = [15691]
+text = "Usar o Atlas Geográfico libera de uma vez os pontos de teleporte. Um WB foi de 1 para 61 pontos em cerca de 1 minuto. Vale usar logo no começo de um personagem."
+source = "live"
+date = 2026-12-23
+
+[pedra-de-teleporte]
+names = ["Pedra de Teleporte"]
+tids = [33916]
+text = "Leva direto da posição atual a qualquer ponto já liberado, num salto, sem NPC e sem ouro. Gasta 1 pedra e chega em cerca de 6 s. É recusada logo depois de uma luta: tente de novo em alguns segundos."
+source = "live"
+date = 2026-12-23
+ref = "re/notes/quest-awards.md"
+
+[pedra-quando-usar]
+names = ["Pedra de Teleporte", "voo"]
+tids = [33916]
+text = "Preferir a pedra a voar em viagem longa. O teleporte do NPC segue uma linha de cidades e cobra por trecho; a pedra vai direto ao ponto."
+source = "user"
+date = 2026-12-23
+
+[amuleto-hp]
+names = ["amuleto", "zen", "meditar", "descansar"]
+tids = [27070]
+text = "Com o Amuleto de Platina equipado, não meditar (zen) no meio da missão: ele já recupera o HP. Meditar só quando o amuleto acabar."
+source = "user"
+date = 2026-12-23
+
+[amuletos-espacos]
+names = ["amuleto", "Hierograma de Platina"]
+tids = [27070, 27071]
+text = "O amuleto de HP ocupa o espaço 20 e o Hierograma de MP, o 21. O bot lê esses espaços para saber se ainda há amuleto."
+source = "live"
+date = 2026-12-23
+
+[agua-fresca]
+names = ["Água Fresca", "cavalo", "montaria", "fome"]
+tids = [8796]
+text = "Água Fresca (8796) alimenta o cavalo. Vende na Domesticadora (Nidria 11562 em 390,520), não na Boticária: 50 cada, 100 = 5.000. O ovo Cavalo Inicial (59027) choca no mesmo NPC, de graça, no nível 20. Feito nos dois WBs em 2026-12-23: montaram e foram alimentados. A fome sobe cerca de 1 ponto a cada 5 minutos e cada Água Fresca tira 1. Dar um frasco assim que sair de 0: com fome 1 ele perde 1 de lealdade por vez, com fome 2 perde 5. O cavalo precisa estar fora do estábulo."
+source = "live"
+date = 2026-12-22
+ref = "re/notes/pet.md"
+
+[nuvem-da-madrugada]
+names = ["Nuvem da Madrugada", "voo"]
+text = "Item de voo da conta mineradora, guardado no banco e equipado depois que o anterior sumiu. Pelos dados não tem validade."
+source = "live"
+date = 2026-12-22
+
+[voo-iniciante]
+names = ["Voo Iniciante", "asas"]
+tids = [63601]
+text = "Voo Iniciante (63601) veio na bolsa dos dois WBs. Pelo nome deve ser o voo de quem começa, mas nível, classe e efeito ainda não foram conferidos."
+source = "inferred"
+date = 2026-12-23
+
+[caixa-perfeita-30]
+names = ["Caixa Perfeita", "baú"]
+tids = [24394]
+text = "A Caixa Perfeita - Nível 30 do LP segue fechada: o usuário ainda não respondeu se pode abrir, e o conteúdo é desconhecido."
+source = "live"
+date = 2026-12-23
+
+[caixa-perfeita]
+names = ["Caixa Perfeita", "Baú Perfeito", "baú de nível"]
+text = "Caixa Perfeita (Baú Perfeito), itens 24390 (nível 5), 24389 (10), 24391 a 24404 (15 a 80): uma a cada 5 níveis. A primeira vem da missão 19000 Suprimento Escondido, com o NPC Guia 3517 em 422,835 (467 m da Cidade das Espadas); pelos dados do jogo, abrir cada uma entrega a próxima. Os WBs não têm nenhuma na bolsa (2026-12-23, nível 19)."
+source = "live"
+date = 2026-12-23
+
+[caixas-conteudo]
+names = ["Caixa Perfeita", "conteúdo dos baús"]
+text = "Conteúdo visto nos dois WBs (2026-12-23): nível 5 = Alma da Lâmina (1) 24407, Espírito do Ataque I 29418; nível 10 = Fruta Fantasia 24410 (5.000 exp), 10 Portal da Cidade; níveis 15 e 20 = Alma da Lâmina (2) 24408, Símbolo Militar Inicial 24416, Pena Imortal 29417, 100 Poção Média de Cura, 100 Poção Espiritual Média, e a Caixa do 25 (24393). 24407, 24408, 29417 e 29418 são etiquetas: trocam por arma, voo ou amuleto na Caixa de Correio; para WB, 24408 dá o Martelo Duplo do Oficial Perfeito. O Guia aceitou no nível 21."
+source = "live"
+date = 2026-12-23
+
+[aneis-fisicos]
+names = ["anel físico", "anéis"]
+text = "WB usa anel físico, não mágico; são dois dedos (posições 9 e 10). Melhor até o nível 22: Símbolo Militar Inicial 24416 (nível 15, ataque 17, vem da Caixa Perfeita). Depois: 27153 Paz na Terra (item da 978 O Equilíbrio Celestial, troca no correio) = Anel Único 35635, ataque 13; 6518 Insígnia Nível 1 (nível 30, depois de Rank 1) = 20; 6520 Insígnia Nível 2 (nível 40) = 30; 1342 A Força dos Sem Alma (nível 40) = 28; 1651 Grande Dragão do Mar (nível 55) = 44. 27659 Anel Caçador de Sonhos (32) pede bilhete só de promoção."
+source = "live"
+date = 2026-12-23

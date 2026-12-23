@@ -12,6 +12,7 @@ namespace tcg::features {
 
 struct QuestPoint {
   float x = 0, y = 0, z = 0;
+  bool operator==(const QuestPoint&) const = default;
 };
 
 // What Auto Farm must do for the current kill task.
@@ -19,6 +20,8 @@ struct HuntRequest {
   std::uint32_t task = 0;
   double x = 0, z = 0, radiusM = 0;
   std::set<std::uint32_t> tids;
+  std::vector<QuestPoint> stops;  // walk a loop over these spawns; empty: stay at x, z
+  double rangeM = 0;              // and fight what is seen this close to the character
   bool operator==(const HuntRequest&) const = default;
 };
 

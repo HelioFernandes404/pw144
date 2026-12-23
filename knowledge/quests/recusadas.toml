@@ -1,0 +1,31 @@
+[lanternas]
+names = ["evento", "recusa"]
+quests = [8752, 8750, 8751, 8753, 8754, 8755]
+at = [[533, 647]]
+text = "Contar as lanternas parece disponível nos dados, mas o NPC recusou 4 vezes o LP no nível 28. As irmãs 8750 a 8755 têm data de evento já vencida nos arquivos, provável causa. Não vale a viagem."
+source = "live"
+date = 2026-12-22
+
+[poder-da-terra]
+names = ["evento", "recusa"]
+quests = [27863]
+at = [[521, 630]]
+text = "O Poder da Terra foi recusada 4 vezes pelo NPC no nível 31. É de evento com data vencida nos arquivos, provável causa. Não vale a viagem."
+source = "live"
+date = 2026-12-22
+
+[suporte-ao-novato]
+names = ["Adm. de Evento Diário", "recusa"]
+tids = [16907, 12909]
+quests = [9643, 9644]
+at = [[346, 409], [528, 655]]
+text = "Sup. ao Novato (20-24) dá um Amuleto de Prata e o (25-30) dá a ☆Espada do Arco de Luz só por falar. Pelos dados o LP podia pegar, mas o NPC não confirmou nenhuma das duas, em dois lugares."
+source = "live"
+date = 2026-12-22
+
+[classe-errada]
+names = ["raça", "classe", "recusa", "O Equilíbrio Celestial"]
+quests = [921, 977, 978]
+text = "Missão de outra raça pode ter nome igual ao da sua: O Equilíbrio Celestial é 977 para o LP e 978 para o WB. Antes de viajar, tcg quest why ID mostra se a classe serve."
+source = "live"
+date = 2026-12-23
