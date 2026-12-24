@@ -23,3 +23,11 @@ names = ["poção", "ouro", "orçamento"]
 text = "Dos 20.000 de ouro liberados para poções do LP, 19.350 já foram gastos."
 source = "live"
 date = 2026-12-23
+
+[pedra-de-premio-lp]
+names = ["LP", "LEP"]
+tids = [3641]
+quests = [1341]
+text = "Prêmio de pedra da LP: escolher a de ataque mágico (Pedra das Nuvens, AtqM +12 no nível 4). Em 2026-12-23 não liberou mais ouro para poções."
+source = "user"
+date = 2026-12-23

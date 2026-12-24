@@ -903,10 +903,17 @@ def ride(p, again=False, patience=40):
     # back by stone and began again (2026-12-23). Going on, it has up to 15 minutes.
     most, mark, marked = time.time() + 900, here(state()), time.time()
     still, last = 0, state()["position"]
+    best, closer = d, time.time()
     while time.time() < until and not STOP.exists():
         nap(1.5, 0.3)
         s = state()  # raises on death
         q, v = here(s), s["vitals"]
+        if math.dist(p, q) < best - 2:
+            best, closer = math.dist(p, q), time.time()
+        if not a.walk and best <= 40 and time.time() - closer > 20:  # paced 3 minutes 19 m from the NPC of 20577 (2026-12-23)
+            log("trip: no closer than", round(best), "m to", spot(p), "- the last metres by hand")
+            D.ask("job.stop", "ok")
+            return False
         if math.dist(q, mark) > 40:
             mark, marked = q, time.time()
         if time.time() - marked < 25:

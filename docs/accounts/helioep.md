@@ -5,7 +5,7 @@ Class 7 (LP). Rules: `tcg know lp`, `tcg know compras`. Its logs and builds are 
 ## State, 2026-12-23 21:04
 - Playing, from front B (`b/up-lp`). Level 54, about 6,300 exp at 21:04. Cultivation 4 quests handed in.
 - Daemon of build/keep/pvp. Out of the queue, aggressive foes killed it: 1491 (8 of 20 done), 22426 (5 of 10 done), 22429 (flying foes of level 51, 2 of 10 done); so 1493 and 2220 are out too. Queue: talks.
-- Waiting for the user: the reward stone of 1341 (72,000 exp, opens 1342), and gold for potions (650 left of the 20,000).
+- The user chose (21:12) the magic attack stone for 1341 (choice 1, Pedra das Nuvens) and released no more gold for potions: 650 left of the 20,000.
 - 1518, 1519 and 22409 are left out until there are strong potions: they killed it.
 
 ## Resume (only when the user asks)

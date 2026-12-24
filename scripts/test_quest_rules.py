@@ -291,6 +291,16 @@ class Wings(Case):
         self.assertTrue(c.said("on foot by the Daemon"))
         self.assertEqual(c.verbs("fly"), [])
 
+    def test_a_trip_that_paces_near_its_goal_ends(self):
+        c = self.flyer()
+        c.x, ask, start = 19.0, c.ask, c.clock.time()
+        running = {"job": {"state": "running"}}
+        c.ask = lambda verb, *x, **kw: running if verb in ("job.start", "job.status") else ask(verb, *x, **kw)
+        c.q.a.ride = True
+        self.assertFalse(c.q.ride((0.0, 0.0)))
+        self.assertTrue(c.said("no closer than 19 m"))
+        self.assertLess(c.clock.time() - start, 40)
+
     def test_sees_the_wall_before_walking_into_it(self):
         c = self.flyer()
         c.q.walls_between, walked = (lambda start, goals: [True] * len(goals)), []
