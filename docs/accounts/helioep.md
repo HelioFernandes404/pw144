@@ -2,9 +2,10 @@
 
 Class 7 (LP). Rules: `tcg know lp`, `tcg know compras`. Its logs and builds are in `/home/helio/pw144-b`.
 
-## State, 2026-12-23 21:41
-- Playing, from front B (`b/up-lp`). Level 55, 76,642 exp at 21:41; part 1 of the Pilar is done (20604), part 2 begun. Cultivation 4 quests handed in.
-- Daemon of build/keep/pvp. Out of the queue, aggressive foes killed it: 1491 (8 of 20 done), 22426 (5 of 10 done), 22429 (flying foes of level 51, 2 of 10 done); so 1493 and 2220 are out too. Queue: the line of the Pilar Esquisito, which the user prefers (`tcg know pilar`), part 1; then its part 2, 1341:1 and 1342.
+## State, 2026-12-23 22:09
+- Playing, from front B (`b/up-lp`). Level 57. Pilar Esquisito: part 1 done; of part 2 done 20610, 20605, 20606 (3 of the 7 Símbolos da Glória Abissal 25722, keep them).
+- Daemon of build/keep/pvp. Out of the queue, aggressive foes killed it: 1491 (8 of 20 done), 22426 (5 of 10 done), 22429 (2 of 10 done). 20625 (600,000 exp) is accepted, but the Daemon refuses its monster (elite, level 60): the user decides. Queue: 1451, 27346, 1439, 1341:1, 1342.
+- Bag: 3 free slots at 22:00.
 - The user chose (21:12) the magic attack stone for 1341 (choice 1, Pedra das Nuvens) and released no more gold for potions: 650 left of the 20,000.
 - 1518, 1519 and 22409 are left out until there are strong potions: they killed it.
 

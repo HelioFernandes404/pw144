@@ -801,6 +801,8 @@ def dismount():
 def fly(p, roof=3):
     if a.walk:
         return ride(p) or go(p, 7)
+    if state()["motion"]["env"] == 0 and math.dist(p, here(state())) <= 7 and not cliff(p):
+        return  # there already: it took off and landed on the spot four times, then ran off (658,259, 2026-12-23)
     if state()["motion"]["env"] == 1:
         ashore(p)
     # the free height under islands in the sky: 320 against 608 m from 671,117 to 657,143 (2026-12-23)
@@ -1181,7 +1183,7 @@ def reach(p, near):
             return True
         d = math.dist(p, here(state()))
     # The Daemon is not told the goal's height: a deck in the sky looks like a roof to it and it lands beside.
-    if d > (12 if a.walk else 90) and not cliff(p) and ride(p) and not cliff(p) and go(p, near):
+    if d > (12 if a.walk else 90) and (any(w["by"] == "horse" for w in itinerary(p)) or not cliff(p)) and ride(p) and not cliff(p) and go(p, near):
         return True
     d = math.dist(p, here(state()))
     if d > 90 or cliff(p):

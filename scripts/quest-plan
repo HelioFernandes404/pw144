@@ -91,7 +91,7 @@ def stops(q):
                 return f"flying monster {tid}"
             if n > 40:
                 return "too many"
-            if o.quiet and tid not in FLYING and struct.unpack_from("<I", EL, MON[tid] + 0x2B8)[0]:
+            if o.quiet and tid in MON and tid not in FLYING and struct.unpack_from("<I", EL, MON[tid] + 0x2B8)[0]:
                 return f"aggressive monster {tid}"
             out.append((SPAWNS[tid], 3 + n * (AIR_KILL_S if tid in FLYING else KILL_S + PREY_S)))
         if s["deliver"]:

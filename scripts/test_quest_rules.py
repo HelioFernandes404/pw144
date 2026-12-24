@@ -304,6 +304,13 @@ class Wings(Case):
         self.assertTrue(c.said("on the horse"))
         self.assertEqual(c.verbs("fly"), [])
 
+    def test_the_itinerary_says_horse_up_a_hill(self):
+        """25 m higher was always flown to; there is a way by ground."""
+        c = self.planned({"by": "horse", "seconds": 47}, {"by": "wings", "seconds": 59, "cruise_y": 300})
+        c.q.GROUND[400.0, 0.0] = 240.0
+        c.q.reach((400.0, 0.0), 3)
+        self.assertTrue(c.said("on the horse"))
+
     def test_the_itinerary_says_wings_and_how_high(self):
         c = self.planned({"by": "wings", "seconds": 60, "cruise_y": 330}, {"by": "horse", "seconds": 90})
         c.q.BUILDINGS.crest = lambda a, b: 600  # an island in the sky, far over the free way
@@ -335,6 +342,11 @@ class Wings(Case):
         c.cli["itinerary"] = {"error": "no map"}
         self.assertEqual(c.q.itinerary((400.0, 0.0)), [])
         self.assertTrue(c.q.reach((400.0, 0.0), 3))
+
+    def test_no_flight_to_where_it_stands(self):
+        c = self.flyer()
+        c.q.fly((3.0, 0.0))
+        self.assertEqual(c.verbs("fly"), [])
 
     def test_an_island_in_the_sky_is_no_roof(self):
         c = self.planned()
