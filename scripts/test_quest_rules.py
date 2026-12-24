@@ -899,6 +899,14 @@ class Collect(Case):
         self.collect(c)
         self.assertEqual((c.x, c.verbs("gather")), (have, []))
 
+    def test_a_plant_under_the_sea_is_swum_to(self):
+        c = self.gatherer((6769, 60, 0))
+        c.env, c.q.a.walk = 1, False
+        c.q.fly = c.q.reach = lambda *a: self.fail("it cannot take off from the water")
+        c.q.fly = lambda p: None
+        self.collect(c)
+        self.assertEqual(c.bag(5367), 1)
+
     def test_several_of_the_item_one_from_each_plant(self):
         c = self.gatherer((6769, 60, 0), (6769, 120, 0))
         c.q.SPAWNS[6769] = [(60, 0), (120, 0)]

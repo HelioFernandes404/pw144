@@ -1836,7 +1836,8 @@ def collect(root, step, until):
             tried[tid] = tried.get(tid, 0) + 1
             log("found", tid, "at", spot((x, z)), "height", round(y))
             GROUND[x, z] = y
-            if not reach((x, z), 3):
+            swims = not a.walk and state()["motion"]["env"] == 1  # over it already: `gather` dives by itself, `reach` tried to fly (2026-12-23)
+            if not (go((x, z), 3) if swims else reach((x, z), 3)):
                 log("not reached", tid, "from", spot(here(state())))
             dismount()
             settle() if a.fast else time.sleep(1.5)
