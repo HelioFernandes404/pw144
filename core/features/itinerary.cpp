@@ -50,8 +50,10 @@ std::optional<double> lowestCruise(const TravelWorld& w, const Vec3& a, const Ve
   auto top = highestGround(w.ground, {a.x, a.z}, {b.x, b.z});
   if (!top) return std::nullopt;
   double y = std::max(*top + kOverGroundM, static_cast<double>(std::max(a.y, b.y)) + kOverGroundM / 2);
-  for (; y <= maxY; y += kStepM)
+  while (y <= maxY) {
     if (cruiseClear(w, a, b, static_cast<float>(y))) return y;
+    y += kStepM;
+  }
   return std::nullopt;
 }
 

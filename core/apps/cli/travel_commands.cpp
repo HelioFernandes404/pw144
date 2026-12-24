@@ -8,6 +8,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <sstream>
@@ -68,16 +69,27 @@ struct Maps {
 
 // X,Y,Z or X,Z (then on the ground).
 std::optional<Vec3> point(const std::string& s, Maps& maps) {
-  Vec3 p{};
-  if (std::sscanf(s.c_str(), "%f,%f,%f", &p.x, &p.y, &p.z) == 3) return p;
-  if (std::sscanf(s.c_str(), "%f,%f", &p.x, &p.z) != 2) return std::nullopt;
-  auto y = maps.ground(p.x, p.z);
+  auto v = numbers(s);
+  if (v.size() == 3) return Vec3{v[0], v[1], v[2]};
+  if (v.size() != 2) return std::nullopt;
+  auto y = maps.ground(v[0], v[1]);
   if (!y) return std::nullopt;
-  p.y = *y;
-  return p;
+  return Vec3{v[0], *y, v[1]};
 }
 
 }  // namespace
+
+std::vector<float> numbers(const std::string& s) {
+  std::vector<float> out;
+  for (const char* at = s.c_str();; ++at) {
+    char* end = nullptr;
+    float v = std::strtof(at, &end);
+    if (end == at || (*end && *end != ',') || !std::isfinite(v)) return {};
+    out.push_back(v);
+    if (!*end) return out;
+    at = end;
+  }
+}
 
 // tcg itinerary FROM GOAL... [--stones X,Z;X,Z...] [--without horse,wings]: world coordinates.
 int itineraryCommand(const Args& a) {

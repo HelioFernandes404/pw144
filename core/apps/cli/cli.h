@@ -28,6 +28,8 @@ int statsCommand(const Args& a);
 int routeSeedCommand(const Args& a);
 int worldObstaclesCommand(const Args& a);
 int probeCommand(const Args& a);
+// "X,Y,Z" as numbers; empty if any part is not one.
+std::vector<float> numbers(const std::string& s);
 int itineraryCommand(const Args& a);
 int marketCommand(const Args& a);
 int boothCommand(const Args& a);

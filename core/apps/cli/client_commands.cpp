@@ -122,9 +122,9 @@ int probeCommand(const Args& a) {
   float from[3] = {};
   auto points = nlohmann::json::array();
   for (std::size_t i = 1; i < a.positional.size(); ++i) {  // 0 is the command
-    float p[3] = {};
-    if (std::sscanf(a.positional[i].c_str(), "%f,%f,%f", &p[0], &p[1], &p[2]) != 3)
-      return print({{"error", "expected X,Y,Z: " + a.positional[i]}});
+    auto v = numbers(a.positional[i]);
+    if (v.size() != 3) return print({{"error", "expected X,Y,Z: " + a.positional[i]}});
+    float p[3] = {v[0], v[1], v[2]};
     if (i == 1) std::copy(std::begin(p), std::end(p), std::begin(from));
     auto levels = nlohmann::json::array();
     for (const auto& s : map->levels(p[0], p[2])) levels.push_back({s.bottom, s.top});

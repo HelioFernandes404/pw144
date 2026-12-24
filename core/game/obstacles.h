@@ -59,7 +59,7 @@ class ObstacleMap {
 class HullMap {
  public:
   static constexpr float kBlockM = 64;
-  void add(Hull hull);
+  void add(const Hull& hull);
   bool save(const std::filesystem::path& path) const;
   static std::optional<HullMap> open(const std::filesystem::path& path);
   // Solid parts of the vertical line at (x, z), lowest first; parts that touch are one.

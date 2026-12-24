@@ -202,7 +202,7 @@ std::optional<ObstacleMap> ObstacleMap::load(const std::filesystem::path& path) 
   return std::nullopt;  // cut short
 }
 
-void HullMap::add(Hull h) {
+void HullMap::add(const Hull& h) {
   auto index = [](float v, float from, int count) {
     return std::clamp(static_cast<int>(std::floor((v - from) / kBlockM)), 0, count - 1);
   };
