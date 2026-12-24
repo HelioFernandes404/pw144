@@ -2599,7 +2599,8 @@ def main():
             plan = {t: info(t) for t, _ in left}
             left = [(t, c) for t, c in left if mine(plan[t])]
             fits = [(t, c) for t, c in left if t in running or (plan[t]["min"] <= s["level"] and (not plan[t]["max"] or s["level"] <= plan[t]["max"]))]
-            fits = [(t, c) for t, c in fits if t in running or not barred(t)]
+            # with no giver the game starts it by itself after the one before (line of the Pilar Esquisito, 20581 to 20604): not yet
+            fits = [(t, c) for t, c in fits if t in running or (plan[t]["giver"] and not barred(t))]
             queued, offered = bool(fits), offers({t for t, n in tries.items() if n >= 2}) if a.suggest else []
             if not fits and offered:
                 t = min(offered, key=lambda o: not o[1])[0]  # what is begun first

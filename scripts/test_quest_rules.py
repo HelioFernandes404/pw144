@@ -589,6 +589,14 @@ class Play(Case):
         c = self.char(args=(7, 6), finished=[19000])
         self.mains(c, until=lambda: 6 in c.finished, limit=900)
 
+    def test_a_quest_the_game_starts_by_itself_is_waited_for(self):
+        """No giver, not begun yet: the queue goes on to the next one and it keeps its two tries."""
+        self.w.quest(7, 0, step(8, 3, TAKER))
+        self.w.quest(6, GIVER, step(9, 3, TAKER))
+        c = self.char(args=(7, 6), finished=[19000])
+        self.mains(c, until=lambda: 6 in c.finished, limit=900)
+        self.assertEqual(c.said("SKIPPED 7") + c.said("LATER 7"), [])
+
     def test_timed_quests_are_offered_only_when_begun(self):
         self.w.quest(7, GIVER, step(8, 3, TAKER), windows=2)
         self.w.quest(6, GIVER, step(9, 3, TAKER))
