@@ -27,6 +27,7 @@ nlohmann::json ask(const config::AccountConfig& c, const nlohmann::json& req);
 int statsCommand(const Args& a);
 int worldObstaclesCommand(const Args& a);
 int probeCommand(const Args& a);
+int itineraryCommand(const Args& a);
 int marketCommand(const Args& a);
 int boothCommand(const Args& a);
 int boothSellCommand(const Args& a);

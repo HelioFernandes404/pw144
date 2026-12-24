@@ -4,6 +4,7 @@
 //   tcg booth-sell --owner ID [--item T,..]  sell our pack to that booth's wanted list
 //   tcg stats [--account N] [--hours H]      aggregates from the event log (no Daemon needed)
 //   tcg world-obstacles                      buildings and rocks of the map for [world] obstacles
+//   tcg itinerary FROM GOAL... [--stones X,Z;X,Z] [--without horse,wings]   seconds of each way there
 //   tcg probe X,Y,Z [X,Y,Z ...]              every floor at each point; metres to the first wall from the first
 //   tcg relog | route-start | route-stop | farm-start | farm-stop | tk-start | tk-stop [--account N]
 //   tcg prepare-client [--account N]         build/refresh the Account's Client copy
@@ -155,6 +156,7 @@ const std::map<std::string, Handler>& handlers() {
       {"stats", statsCommand},
       {"world-obstacles", worldObstaclesCommand},
       {"probe", probeCommand},
+      {"itinerary", itineraryCommand},
       {"market", marketCommand},
       {"booth", boothCommand},
       {"booth-sell", boothSellCommand},

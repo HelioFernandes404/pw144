@@ -66,7 +66,7 @@ target_link_libraries(tcg_observability PUBLIC tcg_platform nlohmann_json)
 
 add_library(tcg_features STATIC
   features/booth.cpp features/party.cpp
-  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/route_planner.cpp features/air_path.cpp features/air_height.cpp features/flight_shape.cpp features/host_monitor.cpp features/hunting_grounds.cpp features/farm.cpp features/farm/escape.cpp features/farm/hunting_area.cpp features/farm/looter.cpp features/farm/patrol.cpp features/farm/rotation.cpp features/farm/stat_points.cpp features/farm/survival.cpp features/npc_service.cpp features/questing.cpp features/quest/rules.cpp features/quest/refusals.cpp features/quest/hunt_tracker.cpp features/quest/active_tasks.cpp features/quest/user_watch.cpp features/quest/errand.cpp features/quest/watch.cpp features/guided_trip.cpp features/wear.cpp features/npc_visit.cpp features/lessons.cpp features/quest/planner.cpp features/quest/explain.cpp features/tk.cpp features/navigator.cpp features/walk_memory.cpp features/rider.cpp features/flight.cpp features/teleport_trip.cpp features/session.cpp features/client_exit.cpp features/login.cpp features/challenge.cpp config/config.cpp config/knowledge.cpp)
+  features/bridge.cpp features/payload_executor.cpp features/gathering.cpp features/route_planner.cpp features/air_path.cpp features/air_height.cpp features/itinerary.cpp features/flight_shape.cpp features/host_monitor.cpp features/hunting_grounds.cpp features/farm.cpp features/farm/escape.cpp features/farm/hunting_area.cpp features/farm/looter.cpp features/farm/patrol.cpp features/farm/rotation.cpp features/farm/stat_points.cpp features/farm/survival.cpp features/npc_service.cpp features/questing.cpp features/quest/rules.cpp features/quest/refusals.cpp features/quest/hunt_tracker.cpp features/quest/active_tasks.cpp features/quest/user_watch.cpp features/quest/errand.cpp features/quest/watch.cpp features/guided_trip.cpp features/wear.cpp features/npc_visit.cpp features/lessons.cpp features/quest/planner.cpp features/quest/explain.cpp features/tk.cpp features/navigator.cpp features/walk_memory.cpp features/rider.cpp features/flight.cpp features/teleport_trip.cpp features/session.cpp features/client_exit.cpp features/login.cpp features/challenge.cpp config/config.cpp config/knowledge.cpp)
 target_link_libraries(tcg_features PUBLIC tcg_game tcg_observability tomlplusplus)
 
 # ------------------------------------------------------------------ apps
@@ -79,8 +79,8 @@ target_link_libraries(tcg_daemon PUBLIC tcg_features)
 add_executable(tcgd apps/daemon/main.cpp)
 target_link_libraries(tcgd PRIVATE tcg_daemon)
 
-add_executable(tcg apps/cli/main.cpp apps/cli/shop_commands.cpp apps/cli/stats_command.cpp apps/cli/client_commands.cpp apps/cli/quest_commands.cpp apps/cli/know_command.cpp)
-target_link_libraries(tcg PRIVATE tcg_features)
+add_executable(tcg apps/cli/main.cpp apps/cli/shop_commands.cpp apps/cli/stats_command.cpp apps/cli/client_commands.cpp apps/cli/quest_commands.cpp apps/cli/know_command.cpp apps/cli/travel_commands.cpp)
+target_link_libraries(tcg PRIVATE tcg_daemon)
 
 # ------------------------------------------------------------------ tests
 add_subdirectory(tests)

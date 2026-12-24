@@ -307,10 +307,14 @@ std::optional<float> HullMap::hit(const float (&a)[3], const float (&b)[3]) cons
   auto [x0, x1] = std::minmax(a[0], b[0]);
   auto [z0, z1] = std::minmax(a[2], b[2]);
   std::optional<float> first;
+  const float length = std::hypot(b[0] - a[0], b[2] - a[2]);
   for (int r = index(z0, kZ0, kRows); r <= index(z1, kZ0, kRows); ++r)
-    for (int c = index(x0, kX0, kCols); c <= index(x1, kX0, kCols); ++c)
+    for (int c = index(x0, kX0, kCols); c <= index(x1, kX0, kCols); ++c) {
+      float x = kX0 + (static_cast<float>(c) + 0.5F) * kBlockM, z = kZ0 + (static_cast<float>(r) + 0.5F) * kBlockM;
+      if (std::fabs((x - a[0]) * (b[2] - a[2]) - (z - a[2]) * (b[0] - a[0])) > kBlockM * length) continue;  // off the line
       for (const auto& h : block(r * kCols + c))
         if (auto t = h.enter(a, b)) first = std::min(first.value_or(1), *t);
+    }
   if (!first) return std::nullopt;
   return *first * std::hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
 }

@@ -291,6 +291,66 @@ class Wings(Case):
         self.assertTrue(c.said("on foot by the Daemon"))
         self.assertEqual(c.verbs("fly"), [])
 
+    def planned(self, *found, waypoints=()):
+        """A character whose map files answer with these ways, for every place."""
+        c = self.flyer(*waypoints)
+        c.q.SOLIDS, c.q.a.ride = c.q.ROOT, True  # exists
+        c.cli["itinerary"] = {"goals": [[{"stone": -1, "cruise_y": 0, "path_m": 0, **w} for w in found]]}
+        return c
+
+    def test_the_itinerary_says_horse(self):
+        c = self.planned({"by": "horse", "seconds": 60}, {"by": "wings", "seconds": 90, "cruise_y": 260})
+        self.assertTrue(c.q.reach((400.0, 0.0), 3))
+        self.assertTrue(c.said("on the horse"))
+        self.assertEqual(c.verbs("fly"), [])
+
+    def test_the_itinerary_says_wings_and_how_high(self):
+        c = self.planned({"by": "wings", "seconds": 60, "cruise_y": 330}, {"by": "horse", "seconds": 90})
+        c.q.BUILDINGS.crest = lambda a, b: 600  # an island in the sky, far over the free way
+        high, up = [], []
+        c.do_fly = lambda: setattr(c, "env", 2)
+        c.do_hold = lambda k: up.append(int(k))
+
+        def climb(dt):
+            c.y += 5.5 * dt if c.env == 2 and up and up[-1] == 8 else 0
+            high.append(c.y)
+
+        self.w.clock.hooks.append(climb)
+        c.q.land = lambda: (setattr(c, "env", 0), setattr(c, "y", 200.0))
+        self.assertTrue(c.q.reach((400.0, 0.0), 3))
+        self.assertEqual(c.said("trip by the Daemon") + c.said("buildings on the way"), [])
+        self.assertGreater(max(high), 330)
+        self.assertLess(max(high), 400)
+
+    def test_the_itinerary_says_which_stone(self):
+        c = self.planned({"by": "horse", "seconds": 40, "stone": 1}, {"by": "horse", "seconds": 90}, waypoints=(("Perto", 900, 0), ("Outra", 1500, 0)))
+        self.assertTrue(c.q.stone((1000.0, 0.0)))
+        self.assertTrue(c.said("stone to Outra"))
+        c = self.planned({"by": "horse", "seconds": 40}, {"by": "horse", "seconds": 30, "stone": 0}, waypoints=(("Perto", 900, 0),))
+        self.assertFalse(c.q.stone((1000.0, 0.0)))
+
+    def test_without_the_map_files_the_older_rules_decide(self):
+        c = self.flyer()
+        c.q.SOLIDS = c.q.ROOT
+        c.cli["itinerary"] = {"error": "no map"}
+        self.assertEqual(c.q.itinerary((400.0, 0.0)), [])
+        self.assertTrue(c.q.reach((400.0, 0.0), 3))
+
+    def test_an_island_in_the_sky_is_no_roof(self):
+        c = self.planned()
+        c.q.GROUND[0.0, 0.0] = 200
+        c.q.BUILDINGS.top = lambda x, z: 600
+        c.cli["probe"] = lambda *a: {"points": [{"levels": [[190, 200], [560, 600]], "hit_m": None}] * (len(a) - 1)}
+        self.assertIsNone(c.q.beside((0.0, 0.0)))
+
+    def test_a_stop_waits_for_the_end_of_the_fight(self):
+        c, seen = self.flyer(), []
+        c.q.clear_foes = lambda s: seen.append((c.q.STOP.exists(), c.q.state()["vitals"]["hp"] > 0))  # asks for the state itself
+        c.q.STOP.touch()
+        self.assertRaises(SystemExit, c.q.state)
+        self.assertEqual(seen, [(True, True)])
+        self.assertFalse(c.q.STOP.exists())
+
     def test_under_a_deck_it_flies_by_itself(self):
         c = self.flyer()
         c.q.a.ride = True

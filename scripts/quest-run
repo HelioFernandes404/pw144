@@ -318,12 +318,20 @@ def raw_state():
     return D.ask("status").get("status") or {}
 
 
+DEFENDING = [False]  # asked to stop, but something is on it
+
+
 def state():
     """The Daemon's status with the character alive, in the world and with no Challenge open."""
     waited = time.time()
     while True:
-        if STOP.exists():
-            STOP.unlink()
+        if STOP.exists() and not DEFENDING[0]:
+            DEFENDING[0] = True
+            try:
+                clear_foes(35)  # stopped in the middle of a fight it stood still and died (helioep, 2026-12-23)
+            finally:
+                DEFENDING[0] = False
+            STOP.unlink(missing_ok=True)
             finish("asked to stop")
         if time.time() > END:
             finish("time is over")
@@ -754,10 +762,20 @@ def ashore(p):
     return False
 
 
+def roofed(points, y):
+    """For each (x, z): something solid over a character at height y, up to 60 m? An island far above is no roof."""
+    got = cli("probe", *(f"{q[0]:.2f},{y:.2f},{q[1]:.2f}" for q in points)).get("points", [])
+    if len(got) != len(points):
+        return None
+    return [any(top > y + 4 and low < y + 60 for low, top in g["levels"]) for g in got]
+
+
 def beside(p):
     """Goal under a roof: the nearest place around it with no building by the map, not one that led nowhere."""
     if p not in GROUND or (BUILDINGS.top(*p) or -math.inf) < GROUND[p] + 5:
         return None
+    if not a.walk and SOLIDS.exists() and roofed([p], GROUND[p]) == [False]:
+        return None  # what the map of tops shows is an island in the sky
     found = []
     for r in (12, 18, 26, 34, 44, 56, 70):
         for k in (0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15):  # each try from another side
@@ -785,9 +803,11 @@ def fly(p, roof=3):
         return ride(p) or go(p, 7)
     if state()["motion"]["env"] == 1:
         ashore(p)
+    # the free height under islands in the sky: 320 against 608 m from 671,117 to 657,143 (2026-12-23)
+    cruise = next((w["cruise_y"] for w in itinerary(p) if w["by"] == "wings" and not w["stone"]), None)
     if state()["motion"]["env"] == 2:
         s = state()
-        over = surface(here(s), 600)
+        over = surface(here(s), max(cruise, s["position"][1] + 10) if cruise else 600)
         if over and over[0] > s["position"][1] + 4:
             land()
     if state()["motion"]["env"] != 2:
@@ -804,11 +824,14 @@ def fly(p, roof=3):
     payload("hold", 8)
     y0 = state()["position"][1]
     high = GROUND.get(p, -1e9) + 30  # a goal on a plateau: get above it before the cliff
-    wait(lambda s: s["position"][1] > s["motion"]["ground"] + 45, 15)
-    if state()["position"][1] < high and state()["position"][1] > y0 + 15:
+    if cruise:
+        wait(lambda s: s["position"][1] > cruise, 12 + max(0, cruise - y0) / 4)
+    else:
+        wait(lambda s: s["position"][1] > s["motion"]["ground"] + 45, 15)
+    if not cruise and state()["position"][1] < high and state()["position"][1] > y0 + 15:
         wait(lambda s: s["position"][1] > high, 15 + (high - y0) / 3)
     payload("hold", -1)
-    if roof and state()["position"][1] < min(y0 + 15, state()["motion"]["ground"] + 40):  # under a roof: walk out of it first
+    if roof and state()["position"][1] < min(y0 + 15, state()["motion"]["ground"] + 40, (cruise or math.inf) - 5):  # under a roof: walk out of it first
         land()
         log("no way up at", spot(state()["position"]), "- walking on")
         x, z = here(state())
@@ -817,7 +840,7 @@ def fly(p, roof=3):
         return fly(p, roof - 1)
     s = state()
     crest, y = BUILDINGS.crest(here(s), p) + 10, s["position"][1]
-    if y < crest < 760:  # was y + 200: it flew into a cave under a 650 m mountain (2026-12-23)
+    if not cruise and y < crest < 760:  # was y + 200: it flew into a cave under a 650 m mountain (2026-12-23)
         log("buildings on the way: rising from", round(y), "to", round(crest))
         payload("hold", 8)
         wait(lambda s: s["position"][1] > crest, 10 + (crest - y) / 3)
@@ -827,7 +850,7 @@ def fly(p, roof=3):
             if math.dist(p, here(state())) > 2:  # on a deck in the sky, 7 m off may be past its edge
                 D.ask("move.to", x=p[0], z=p[1])
                 wait(lambda s: math.dist(p, here(s)) <= 2, 6)
-            h = surface(p, GROUND[p] + 150)
+            h = surface(p, min(GROUND[p] + 150, max(state()["position"][1], GROUND[p] + 10)) if cruise else GROUND[p] + 150)
             if h and h[0] > GROUND[p] + 5:  # a roof over the goal: land in the open next to it
                 spot_ = next(open_spots(p, GROUND[p]), None)
                 log("roof at", round(h[0]), "over", round(GROUND[p]), "- landing at", spot(spot_) if spot_ else "it anyway")
@@ -901,7 +924,10 @@ def ride(p, again=False, patience=40):
     clear_foes()
     d = math.dist(p, here(state()))
     at = state()["position"]
-    if not a.walk and (BUILDINGS.top(at[0], at[2]) or -math.inf) > at[1] + 4:
+    way = next((w["by"] for w in itinerary(p) if not w["stone"]), None)
+    if way == "wings":
+        return False  # its own flight knows the free height: the Daemon's went over the highest roof
+    if not way and not a.walk and (BUILDINGS.top(at[0], at[2]) or -math.inf) > at[1] + 4:
         # Under a deck the Daemon rides far off to take off: 5 minutes for 378 m from 657,143 (2026-12-23). `fly` looks for sky nearby.
         log("under a roof at", spot(at), "- the runner's own flight")
         return False
@@ -909,7 +935,7 @@ def ride(p, again=False, patience=40):
     LEAVING[0] = False
     until = time.time() + patience
     while True:  # a long way is searched in the background first
-        got = D.ask("job.start", "job", kind="go", x=p[0], z=p[1], **({"fly": True} if fly else {"walk": True} if a.walk else {}))
+        got = D.ask("job.start", "job", kind="go", x=p[0], z=p[1], **({"fly": True} if fly else {"walk": True} if a.walk or way else {}))
         job, refused = got.get("job"), got.get("error")
         if job or "searching" not in str(refused) or time.time() > until:
             break
@@ -918,7 +944,7 @@ def ride(p, again=False, patience=40):
         J.note("refused", at=spot(here(state())), to=spot(p), why=str(refused)[:120])
         log("trip refused by the Daemon,", round(d), "m to", spot(p), "-", str(refused)[:120])
         return False
-    log("trip by the Daemon,", round(d), "m to", spot(p), "by air" if fly else "on foot" if a.walk else "")
+    log("trip by the Daemon,", round(d), "m to", spot(p), "by air" if fly else "on foot" if a.walk else "on the horse" if way else "")
     until = time.time() + 120 + d / 3
     # the way may be three times the straight line (round Cidade do Dragão to 513,597, 1.1 km for 335 m): cut there it went
     # back by stone and began again (2026-12-23). Going on, it has up to 15 minutes.
@@ -1014,6 +1040,32 @@ def by_wings(p, at, known, y=None):
     return (left, w) if left + STONE_SAVES_S <= direct else (direct, None)
 
 
+PLANNED = {}  # (goal, 20 m cell it starts from) -> (when, the ways there)
+
+
+def itinerary(p):
+    """Every way to p with its seconds, the quickest first: horse, wings or feet, straight or after a stone (`tcg itinerary`,
+    docs/design/itinerary.md). [] for the WBs and when the map files do not answer: then the older rules decide."""
+    if a.walk or not SOLIDS.exists():
+        return []
+    x, y, z = state()["position"]
+    key = (p, round(x / 20), round(z / 20), round(y / 20))
+    if key in PLANNED and time.time() - PLANNED[key][0] < 120:
+        return PLANNED[key][1]
+    at = lambda q, h: f"{q[0]:.1f},{q[1]:.1f}" if h is None else f"{q[0]:.1f},{h:.1f},{q[1]:.1f}"
+    known = ways() if a.stones and STONE_FAILS[0] < 4 and bag(STONE) > STONES_KEPT else []
+    stones = ["--stones", ";".join(at(w[2], height(w[2])) for w in known)] if known else []
+    try:
+        got = cli("itinerary", at((x, z), y), at(p, height(p)), *stones, *([] if a.ride else ["--without", "horse"]), timeout=15)
+    except subprocess.TimeoutExpired:
+        got = {}
+    found = [{**w, "stone": known[w["stone"]] if w["stone"] >= 0 else None} for w in (got.get("goals") or [[]])[0]]
+    PLANNED[key] = time.time(), found
+    if found:
+        log("itinerary to", spot(p), "-", ", ".join(f"{'stone + ' if w['stone'] else ''}{w['by']} {w['seconds']:.0f} s" for w in found[:4]))
+    return found
+
+
 def main_slot(tid):
     pack = u32(raw_state()["pointers"]["host"] + 0xF98)
     size = u32(pack + off("inventory", "size"))
@@ -1056,7 +1108,10 @@ def stone(p, stuck=False):
     if not a.stones or STONE_FAILS[0] >= 4 or math.dist(at, p) < saves:
         return False
     y = state()["position"][1]
-    if not a.walk and not stuck and trip_s(at, p, y) < STONE_S + STONE_SAVES_S:
+    plan = [] if stuck else itinerary(p)
+    if plan and not plan[0]["stone"]:
+        return False
+    if not plan and not a.walk and not stuck and trip_s(at, p, y) < STONE_S + STONE_SAVES_S:
         return False
     known = ways()
     if not known:
@@ -1064,7 +1119,7 @@ def stone(p, stuck=False):
     if a.walk or stuck:
         name, index, q = min(known, key=lambda w: math.dist(w[2], p))
     else:
-        took, w = by_wings(p, at, known, y)
+        took, w = (plan[0]["seconds"], plan[0]["stone"]) if plan else by_wings(p, at, known, y)
         if not w:
             return False
         name, index, q = w
@@ -2575,7 +2630,7 @@ def stop_watch():
     seen = 0
     while True:
         time.sleep(1)
-        seen = seen + 1 if STOP.exists() else 0
+        seen = seen + 1 if STOP.exists() and not DEFENDING[0] else 0
         if seen >= 12:
             for order in (["quest-stop"], ["job", "stop"]):
                 subprocess.run([str(ROOT / "build/core/tcg"), "--account", str(a.account), *order], capture_output=True, timeout=5, check=False)

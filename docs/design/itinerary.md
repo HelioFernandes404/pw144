@@ -1,6 +1,6 @@
 # Itinerary: one choice between stone, horse, wings and feet
 
-Status: proposal (2026-12-23), not built. Asked for by the user: going to a quest and handing it in should
+Status: step 1 and the first half of step 2 built (2026-12-23): `core/features/itinerary.*`, `tcg itinerary`, `itinerary()` in `scripts/quest-run`. Over 65 recorded trips it plans 70 min where 98 were spent (estimate). `quest-plan`, the memory of places and the call to the agent are not built. Asked for by the user: going to a quest and handing it in should
 pick the best way by itself, because the horse is often faster than flying, and some NPCs stand in the sky.
 
 ## Why
