@@ -9,6 +9,8 @@
 #include "platform/dump.h"
 #include "platform/files.h"
 
+#include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -19,6 +21,8 @@ namespace fs = std::filesystem;
 using nlohmann::json;
 
 namespace {
+constexpr const char* kSolidsFile = "solids-world.bin";
+
 json readState(int pid) {
   tcg::platform::ProcMemory mem(pid);
   if (!mem.ok()) return {{"error", "cannot open memory (errno " + std::to_string(mem.error()) + ")"}};
@@ -110,12 +114,35 @@ int huntingGroundsCommand(const Args& a) {
 }
 
 // Reads the original Client, about 20 s; every Account shares the file.
+// tcg probe X,Y,Z [X,Y,Z ...]: world coordinates. Every floor at each point, and from the first point
+// to each other one the metres to the first solid (null: clear).
+int probeCommand(const Args& a) {
+  auto map = tcg::game::HullMap::open(account(a).runDir.parent_path() / "shared" / kSolidsFile);
+  if (!map) return print({{"error", "no solids file: run tcg world-obstacles"}});
+  float from[3] = {};
+  auto points = nlohmann::json::array();
+  for (std::size_t i = 1; i < a.positional.size(); ++i) {  // 0 is the command
+    auto v = numbers(a.positional[i]);
+    if (v.size() != 3) return print({{"error", "expected X,Y,Z: " + a.positional[i]}});
+    float p[3] = {v[0], v[1], v[2]};
+    if (i == 1) std::copy(std::begin(p), std::end(p), std::begin(from));
+    auto levels = nlohmann::json::array();
+    for (const auto& s : map->levels(p[0], p[2])) levels.push_back({s.bottom, s.top});
+    auto hit = i > 1 ? map->hit(from, p) : std::nullopt;
+    points.push_back({{"levels", levels}, {"hit_m", hit ? nlohmann::json(*hit) : nlohmann::json()}});
+  }
+  return print({{"points", points}});
+}
+
 int worldObstaclesCommand(const Args& a) {
   auto c = account(a);
   tcg::game::ObstacleStats s;
-  auto map = tcg::game::buildObstacles(c.original, "world", &s);
+  tcg::game::HullMap solids;
+  auto map = tcg::game::buildObstacles(c.original, "world", &s, &solids);
   auto path = c.runDir.parent_path() / "shared" / "obstacles-world.bin";
   if (!map.save(path)) return print({{"error", "cannot write " + path.string()}});
+  auto solidsPath = path.parent_path() / kSolidsFile;
+  if (!solids.save(solidsPath)) return print({{"error", "cannot write " + solidsPath.string()}});
   return print(
       {{"file", path.string()}, {"models", s.models}, {"with_hulls", s.withHulls}, {"hulls", s.hulls}, {"cells", map.covered()}});
 }

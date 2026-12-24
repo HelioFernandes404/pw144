@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""Writes re/data/quest-catalog.json, the quests scripts/quest-plan chooses from, out of a running Client's templates. Read-only in the game.
+  scripts/quest-catalog ACCOUNT            # about 4 minutes; any level, reward of 500 exp or more; entries already there are kept
+  scripts/quest-catalog ACCOUNT --check    # only compares one in five of what the file has with the Client"""
+import json, struct, sys
+from pathlib import Path
+
+ACCOUNT, CHECK = sys.argv[1], "--check" in sys.argv
+FILE = Path(__file__).resolve().parent / "quest-run"
+src = FILE.read_text()
+sys.argv = ["quest-run", "--account", ACCOUNT, "1"]
+run = {"__file__": str(FILE), "__name__": "catalog"}
+exec(src[: src.rindex("\nmain()")], run)
+read, u32, off, K, ROOT = run["read"], run["u32"], run["off"], run["K"], run["ROOT"]
+OUT = ROOT / "re/data/quest-catalog.json"
+F = {k: v["offset"] for k, v in run["SYM"]["structs"]["task_template"]["fields"].items()}
+
+
+def templates():
+    """Task id -> address of its template, for every top Task the Client has."""
+    man = u32(u32(run["SYM"]["globals"]["game"]["address"]) + off("game", "task_manager"))
+    n, at, out = u32(man + off("task_manager", "bucket_count")), u32(man + off("task_manager", "buckets")), {}
+    heads = b"".join(read(at + 4 * i, 4 * min(1024, n - i)) for i in range(0, n, 1024))
+    for node in struct.unpack(f"<{n}I", heads):
+        for _ in range(64):
+            if not node:
+                break
+            w = struct.unpack("<3I", read(node, 12))
+            out[w[K["node_id"] // 4]], node = w[K["node_template"] // 4], w[K["node_next"] // 4]
+    return out
+
+
+def items(b, count, ptr):
+    n, at = struct.unpack_from("<I", b, F[count])[0], struct.unpack_from("<I", b, F[ptr])[0]
+    d = read(at, n * K["item_size"]) if 0 < n < 60 else b""
+    return [[struct.unpack_from("<I", d, i)[0], struct.unpack_from("<I", d, i + K["item_wanted"])[0]] for i in range(0, len(d), K["item_size"])]
+
+
+def entry(at, b=None, depth=0):
+    b = b or read(at, 0x830)
+    g = lambda f: struct.unpack_from("<I", b, F[f])[0]
+    award, n, m = g("award_success"), g("premise_count"), g("monster_count")
+    mons = read(g("monsters"), m * K["monster_size"]).hex() if 0 < m < 60 else ""
+    steps, child = [], g("first_child")
+    while child and depth < 6 and len(steps) < 60:
+        s, child = entry(child, None, depth + 1)
+        steps.append(s)
+    e = {"id": g("id"), "method": g("method"), "giver": g("giver_npc"), "deliver": g("deliver_npc"), "lmin": g("level_min"), "lmax": g("level_max"),
+         "exp": u32(award + K["award_exp"]) if award else 0, "atype": g("award_type"), "tl": g("time_limit"),
+         "prem": list(struct.unpack_from(f"<{n}I", b, F["premises"])) if 0 < n <= 20 else [], "need": items(b, "need_count", "need_items"),
+         "given": items(b, "given_count", "given_items"), "items": items(b, "item_count", "items"),
+         "mons": [mons[i : i + 2 * K["monster_size"]] for i in range(0, len(mons), 2 * K["monster_size"])], "steps": steps}
+    if not depth:
+        e["name"] = b[F["name"] : F["name"] + 60].decode("utf-16le", "ignore").split("\0")[0].strip().removeprefix("^ffffff")
+    return e, g("next_sibling")
+
+
+have = {q["id"]: q for q in json.loads(OUT.read_text())} if OUT.exists() else {}
+known = templates()
+same = lambda x, y: {**x, "name": 0} == {**y, "name": 0}  # old names were cut short
+print(len(known), "Tasks in the Client,", len(have), "in the file")
+if CHECK:
+    some = list(have)[::5]  # one in five: about a minute
+    bad = [i for i in some if i not in known or not same(entry(known[i])[0], have[i])]
+    sys.exit(f"{len(bad)} differ: {bad[:20]}" if bad else print("all equal"))
+new = {}
+for tid, at in known.items():
+    if tid in have:
+        continue
+    award = struct.unpack("<I", read(at + F["award_success"], 4))[0]
+    if award and 500 <= u32(award + K["award_exp"]) < 2**31:
+        new[tid] = entry(at)[0]
+OUT.write_text(json.dumps([*have.values(), *(new[i] for i in sorted(new))]))
+print(len(new), "added")

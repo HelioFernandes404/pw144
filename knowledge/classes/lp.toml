@@ -50,3 +50,16 @@ text = "O cultivo 3 libera Carícia do Vento 129, Maestria de Metal 11, Explosã
 source = "game-data"
 date = 2026-12-23
 ref = "re/data/skill-learning.jsonl"
+
+[caca-aerea]
+names = ["LP", "LEP"]
+text = "A LP mata lobos voadores de nível 40 em cerca de 16 s cada, parada no ar, sem poção e sem risco de grupo: as 10 da missão 2186 levaram 4 min."
+source = "live"
+date = 2026-12-23
+
+[agressivos-no-chao]
+names = ["LP", "LEP"]
+quests = [22426, 1491]
+text = "No nível 52 a 54, com amuleto e poção 1801, dois monstros agressivos do mesmo nível batendo juntos matam a LP: morreu na 1491 e na 22426 com metade feita, em 2026-12-23. Voador de nível 51 (22429) também a matou, no ar, de 455 de vida a zero em 1 segundo; só os voadores até o nível 41 foram seguros. Roteiro: quest-plan --cls 7 --quiet."
+source = "live"
+date = 2026-12-23

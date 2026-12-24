@@ -2,6 +2,7 @@
 Mark a bug found and not fixed yet with `expectedFailure`. `Mutants` breaks a rule in the source
 and checks that its test notices."""
 import fcntl
+import math
 import sys
 import unittest
 
@@ -75,6 +76,14 @@ class Lessons(Case):
         self.assertLess(self.took(c.q.study_by_daemon), 15)
         self.assertEqual(have[104], 2)
         self.assertTrue(c.said("LESSON failed"))
+
+
+class Land(Case):
+    def test_on_top_of_an_npc_it_has_landed(self):
+        c = self.char(pos=(100.0, 0.0))
+        c.y, c.env = c.ground + 280, 2
+        c.do_land = lambda *w: c.__dict__.update(y=c.ground + 2.3, env=0)  # helioep at 470,568, 2026-12-23
+        self.assertLess(self.took(c.q.land), 5)
 
 
 class Pvp(Case):
@@ -235,6 +244,194 @@ class Stone(Case):
         self.assertEqual(c.q.easiest([(-300, 0), (420, 0)]), (420, 0))
         c.take(STONE, 10)
         self.assertEqual(c.q.easiest([(-300, 0), (420, 0)]), (-300, 0))
+
+
+class Wings(Case):
+    """Trips compared in seconds, the climb to a plateau counted (user, 2026-12-23)."""
+
+    def flyer(self, *waypoints, **has):
+        self.w.waypoints = list(waypoints)
+        c = Char(self.w, wings=True)
+        for k, v in has.items():
+            setattr(c, k, v)
+        c.give(STONE, 20)
+        return c
+
+    def test_the_lp_sells_only_what_the_user_freed(self):
+        self.assertEqual(set(self.flyer().q.OLD), {12602, 12600})
+
+    def test_a_stone_when_it_saves_30_s(self):
+        c = self.flyer(("Vila", 400, 0))
+        self.assertFalse(c.q.stone((300, 0)))  # 80 s; by stone 12 + 40
+        self.assertTrue(c.q.stone((400, 0)))  # 100 s; by stone 12
+        self.assertEqual(c.bag(STONE), 19)
+
+    def test_the_climb_counts(self):
+        c = self.flyer(("Vale", 150, 0), ("Platô", 0, 200))
+        c.q.GROUND.update({(150.0, 0.0): 200, (0.0, 200.0): 450, (150.0, 100.0): 450})
+        self.assertTrue(c.q.stone((150.0, 100.0)))  # the valley is nearer, but 250 m below it
+        self.assertEqual((c.x, c.z), (0, 200))
+
+    def test_clears_its_foes_in_the_water_before_the_stone(self):
+        c = self.flyer(("Vila", 2000, 0), env=1)
+        foes = self.attack(c, 2)  # with them on it the stone was refused 8 times (helioep at 688,953, 2026-12-23)
+        self.assertTrue(c.q.stone((2000, 0)))
+        self.assertFalse(any(m.alive for m in foes))
+
+    def test_takes_off_from_the_water_by_the_daemon(self):
+        c = self.flyer(env=1)
+        start = c.on_job_start
+        c.on_job_start = lambda **kw: (c.__dict__.update(env=2), start(**kw))[1]
+        self.assertTrue(c.q.ashore((500.0, 0.0)))
+        self.assertFalse(c.busy)
+        self.assertEqual(c.said("swimming to"), [])
+
+    def test_walks_round_what_bars_the_straight_line(self):
+        c = self.flyer()
+        c.on_move_to = lambda x, z: {}  # a stone in the way: it does not move
+        c.q.go = lambda p, near, *x, **kw: math.dist(p, (c.x, c.z)) <= near
+        self.assertTrue(c.q.reach((60.0, 0.0), 3))
+        self.assertTrue(c.said("on foot by the Daemon"))
+        self.assertEqual(c.verbs("fly"), [])
+
+    def planned(self, *found, waypoints=()):
+        """A character whose map files answer with these ways, for every place."""
+        c = self.flyer(*waypoints)
+        c.q.SOLIDS, c.q.a.ride = c.q.ROOT, True  # exists
+        c.cli["itinerary"] = {"goals": [[{"stone": -1, "cruise_y": 0, "path_m": 0, **w} for w in found]]}
+        return c
+
+    def test_the_itinerary_says_horse(self):
+        c = self.planned({"by": "horse", "seconds": 60}, {"by": "wings", "seconds": 90, "cruise_y": 260})
+        self.assertTrue(c.q.reach((400.0, 0.0), 3))
+        self.assertTrue(c.said("on the horse"))
+        self.assertEqual(c.verbs("fly"), [])
+
+    def test_the_itinerary_says_horse_up_a_hill(self):
+        """25 m higher was always flown to; there is a way by ground."""
+        c = self.planned({"by": "horse", "seconds": 47}, {"by": "wings", "seconds": 59, "cruise_y": 300})
+        c.q.GROUND[400.0, 0.0] = 240.0
+        c.q.reach((400.0, 0.0), 3)
+        self.assertTrue(c.said("on the horse"))
+
+    def test_the_itinerary_says_wings_and_how_high(self):
+        c = self.planned({"by": "wings", "seconds": 60, "cruise_y": 330}, {"by": "horse", "seconds": 90})
+        c.q.BUILDINGS.crest = lambda a, b: 600  # an island in the sky, far over the free way
+        high, up = [], []
+        c.do_fly = lambda: setattr(c, "env", 2)
+        c.do_hold = lambda k: up.append(int(k))
+
+        def climb(dt):
+            c.y += 5.5 * dt if c.env == 2 and up and up[-1] == 8 else 0
+            high.append(c.y)
+
+        self.w.clock.hooks.append(climb)
+        c.q.land = lambda: (setattr(c, "env", 0), setattr(c, "y", 200.0))
+        self.assertTrue(c.q.reach((400.0, 0.0), 3))
+        self.assertEqual(c.said("trip by the Daemon") + c.said("buildings on the way"), [])
+        self.assertGreater(max(high), 330)
+        self.assertLess(max(high), 400)
+
+    def test_the_itinerary_says_which_stone(self):
+        c = self.planned({"by": "horse", "seconds": 40, "stone": 1}, {"by": "horse", "seconds": 90}, waypoints=(("Perto", 900, 0), ("Outra", 1500, 0)))
+        self.assertTrue(c.q.stone((1000.0, 0.0)))
+        self.assertTrue(c.said("stone to Outra"))
+        c = self.planned({"by": "horse", "seconds": 40}, {"by": "horse", "seconds": 30, "stone": 0}, waypoints=(("Perto", 900, 0),))
+        self.assertFalse(c.q.stone((1000.0, 0.0)))
+
+    def test_without_the_map_files_the_older_rules_decide(self):
+        c = self.flyer()
+        c.q.SOLIDS = c.q.ROOT
+        c.cli["itinerary"] = {"error": "no map"}
+        self.assertEqual(c.q.itinerary((400.0, 0.0)), [])
+        self.assertTrue(c.q.reach((400.0, 0.0), 3))
+
+    def test_no_flight_to_where_it_stands(self):
+        c = self.flyer()
+        c.q.fly((3.0, 0.0))
+        self.assertEqual(c.verbs("fly"), [])
+
+    def test_an_island_in_the_sky_is_no_roof(self):
+        c = self.planned()
+        c.q.GROUND[0.0, 0.0] = 200
+        c.q.BUILDINGS.top = lambda x, z: 600
+        c.cli["probe"] = lambda *a: {"points": [{"levels": [[190, 200], [560, 600]], "hit_m": None}] * (len(a) - 1)}
+        self.assertIsNone(c.q.beside((0.0, 0.0)))
+
+    def test_a_stop_waits_for_the_end_of_the_fight(self):
+        c, seen = self.flyer(), []
+        c.q.clear_foes = lambda s: seen.append((c.q.STOP.exists(), c.q.state()["vitals"]["hp"] > 0))  # asks for the state itself
+        c.q.STOP.touch()
+        self.assertRaises(SystemExit, c.q.state)
+        self.assertEqual(seen, [(True, True)])
+        self.assertFalse(c.q.STOP.exists())
+
+    def test_under_a_deck_it_flies_by_itself(self):
+        c = self.flyer()
+        c.q.a.ride = True
+        c.q.BUILDINGS.top = lambda x, z: 1000.0
+        self.assertFalse(c.q.ride((800.0, 0.0)))
+        self.assertTrue(c.said("own flight"))
+        self.assertEqual(c.said("trip by the Daemon"), [])
+
+    def test_a_trip_that_paces_near_its_goal_ends(self):
+        c = self.flyer()
+        c.x, ask, start = 19.0, c.ask, c.clock.time()
+        running = {"job": {"state": "running"}}
+        c.ask = lambda verb, *x, **kw: running if verb in ("job.start", "job.status") else ask(verb, *x, **kw)
+        c.q.a.ride = True
+        self.assertFalse(c.q.ride((0.0, 0.0)))
+        self.assertTrue(c.said("no closer than 19 m"))
+        self.assertLess(c.clock.time() - start, 40)
+
+    def test_sees_the_wall_before_walking_into_it(self):
+        c = self.flyer()
+        c.q.walls_between, walked = (lambda start, goals: [True] * len(goals)), []
+        c.q.go = lambda p, near, *x, **kw: walked.append(c.said("on foot by the Daemon")) or math.dist(p, (c.x, c.z)) <= near
+        self.assertTrue(c.q.reach((60.0, 0.0), 3))
+        self.assertTrue(c.said("a wall on the straight way"))
+        self.assertTrue(walked[0])  # no straight try before the way round
+
+    def test_lands_on_the_side_that_sees_the_goal(self):
+        c = self.flyer()
+        c.q.GROUND[0.0, 0.0] = 200
+        c.q.BUILDINGS.top = lambda x, z: 230 if math.hypot(x, z) < 8 else None
+        first = c.q.beside((0.0, 0.0))
+        c.q.walls_between = lambda start, goals: [g[0] > -5 for g in goals]  # the only door looks west
+        self.assertGreater(first[0], 0)
+        self.assertLess(c.q.beside((0.0, 0.0))[0], -5)
+        c.q.walls_between = lambda start, goals: [True] * len(goals)
+        self.assertEqual(c.q.beside((0.0, 0.0)), first)  # none sees it: as before
+
+    def test_what_bars_the_line_is_told_from_the_counter_of_an_npc(self):
+        c = self.flyer()
+        c.q.SOLIDS = c.q.ROOT  # exists
+        c.q.cli = lambda *args: {"points": [{"hit_m": None}, {"hit_m": 10.6}, {"hit_m": 48.5}, {"hit_m": None}]}
+        goal = (50.0, 200.0, 0.0)
+        self.assertEqual(c.q.walls_between((0.0, 200.0, 0.0), [goal] * 3), [True, False, False])
+        c.q.cli = lambda *args: {"error": "no solids file"}
+        self.assertEqual(c.q.walls_between((0.0, 200.0, 0.0), [goal]), [False])
+
+    def test_hands_in_to_the_npc_beside_a_waypoint(self):
+        c = self.flyer(("Vila", 2000, 0))
+        c.q.SPAWNS[TAKER] = [(-600.0, 0.0), (2010.0, 0.0)]
+        c.q.GROUND.update({(-600.0, 0.0): 200, (2010.0, 0.0): 200})
+        self.w.npc(TAKER, 2010, 0)
+        done = []
+        c.do_taskreturn = lambda *w: done.append(c.x)
+        c.q.at_npc(TAKER, lambda: bool(done), "taskreturn", 1, 0)
+        self.assertGreater(done[0], 1900)
+
+
+    def test_a_monster_never_selected_is_alive(self):
+        c = self.flyer()
+        at, f = 0x20000000, sim.SYM["structs"]["npc"]["fields"]
+        put = lambda k, v: self.w.poke(at + f[k]["offset"], sim.struct.pack("<I", v))
+        c.q.OBJECT[7] = at
+        put("id", 7)
+        self.assertGreater(c.q.air_foe(7)[1], 0)  # the server has not said its HP yet
+        put("max_hp", 6130)
+        self.assertEqual(c.q.air_foe(7)[1], 0)
 
 
 class NoWay(Case):
@@ -468,12 +665,35 @@ class Play(Case):
         c.play(7)
         self.assertEqual((c.active, c.finished), ({}, []))
 
+    def test_a_place_is_left_once_its_step_closes(self):
+        """A step that covers a city closes at its edge, far from the point it was sent to."""
+        self.w.quest(7, GIVER, step(8, 4), step(9, 3, TAKER))
+        c = self.char()
+        c.active[7] = {"at": 0, "killed": {}}
+        c.q.site, c.q.inside = lambda *a: (900.0, 0.0, -100.0, 1100.0, 500.0, 100.0), lambda box: ((1000.0, 0.0), 250.0)
+        self.w.clock.hooks.append(lambda dt: c.x > 100 and 7 in c.active and c.active[7]["at"] == 0 and c.active[7].update(at=1))
+        far = []
+        self.w.clock.hooks.append(lambda dt: far.append(c.x))
+        c.play(7)
+        self.assertTrue(c.said("step 8 closed on the way"))
+        self.assertLess(max(far), 400)
+        self.assertIn(7, c.finished)
+        self.assertIsNone(c.q.CLOSES[0])
+
     def test_a_repeatable_quest_of_the_queue_is_played_once(self):
         """It never enters the finished list, so it stays first in the queue."""
         self.w.quest(7, GIVER, step(8, 3, TAKER), again=True)
         self.w.quest(6, GIVER, step(9, 3, TAKER))
         c = self.char(args=(7, 6), finished=[19000])
         self.mains(c, until=lambda: 6 in c.finished, limit=900)
+
+    def test_a_quest_the_game_starts_by_itself_is_waited_for(self):
+        """No giver, not begun yet: the queue goes on to the next one and it keeps its two tries."""
+        self.w.quest(7, 0, step(8, 3, TAKER))
+        self.w.quest(6, GIVER, step(9, 3, TAKER))
+        c = self.char(args=(7, 6), finished=[19000])
+        self.mains(c, until=lambda: 6 in c.finished, limit=900)
+        self.assertEqual(c.said("SKIPPED 7") + c.said("LATER 7"), [])
 
     def test_timed_quests_are_offered_only_when_begun(self):
         self.w.quest(7, GIVER, step(8, 3, TAKER), windows=2)
@@ -694,6 +914,23 @@ class Collect(Case):
         self.collect(c)
         self.assertEqual((c.x, c.verbs("gather")), (have, []))
 
+    def test_a_plant_under_the_sea_is_swum_to(self):
+        c = self.gatherer((6769, 60, 0))
+        c.env, c.q.a.walk = 1, False
+        c.q.fly = c.q.reach = lambda *a: self.fail("it cannot take off from the water")
+        c.q.fly = lambda p: None
+        self.collect(c)
+        self.assertEqual(c.bag(5367), 1)
+
+    def test_several_of_the_item_one_from_each_plant(self):
+        c = self.gatherer((6769, 60, 0), (6769, 120, 0))
+        c.q.SPAWNS[6769] = [(60, 0), (120, 0)]
+        c.q.wanted = lambda *a: [5367] if c.bag(5367) < 2 else []
+        t0 = c.clock.time()
+        self.collect(c)
+        self.assertEqual(c.bag(5367), 2)
+        self.assertLess(c.clock.time() - t0, 150)
+
     def test_a_second_round(self):
         c = self.gatherer()
         t0 = self.w.clock.now
@@ -828,6 +1065,10 @@ class Together(Case):
 
 
 MUTANTS = (  # what breaks, where in the source, by what, the test that must fail
+    ("the climb is forgotten", "CLIMB_S * climb", "0", Wings, "test_the_climb_counts"),
+    ("the nearest NPC, whatever the stones", "p = easiest(SPAWNS[tid])", "pass", Wings, "test_hands_in_to_the_npc_beside_a_waypoint"),
+    ("HP not told yet is dead", 'if u32(obj + off("npc", "max_hp")) else UNKNOWN_HP', "", Wings, "test_a_monster_never_selected_is_alive"),
+    ("landed only below 2 m", 's["motion"]["env"] == 0 or s["position"][1] < s["motion"]["ground"] + 2', 's["position"][1] < s["motion"]["ground"] + 2', Land, "test_on_top_of_an_npc_it_has_landed"),
     ("clear_foes hunts the attackers' own kind", "here=True, monsters=NOTHING)", "here=True, monsters=sorted(foes))", ClearFoes, "test_kills_the_attacker_and_leaves_its_quiet_kin"),
     ("the same, in the whole quest", "here=True, monsters=NOTHING)", "here=True, monsters=sorted(foes))", Together, "test_count_done_quiet_kin_near_stone_wanted_partner_at_the_npc"),
     ("a stone must save 300 m", "STONE_SAVES = 150", "STONE_SAVES = 300", Stone, "test_only_when_it_saves_150_m"),
@@ -844,7 +1085,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("a partner that gave up is waited for", 'root not in h["open"]', "False", Partner, "test_no_use_waiting"),
     ("no help with the partner's count", 'if near and why and h.get("quest")', 'if False and h.get("quest")', Partner, "test_helps_with_the_partner_s_monsters"),
     ("the wrong race's plant", "PLANTS = {1935: 6768, 1936: 6769", "PLANTS = {1935: 6768, 1936: 6768", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
-    ("the gather is left after 25 s", "wait(lambda _: have(), 45)", "wait(lambda _: have(), 25)", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
+    ("the gather is left after 25 s", "bag(item) > had, 45)", "bag(item) > had, 25)", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
     ("one round over the places", "for q in places * 2:", "for q in places:", Collect, "test_a_second_round"),
     ("boxes with a full bag", '["free"] < 6', '["free"] < 1', Boxes, "test_needs_six_free_slots"),
     ("the rest to STR", 'payload("points", vit, 0, st, ag)', 'payload("points", 0, 0, st + vit, ag)', Gear, "test_points_to_what_the_gear_needs_and_the_rest_vit"),

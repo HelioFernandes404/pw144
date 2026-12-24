@@ -31,7 +31,7 @@ while True:
             p, xp, phase = s["position"], s["character"]["exp"], (s.get("farm") or {}).get("phase")
         except (ValueError, KeyError, TypeError):
             continue
-        at = (p[0], p[2])
+        at = tuple(p)  # height too: a flight to a plateau first climbs 250 m straight up (helioep, 2026-12-23)
         old = anchor.get(n)
         # on a trip it covers 200 m in this time: less than 30 is to and fro at one spot (Portão Sul, 2026-12-23)
         area = 30 if (s.get("nav") or {}).get("status") == 1 else AREA

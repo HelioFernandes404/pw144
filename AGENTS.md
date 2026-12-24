@@ -68,6 +68,8 @@ build/core/tcg go X,Z | go npc ID|NAME [--fly|--walk|--teleport]   # map coordin
 build/core/tcg char | equip SLOT|ITEM | quest rewards ID | teleport list | teleport to NAME|INDEX [--dry-run]
 build/core/tcg quest suggest [--minutes 60] | quest why ID | npc list | npc shop NPC | mobs [--near M]
 build/core/tcg world-obstacles                         # buildings and rocks of the map ([world] obstacles = true)
+build/core/tcg itinerary FROM GOAL... [--stones X,Z;X,Z] # world coordinates: seconds of each way (horse, wings, feet, stone), offline
+build/core/tcg probe X,Y,Z [X,Y,Z ...]                  # world coordinates: every floor at each point, metres to the first wall from the first point
 build/core/tcg party [state] | invite ID | accept --from ID | leave   # accepts only that player's invite
 build/core/tcg skill list [--all] | skill learn ID|NAME | skill learn --all   # at the class trainer; --dry-run shows the cost
 build/core/tcg pet hatch [SLOT|ITEM] [--dry-run]                   # the egg of the bag, at the nearest pet NPC

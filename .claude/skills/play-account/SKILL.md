@@ -22,8 +22,11 @@ Answer the user in Portuguese, short, result first. Call characters by name, not
 
 ## 2. Plan
 
-- `scripts/quest-plan N --rule rate` orders the quests by exp per minute (WBs; its times were measured on
-  them). For another class use `tcg --account N quest suggest` and `quest why ID`.
+- `scripts/quest-plan N` orders the quests by exp per minute over the whole route, choosing a Teleport stone or the way by itself
+  for each leg, as the runner does. WBs: as it is. LP: `--cls 7`; it also prints each target's level, HP, way of fighting,
+  whether it is quiet, and resistance to metal. Prefer quiet and weak to metal; `--quiet` leaves aggressive ones on the ground out (they killed helioep). `--without ID,ID` leaves quests out.
+- A quest the plan does not know: `scripts/quest-catalog N` adds every one with a reward from a running Client (5 minutes).
+- `tcg --account N quest suggest` and `quest why ID` answer for one quest.
 - Leave out: quests of other classes, bosses, quests with a time window, monsters the character cannot
   reach. `quest why ID` gives the reason a quest is refused.
 - Prefer quests that pay a weapon, armour or physical/magic ring the class uses: `quest rewards ID`.

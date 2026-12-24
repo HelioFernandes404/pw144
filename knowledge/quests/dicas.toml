@@ -83,3 +83,17 @@ names = ["O Equilíbrio Celestial", "planta celestial WB", "Praia dos Pardais"]
 text = "O Equilíbrio Celestial tem uma planta por raça, e só a da própria raça deixa coletar: WB/selvagens (978, etapa 1937) = planta 6767 na Praia dos Pardais, em 374,648, 354,669 e 367,685; EP/EA (977, etapa 1935) = 6768 no Rio da Alegria, em 281,404; humanos (etapa 1936) = 6769 em 544,901. Testado em 2026-12-23: a planta do EP recusa a coleta do WB a 0,5 m. O texto da própria missão diz a região certa."
 source = "live"
 date = 2026-12-23
+
+[tubaroes-1490]
+quests = [1490, 1491]
+at = [[688, 955]]
+text = "Os Tubarões da 1490 e da 1491 vivem na água, junto de Sereias nível 54. Três vieram juntos no nível 52; a LP matou cada um em cerca de 15 s dentro da água, com amuleto de HP. Em combate a pedra é recusada: matar quem ataca antes de sair."
+source = "live"
+date = 2026-12-23
+
+[tubaroes-1491]
+quests = [1491]
+at = [[696, 972]]
+text = "A 1491 matou a LP no nível 52, com 8 de 20 tubarões mortos: as Sereias nível 54 ao redor tiram mais de 1.000 de HP em 7 s, mesmo com amuleto e poção 1801. Voltar só com nível maior."
+source = "live"
+date = 2026-12-23

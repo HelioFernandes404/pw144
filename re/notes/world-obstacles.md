@@ -24,6 +24,17 @@ Investigated 2026-12-22. Code: `core/game/obstacles.*`, test `core/tests/test_ob
 - Five hulls are boxes of a whole 1024 m sub-terrain, y -42..1458: left out (a probe inside one saw the
   bare beach).
 
+## Every floor, and walls ahead (2026-12-23)
+
+- `tcg world-obstacles` also writes `runs/shared/solids-world.bin`: the hulls themselves by 64 m block
+  (`HullMap`). `tcg probe X,Y,Z [X,Y,Z ...]` (offline, world coordinates, no terrain) gives each point's
+  solid parts, lowest first, and `hit_m`: metres from the first point to the first solid on the straight line.
+- Against live `probe` rays started 1 m over each floor, around (721, -2884): 29 of 33 equal within 0.15 m
+  (runtime). One other hit the terrain, which is not in the file; in three the game answered with a height
+  over the start of the ray (0.0 to 6.3 m), cause unknown.
+- The rock that stopped account 4 at 472,262 on its way to NPC 29181 is seen 10.6 m ahead (runtime).
+- `hit_m` 0 means that the line starts inside a solid: start it at chest height, not at the feet.
+
 ## Placement and trees (static, hypothesis)
 
 - `world.ecbsd` ("MOXBFDSB", 12, 88): 88 names `BSData\N.dat`, then 22,981 `.bmd` names, each after its

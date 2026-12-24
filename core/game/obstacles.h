@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <span>
 #include <vector>
@@ -20,6 +21,13 @@ struct Hull {
   std::vector<Plane> planes;
   // Top of the solid over (x, z); nullopt beside it.
   std::optional<float> top(float x, float z) const;
+  struct Span {
+    float bottom = 0, top = 0;
+  };
+  // Where a vertical line at (x, z) is inside the solid.
+  std::optional<Span> span(float x, float z) const;
+  // Part of the way from a to b (0..1) at which the solid is entered; 0 when a is inside.
+  std::optional<float> enter(const float (&a)[3], const float (&b)[3]) const;
 };
 
 // Every collision hull of one .bmd file (none in a model one walks through).
@@ -46,10 +54,33 @@ class ObstacleMap {
   std::vector<std::vector<float>> blocks_;  // kBlock x kBlock heights; empty: no obstacle in it
 };
 
+// The whole solids, by block of the map: every floor over a point and what a straight line runs into,
+// where ObstacleMap has only the highest top. Read from its file block by block.
+class HullMap {
+ public:
+  static constexpr float kBlockM = 64;
+  void add(const Hull& hull);
+  bool save(const std::filesystem::path& path) const;
+  static std::optional<HullMap> open(const std::filesystem::path& path);
+  // Solid parts of the vertical line at (x, z), lowest first; parts that touch are one.
+  std::vector<Hull::Span> levels(float x, float z) const;
+  // Metres from a to the first solid on the way to b; nullopt when the way is clear.
+  std::optional<float> hit(const float (&a)[3], const float (&b)[3]) const;
+
+ private:
+  static constexpr int kCols = 128, kRows = 176;  // 8192 x 11264 m from (-4096, -5632)
+  using Block = std::vector<Hull>;
+  const Block& block(int index) const;
+  std::filesystem::path path_;
+  std::vector<std::uint64_t> offsets_;  // of each block in the file, and its end
+  mutable std::map<int, Block> blocks_;
+};
+
 struct ObstacleStats {
   std::size_t models = 0, withHulls = 0, hulls = 0;
 };
 // Reads every model of `map` out of the Client's litmodels.pck (and its .pkx).
-ObstacleMap buildObstacles(const std::filesystem::path& clientDir, const char* map, ObstacleStats* stats = nullptr);
+ObstacleMap buildObstacles(const std::filesystem::path& clientDir, const char* map, ObstacleStats* stats = nullptr,
+                           HullMap* solids = nullptr);
 
 }  // namespace tcg::game
