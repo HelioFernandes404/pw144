@@ -47,6 +47,10 @@ class ActionExecutor {
   virtual bool holdInput(int /*sub*/) { return false; }
   // In flight: a straight 3D line to the point, height included (moveTo keeps the current height).
   virtual bool flyTo(const platform::Vec3& /*destination*/) { return false; }
+  // Ends the gather under way (C2S 0x2a, re/notes/action-manager.md): stop() ends only a walk.
+  virtual bool cancelGather() { return false; }
+  // Accelerated flight on or off (re/notes/flight-accel.md); burns the flyer's charge while on.
+  virtual bool rushFly(bool /*on*/) { return false; }
   virtual bool useItem(int /*slot*/) { return false; }
   virtual bool sit(bool /*down*/) { return false; }
   // Ride the pet of a corral slot, or get off (re/notes/pet.md). The host's `riding` tells the outcome.
@@ -69,10 +73,12 @@ class ActionExecutor {
   virtual bool hatchPet(int /*slot*/, std::uint32_t /*tid*/) { return false; }
   // Buy `count` of item `tid` from the NPC shop entry `index` (0-based) after npcHello.
   virtual bool npcBuy(std::uint32_t /*tid*/, int /*index*/, int /*count*/) { return false; }
-  // Sell to the open player booth: crc = its booth crc, entries {tid, booth slot, pack slot, count}.
   // Buy from the open booth: its crc, the item, its slot in the booth, how many.
   virtual bool boothBuy(std::uint32_t /*crc*/, std::uint32_t /*tid*/, int /*slot*/, int /*count*/) { return false; }
+  // Sell to the open player booth: crc = its booth crc, entries {tid, booth slot, pack slot, count}.
   virtual bool boothSell(std::uint32_t /*crc*/, const std::vector<std::array<std::uint32_t, 4>>& /*entries*/) { return false; }
+  // Element stones of a pack slot into the flyer worn.
+  virtual bool flyFuel(int /*packSlot*/, int /*count*/) { return false; }
   // Teleport at the NPC greeted with npcHello: index into its transmit list (re/notes/quests.md).
   virtual bool transmit(int /*index*/) { return false; }
   // Debug: a raw executor command (Payload verb line). False when unsupported.

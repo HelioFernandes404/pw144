@@ -2,7 +2,10 @@
 //   tcg status [--account N]                 live state from the Daemon socket
 //   tcg booth [--owner ID]                   open a player booth (owner = market search owner), read it
 //   tcg booth-sell --owner ID [--item T,..]  sell our pack to that booth's wanted list
+//   tcg booth-buy --owner ID --item T --max P [--count N]   buy there once, never above P a unit
+//   tcg refuel [--item T --count N]          the worn flyer's charge; with an item, puts N of those stones in
 //   tcg stats [--account N] [--hours H]      aggregates from the event log (no Daemon needed)
+//   tcg route-seed [--account N]             Route Memory from the event logs (no Daemon needed)
 //   tcg world-obstacles                      buildings and rocks of the map for [world] obstacles
 //   tcg itinerary FROM GOAL... [--stones X,Z;X,Z] [--without horse,wings]   seconds of each way there
 //   tcg probe X,Y,Z [X,Y,Z ...]              every floor at each point; metres to the first wall from the first
@@ -154,6 +157,7 @@ const std::map<std::string, Request>& requests() {
 const std::map<std::string, Handler>& handlers() {
   static const std::map<std::string, Handler> table{
       {"stats", statsCommand},
+      {"route-seed", routeSeedCommand},
       {"world-obstacles", worldObstaclesCommand},
       {"probe", probeCommand},
       {"itinerary", itineraryCommand},
@@ -161,6 +165,7 @@ const std::map<std::string, Handler>& handlers() {
       {"booth", boothCommand},
       {"booth-sell", boothSellCommand},
       {"booth-buy", boothBuyCommand},
+      {"refuel", refuelCommand},
       {"hunting-grounds", huntingGroundsCommand},
       {"prepare-client", prepareClientCommand},
       {"read-state", readStateCommand},

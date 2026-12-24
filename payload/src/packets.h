@@ -23,6 +23,9 @@ inline bool buildStatusPoints(int vit, int intel, int str, int agi, int unspent,
   return true;
 }
 
+// C2S 0x5a accelerated flight {u16 0x5a, i32 on} (0x57c066; re/notes/flight-accel.md).
+inline std::array<unsigned char, 6> buildRushFly(bool on) { return {0x5a, 0, static_cast<unsigned char>(on ? 1 : 0), 0, 0, 0}; }
+
 // C2S 0x23 NPC hello {u16 0x23, u32 npc id} (0x51ef00; re/notes/quests.md). Opens the NPC
 // service session the accept/return services below need.
 inline std::array<unsigned char, 6> buildNpcHello(std::uint32_t npcId) {
@@ -95,6 +98,15 @@ inline std::vector<unsigned char> buildBoothTrade(std::uint32_t service, std::ui
     std::memcpy(e + 6, &items[i].packSlot, 2);
     std::memcpy(e + 8, &items[i].count, 4);
   }
+  return b;
+}
+// C2S 0x2a: ends the action under way, a gather among them (0x4e5550; re/notes/action-manager.md).
+inline std::array<unsigned char, 2> buildCancelAction() { return {0x2a, 0}; }
+
+// C2S 0x2b: count element stones of a pack slot into the flyer worn (0x65c417; re/notes/flight-accel.md).
+inline std::array<unsigned char, 7> buildFlyFuel(std::uint8_t packSlot, std::uint32_t count) {
+  std::array<unsigned char, 7> b{0x2b, 0, packSlot};
+  std::memcpy(b.data() + 3, &count, 4);
   return b;
 }
 

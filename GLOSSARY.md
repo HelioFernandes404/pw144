@@ -28,6 +28,10 @@ _Avoid_: conta, profile, user
 Where an Account gathers: a Route Area plus optional Route Waypoints for patrol; each Account owns exactly one.
 _Avoid_: trilha, rota, path, trail
 
+**Route Memory**:
+What each place of a Route has cost so far (Gatherings, attacks, seconds), used to weigh the Mine choice.
+_Avoid_: learned route, heat map, risk map
+
 **Mine**:
 A gatherable object placed in the world (an iron ore rock, a nectar plant); the game's own term.
 _Avoid_: node, nó, matter, resource, recurso

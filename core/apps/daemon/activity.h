@@ -64,6 +64,8 @@ class Activity {
   virtual void describeQuests(const features::QuestView&, nlohmann::json&) const {}
   // An advisor AI went away (its plan is void).
   virtual void onAiGone(const std::string&) {}
+  // The character is stuck and only a new login frees it (asked once).
+  virtual bool takeRelogRequest() { return false; }
   // Drives the character now: debug commands (move.to, payload.cmd) wait until it stops.
   virtual bool drivesCharacter() const = 0;
   virtual void shutdown() = 0;

@@ -116,6 +116,8 @@ bool PayloadExecutor::land() { return raw("land"); }
 bool PayloadExecutor::holdInput(int sub) { return sub >= -1 && sub <= 9 && raw("hold\t" + std::to_string(sub)); }
 bool PayloadExecutor::flyTo(const platform::Vec3& d) { return raw("flyto\t" + num(d.x) + "\t" + num(d.z) + "\t" + num(d.y)); }
 bool PayloadExecutor::useItem(int slot) { return raw("useitem\t" + std::to_string(slot)); }
+bool PayloadExecutor::cancelGather() { return raw("cancelgather"); }
+bool PayloadExecutor::rushFly(bool on) { return raw(on ? "rush\t1" : "rush\t0"); }
 bool PayloadExecutor::sit(bool down) { return raw(down ? "sit" : "stand"); }
 bool PayloadExecutor::mount(int slot) { return slot >= 0 && raw("mount\t" + std::to_string(slot)); }
 bool PayloadExecutor::dismount() { return raw("dismount"); }
@@ -150,6 +152,9 @@ bool PayloadExecutor::boothSell(std::uint32_t crc, const std::vector<std::array<
   for (const auto& e : entries)
     for (auto v : e) line += "\t" + std::to_string(v);
   return raw(line);
+}
+bool PayloadExecutor::flyFuel(int packSlot, int count) {
+  return count > 0 && raw("flyfuel\t" + std::to_string(packSlot) + "\t" + std::to_string(count));
 }
 bool PayloadExecutor::addStatusPoints(int vit, int intel, int str, int agi) {
   return raw("points\t" + std::to_string(vit) + "\t" + std::to_string(intel) + "\t" + std::to_string(str) + "\t" +

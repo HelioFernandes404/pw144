@@ -241,6 +241,25 @@ bool sit(bool down, std::string& error) {
   return true;
 }
 
+bool rushFly(bool on, std::string& error) {
+  void* h = host();
+  if (!verified || !h) return (error = "not in world"), false;
+  auto base = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(h));
+  constexpr std::uint32_t kFlying = 0x10, kDead = 0x80;
+  std::uint32_t state = u32(base + kHostState);
+  if (!(state & kFlying) || (state & kDead)) return (error = "not flying"), false;
+  bool isOn =
+      readable(base + off::host::rush_fly, 1) && *reinterpret_cast<volatile std::uint8_t*>(base + off::host::rush_fly) != 0;
+  if (isOn == on) return true;
+  if (on && static_cast<std::int32_t>(u32(base + off::host::rush_cooldown)) > 0) return (error = "cooling down"), false;
+  std::uint32_t game = u32(off::globals::game);
+  std::uint32_t net = game ? u32(game + kGameNet) : 0;
+  if (!net) return (error = "no net session"), false;
+  const auto pkt = buildRushFly(on);
+  reinterpret_cast<SendGameData>(kSendGameData)(reinterpret_cast<void*>(net), pkt.data(), static_cast<int>(pkt.size()));
+  return true;
+}
+
 bool pickup(int itemId, std::string& error) {
   void* h = host();
   if (!verified || !h) return (error = "not in world"), false;
@@ -301,6 +320,17 @@ bool boothSell(std::uint32_t crc, const std::vector<BoothSellEntry>& items, std:
   for (const auto& i : items)
     if (!i.tid || !i.count) return (error = "bad boothsell entry"), false;
   auto p = buildBoothSell(crc, items);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool flyFuel(int packSlot, std::uint32_t count, std::string& error) {
+  if (packSlot < 0 || packSlot > 255 || !count) return (error = "bad flyfuel args"), false;
+  auto p = buildFlyFuel(static_cast<std::uint8_t>(packSlot), count);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
+bool cancelGather(std::string& error) {
+  auto p = buildCancelAction();
   return sendRaw(p.data(), static_cast<int>(p.size()), error);
 }
 

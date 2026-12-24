@@ -185,6 +185,8 @@ water_height   = { offset = 0xdd4,  type = "f32",   status = "hypothesis", note 
 blocked_count  = { offset = 0xa88,  type = "i32",   status = "hypothesis", note = "set to 5 by GroundMove 0x4e42a0 when < 0.5 m in 1 s (static); CECHPWorkMove stops moving at >= 3" }
 input_bits     = { offset = 0xaf8,  type = "u32",   status = "confirmed", note = "live: ECMSG 0xdd ORs 0x1/0x2/0x4/0x8 (8-way), 0x10 up, 0x20 down; cleared to 0 each host tick 0x501f60, so a hold must be posted every frame; re/notes/flight.md" }
 fly_speed      = { offset = 0x534,  type = "f32",   status = "confirmed", note = "live 7.5 while env=2; CECHPWorkMove 0x51c6f0 uses it as the speed cap" }
+rush_fly       = { offset = 0x6ed,  type = "u8",    status = "confirmed", note = "accelerated flight on; live 2026-12-23: 0 -> 1 with fly_speed 7.5 -> 9.5, back to 0 by the server when the charge ended. Not cleared by landing (asm): read it with state bit 4; re/notes/flight-accel.md" }
+rush_cooldown  = { offset = 0xbb4,  type = "i32",   status = "confirmed", note = "ms until it can be switched on again; live 20000 counting down from the switch; ignored for switching off (asm)" }
 run_speed      = { offset = 0x52c,  type = "f32",   status = "confirmed", note = "asm 0x5160f6: the ground speed while host+0x6ec (running) is set, else +0x528 walk; live 8.0 with the mount Cavalo Inicial, whose record says 8.0; re/notes/pet.md" }
 riding         = { offset = 0x68c,  type = "u32",   status = "confirmed", note = "tid of the pet ridden, 0 on foot. decomp: set by 0x52af50 and by the player packet (0x4d37ea), cleared by the dismount 0x52b012; the cancel-ride action 0x4d0b50 needs it, host_can_do 0, 2, 7, 8 refuse with it. Not read live yet; re/notes/pet.md" }
 pet_corral     = { offset = 0x1410, type = "ptr",   status = "confirmed", note = "CECPetCorral; live vtable on accounts 3 and 4; re/notes/pet.md" }
@@ -301,6 +303,7 @@ vtable = 0xde9c70                     # CECElsePlayer
 status = "confirmed"
 [structs.else_player.fields]
 id = { offset = 0x4b8, type = "u32", status = "confirmed", note = "= the node key, like host.id" }
+selected_target = { offset = 0x59c, type = "u32", status = "confirmed", note = "same place as host.selected_target; runtime: in the death dump of 2026-12-23 16:58:35 the attacker (333968, 0 m away) held our id there, its only copy in the object; re/notes/players.md" }
 
 [structs.npc]
 vtable = 0xdef3ac                     # CECMonster; CECNPCServer (service NPC) is 0xdefa58
@@ -490,6 +493,8 @@ info  = { offset = 0x24, type = "ptr", status = "confirmed", note = "16 bytes pe
 status = "confirmed"
 note   = "CECIvtrItem; re/notes/combat-natives.md"
 [structs.item.fields]
+fly_charge_ms  = { offset = 0xc0, type = "i32", status = "confirmed", note = "flyers only (equip slot 12): accelerated flight left; live 48000 -> 410 in 47.6 s of it, moving or not" }
+fly_charge_max = { offset = 0xc8, type = "i32", status = "confirmed", note = "flyers only: seconds of a full charge; live 600" }
 tid   = { offset = 0x0c, type = "u32", status = "confirmed", note = "live 8617 Pocao Pequena de Cura" }
 count = { offset = 0x14, type = "i32", status = "confirmed", note = "live 10 -> 9 after UseItem" }
 equip_mask = { offset = 0x28, type = "u32", status = "confirmed", note = "bit n: goes to equipment slot n (0x500280); live weapon 1, head 2, wings 0x1000; 0: not worn" }
@@ -764,6 +769,12 @@ address   = 0x8c1040
 signature = "bool __thiscall GNET session send(ecx = u32(game+0x20), const void* buf, int len) /*RET 8, copies buf*/"
 status    = "confirmed"
 found_by  = "callers 0x5107e0 / 0x5c8460; called directly live: C2S 0x16 {0,0,0,24} -> AGI 17 -> 41, points 24 -> 0"
+
+[functions.c2s_cancel_action]
+address   = 0x4e5550
+signature = "void __thiscall GameSession::CmdCancelAction() // C2S 0x2a, 2 bytes, behind cooldown entry 0x2a"
+status    = "hypothesis"
+found_by  = "asm: 0x4f0840 calls it when the gather work (id 0xb) runs (+0x28); effect of the Payload's cancelgather not seen live yet (re/notes/action-manager.md)"
 
 [functions.host_cmd_fly]
 address   = 0x4e3340

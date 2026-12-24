@@ -60,6 +60,8 @@ build/core/tcg prepare-client --account 1              # Client copy, patched + 
 build/core/tcgd --account 1 [--hours 24]               # Daemon: login, Route, Challenge, solver
 build/core/tcgd --account 1 --observe                  # read-only attach to a running Client
 build/core/tcg status | stats --hours 24 | relog | read-state --pid P | dump --pid P --out F
+build/core/tcg route-seed --account 2                  # Route Memory from the event logs ([route] route_memory = true)
+build/core/tcg world-obstacles                         # buildings and rocks of the map ([world] obstacles = true)
 build/core/tcg route-stop | route-start | farm-start | farm-stop | map-mines | map-request | move-to --x X --z Z
 build/core/tcg quest list | accept ID | deliver ID [--choice N] | do ID | goto ID | only ID[,ID] | choose ID N   # Jobs: docs/protocol/socket.md
 build/core/tcg go X,Z | go npc ID|NAME [--fly|--walk|--teleport]   # map coordinates; tcg job | watch [--timeout 50] | stop
@@ -78,6 +80,7 @@ scripts/shot 1 3                                       # picture of the Clients 
 scripts/wb-restart [--runners]                         # the only way to restart the two WBs: both stop close to each other, back only in a party and close (user rule)
 scripts/panel 1 3                                      # web page to follow the characters: http://127.0.0.1:8144 (read-only, this computer only)
 build/core/tcg market --item TID[,TID...] [--buying] [--top N]   # shop search, best price first
+scripts/route-report --account 2 [--hours 24]          # Route analysis from the event logs: summary + runs/account-N/route.db
 build/core/tcg know [WORDS...] [--json]                # Knowledge Tree, offline: before planning a quest, purchase or trip
 build/core/tcg know add BRANCH/FILE/ENTRY --text T --source user|live|game-data|inferred --names A,B   # after learning something
 scripts/re-serve                                       # Ghidra MCP server (.mcp.json "ghidra"); re/ghidra/README.md

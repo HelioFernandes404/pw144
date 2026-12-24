@@ -54,10 +54,15 @@ The UI path: dragging a pack item onto the booth's wanted entry (`0x5b88e0`) add
 (`0x4f59c0`, which also clears `0xff4`/`0xff8` for another player's booth).
 `0x507c00` (service 0x13, from `host+0xfac`) is the buy from a booth [asm]: the same layout, the third u32
 is how many money bills to use (0 = gold only), and an entry's second u16 is 0. `boothbuy <crc> <tid> <booth slot> <count>` sends
-it (`tcg booth-buy --owner ID --item TID --max PRICE`). Live 2026-12-23: item 8312, count 1, 300,000 gold, bought first try [runtime].
+it (`tcg booth-buy --owner ID --item TID --max PRICE`). Live 2026-12-23: item 8312, count 1, 300,000 gold, bought first try [runtime]. The Client asks for
+`price x count <= money (host+0x5a0) + bills x 10,000,000` and for free pack slots; the price itself is not sent.
 
 Live (2026-12-21): a manual sale filled `0xfb0` with exactly these fields (808: slot 3, 34 units,
 pack slot 12, crc 0x6b29ab5f) and paid 121 x 7075; the Payload's own `boothsell` then sold 797
 x1 to C/V MAT3 (+2550, twice), 797 x2, and 802 x9 + 797 x11 to CV>MAT (+87810 = expected).
 The first Payload sale, right after a login, got "Servico nao disponivel" and no effect; the
 cause is unknown, so `tcg booth-sell` checks the money and retries once.
+
+Buying, live (2026-12-23, account 2): `boothbuy` of 10 x 5639 at 970 was sent three times 45 to 55 s after a login with no effect (money
+unchanged, no error in the Client's reply to us), then once 110 s after it: -9,700 and the 10 stones, a new pack slot. So the server refuses
+booth deals for the first minute or two after a login [inferred from this and the refused sale above]; the packet was right all along.

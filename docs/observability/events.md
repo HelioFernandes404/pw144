@@ -926,9 +926,39 @@ A trip was given up: its task left the active list (task_gone), or the user took
 | `task` | uint |
 | `reason` | string |
 
+## `route.attacked`
+
+The character was hit on the Route (ticks of a lasting effect are only counted, in route.visit): where, on the way or at the Mine, and the nearest monsters within 40 m (tid, level, distance_m, above_m), suspects and not proven attackers. At most one every 3 s. monsters_read false = the monster table could not be read. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `decision_id` | string |
+| `place` | string |
+| `x` | float |
+| `y` | float |
+| `z` | float |
+| `hp` | int |
+| `lost` | int |
+| `monsters_read` | bool |
+| `monsters_near` | int |
+| `monsters` | json |
+
+## `route.decision`
+
+Why this Mine: where the character was ([x, y, z]), the chosen Mine with its expected seconds, how many Mines of the Route were in each state (available, respawning, held = left alone for a while, danger = in a danger zone) and the nearest ones passed, each with its state and, when available, its expected seconds. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `decision_id` | string |
+| `from` | json |
+| `chosen` | json |
+| `counts` | json |
+| `nearest` | json |
+
 ## `route.evade`
 
-Attacked on the ground during a Route: the character flies up, hovers until the monster gives up (hover_s), then lands and goes back to the Mine. Component: `gathering`.
+Attacked on the ground during a Route: the character flies up, hovers until the monster gives up (hover_s), then lands and goes back to the Mine. reason: hit, cancelled (the hit ended the gather), low_hp or targeted (left before the hit). home: where its attackers live, near or far from the Mine, or unknown. back: it goes back to the same Mine (only without watch_monsters); false: given up. next_s: expected seconds of the best other Mine then (999: none). Component: `gathering`.
 
 | Field | Type |
 |---|---|
@@ -938,6 +968,10 @@ Attacked on the ground during a Route: the character flies up, hovers until the 
 | `hp` | int |
 | `lost` | int |
 | `evades` | int |
+| `reason` | string |
+| `home` | string |
+| `back` | bool |
+| `next_s` | float |
 
 ## `route.fallback`
 
@@ -949,9 +983,43 @@ The server's map list became unavailable or came back; patrol mode on or off. Co
 | `patrol` | bool |
 | `reason` | string |
 
+## `route.hide`
+
+A player who attacked before came back, or killed the character: it flies to a safe zone (x, z, distance_m away) and waits there 10 min. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `player` | uint |
+| `x` | float |
+| `z` | float |
+| `distance_m` | float |
+
+## `route.hide_ended`
+
+Out of the safe zone, mining again. reason: waited, or too_long (20 min since route.hide). Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `player` | uint |
+| `hidden_s` | int |
+| `reason` | string |
+
+## `route.memory_loaded`
+
+The Route Memory was read at start (result: loaded, missing or corrupt; the last two start empty). gathers and attacks are faded by age. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `result` | string |
+| `cells` | int |
+| `gathers` | float |
+| `attacks` | float |
+
 ## `route.mine_gone`
 
-A planned Mine was dropped: not there on arrival (not_there), taken by someone (taken) or not reached in time (unreachable). Component: `gathering`.
+A planned Mine was dropped: not there on arrival (not_there), taken by someone (taken), left to another player (rival) or not reached in time (unreachable). Component: `gathering`.
 
 | Field | Type |
 |---|---|
@@ -961,6 +1029,96 @@ A planned Mine was dropped: not there on arrival (not_there), taken by someone (
 | `x` | float |
 | `z` | float |
 | `reason` | string |
+
+## `route.mob_hit`
+
+A hit during a gather and what it did: cancelled it or not. tid: the monster kind that had the character as target, distance_m and home seen from the Mine; attackers > 1: whose hit it was cannot be told, not learned. kind: what the kind counts as now (unknown under 3 hits, harmless, cancels). Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `tid` | uint |
+| `lost` | int |
+| `cancelled` | bool |
+| `distance_m` | float |
+| `home` | string |
+| `attackers` | int |
+| `kind` | string |
+
+## `route.player_attack`
+
+Another player attacked the character: HP lost with it as their target and no monster after it. It leaves, and keeps 300 m from where that player was last seen for 15 min; never fights back. player: their id. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `player` | uint |
+| `distance_m` | float |
+| `hp` | int |
+| `lost` | int |
+| `x` | float |
+| `z` | float |
+
+## `route.player_avoided`
+
+Left the Mine because of a player who attacked before: struck = attacked now, close = they came in view, hunted = the same one came back (it hides, route.hide), place = the Mine ahead is where they were. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `player` | uint |
+| `distance_m` | float |
+| `reason` | string |
+| `phase` | string |
+
+## `route.risk_avoided`
+
+The Route Memory changed the Mine choice: the Mine chosen (tid, x, z) and the one that would have been chosen without it (passed_*). seconds = travel and gathering, extra_s = seconds expected lost to attacks per Mine at that place, passed_visits = faded visits behind its risk. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `tid` | uint |
+| `x` | float |
+| `z` | float |
+| `seconds` | float |
+| `risk_pct` | float |
+| `extra_s` | float |
+| `passed_tid` | uint |
+| `passed_x` | float |
+| `passed_z` | float |
+| `passed_seconds` | float |
+| `passed_risk_pct` | float |
+| `passed_extra_s` | float |
+| `passed_visits` | float |
+
+## `route.rival`
+
+A Mine left to another player: standing at it, or arriving before us. player_m: from the player to the Mine; player_s, our_s: seconds to it (0 when standing). The visit ends with reason rival. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `tid` | uint |
+| `x` | float |
+| `z` | float |
+| `kind` | string |
+| `player` | uint |
+| `player_m` | float |
+| `player_s` | float |
+| `our_m` | float |
+| `our_s` | float |
+
+## `route.rush`
+
+Accelerated flight switched on or off by the Route, as confirmed in memory, or not: refused = the state did not follow. reason: far (on), near, still, gathering, paused, evading, stopped, no_charge or server (it ended by itself), by_hand, refused. left_m: metres to the Mine; charge_s: what the flyer has left; used_s: charge burnt since it was switched on. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `on` | bool |
+| `reason` | string |
+| `left_m` | float |
+| `charge_s` | float |
+| `used_s` | float |
 
 ## `route.session_ended`
 
@@ -984,6 +1142,19 @@ A Route Session began (the Route started or resumed after a stop). Component: `g
 | `area_vertices` | int |
 | `waypoints` | int |
 
+## `route.stuck`
+
+On its way, yet in the same place for 30 s: the Daemon logs in again (at most every 10 min). held: the Client still had it in a gather it left. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `x` | float |
+| `z` | float |
+| `still_s` | int |
+| `held` | bool |
+| `phase` | string |
+
 ## `route.target_chosen`
 
 The planner chose the next Mine from the server's map list (remaining_s 0 = available now). Component: `gathering`.
@@ -998,6 +1169,33 @@ The planner chose the next Mine from the server's map list (remaining_s 0 = avai
 | `distance_m` | float |
 | `remaining_s` | int |
 | `available` | int |
+
+## `route.visit`
+
+One try of a chosen Mine, from the decision to its end. outcome: gathered, attacked, failed, gone, died, stopped, replaced (chosen anew on the way). available false = it was respawning when chosen, so the time holds a wait. moved_m: metres really flown or walked; travel_s until the gather approach began, gather_s from there; hits, ticks (of a lasting effect) and hp_lost over the whole visit; after attacked, reason is why it left (hit, cancelled, low_hp); challenges > 0 = the time holds a Challenge. Component: `gathering`.
+
+| Field | Type |
+|---|---|
+| `session_id` | string |
+| `decision_id` | string |
+| `tid` | uint |
+| `x` | float |
+| `z` | float |
+| `outcome` | string |
+| `reason` | string |
+| `available` | bool |
+| `from_x` | float |
+| `from_z` | float |
+| `distance_m` | float |
+| `moved_m` | float |
+| `expected_s` | float |
+| `total_s` | float |
+| `travel_s` | float |
+| `gather_s` | float |
+| `hits` | int |
+| `ticks` | int |
+| `hp_lost` | int |
+| `challenges` | int |
 
 ## `route.waypoint_reached`
 

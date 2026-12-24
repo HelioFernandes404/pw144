@@ -5,6 +5,36 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 ## [Unreleased]
 
 ### Added
+- `tcg refuel` (stones into the flyer worn); Payload verb `flyfuel`.
+- Route: leaves and avoids a player who attacks (`flee_players`, events `route.player_attack`, `route.player_avoided`); the same one again, or a
+  death by them: 10 min in a safe zone (`route.hide`, `route.hide_ended`).
+- Route: accelerated flight on long legs (`rush_min_m`, off by default; Payload verb `rush`, event `route.rush`).
+- Route: a Mine with a monster that cancels gathers living within 16 m costs more in the choice, by how its visits ended; it also leaves when HP
+  is under 1.5 times the last hit. `route-report` names the monsters. Fixed: a cancel whose hit was read later (HP comes once a second) was missed.
+- Route: the order of priority at a Mine is one pure function (`docs/design/route-decisions.md`), tested in every situation, and
+  random worlds test the engine. Fixed on the way: HP lost during a Challenge taken for a hit, a descent at low HP after it, a hit after the
+  gather's end taken for a cancel, the patrol going straight back to a Mine it had left, an unreadable Mine table taken for a gathered Mine,
+  neighbours of a guarded Mine preferred to a wait, no end to `hit_on_the_way` on one Mine.
+- `[route] watch_monsters` (off by default): leaves before the hit when a monster at the Mine targets the character, and
+  gives the Mine up; `route.evade` has home. The mob book (`runs/account-N/mob-book.json`) learns which kinds cancel a gather: hits of the
+  others are borne to the end; event `route.mob_hit`.
+- Fixed after a review of the Route (each with a test): struck by a player while waiting it stayed there; a pause or a lost map list ended the climb
+  away from monsters; an unreadable Mine table counted as a gathered Mine; the fatal hit was missing from `route.visit`; the search for a way round
+  ran on level ground too; `route-seed` could save half a memory; a cut `.pck` was read past its end; `booth-buy` checks the booth is still the same.
+- Route: a gather left while it runs is ended on the server first (Payload verb `cancelgather`), so the climb no longer stalls; 30 s in the
+  same place with somewhere to go: a new login (`route.stuck`).
+- `[route] yield_to_players` (off by default): a Mine another player stands at, or reaches first, is left to them at
+  once, and Mines near a recent loss weigh less for 3 min; event `route.rival`.
+- `[route] evade_hp`: a hit gives the Mine up only when it cancels the gather or leaves the HP at or under this part;
+  ticks of a lasting effect are borne. 0 (default): any loss of HP is an attack, as before.
+- Route telemetry: events `route.decision` (the chosen Mine, the nearer ones passed and why), `route.visit`
+  (time, way flown, damage and outcome of each try) and `route.attacked` (place and monsters near);
+  `scripts/route-report` turns the logs into a summary and a SQLite file.
+- Route Memory (`[route] route_memory`, off by default): attacks, Gatherings and their time per 60 m
+  cell, fading with age, weigh the Mine choice. `tcg route-seed` fills it from the event logs; events
+  `route.memory_loaded`, `route.risk_avoided`. Offline it predicts attacks but promises no more
+  Gatherings an hour (docs/design/phase-0.3.md).
+- The Route goes round buildings and rocks, or over them (`[world] obstacles`, off by default).
 - Auto Quest on the active Tasks only (`[quest] active_only = true`, `mode = "farm"`): the user
   accepts Tasks; Auto Quest does the objectives, nearest first, and the talks in the middle of a
   Task. The return that closes it is the user's, or with `hand_in = "auto"` its own: it flies to an
@@ -29,7 +59,7 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
   What spends gold, items or points has `--dry-run`.
 - Map obstacles (`[world] obstacles`, off by default): `tcg world-obstacles` reads the collision hulls
   of buildings and rocks ([re/notes/world-obstacles.md](re/notes/world-obstacles.md)); the flights of the
-  farm mode cruise over them and land beside a roof, then walk in. The Route does not use it yet.
+  farm mode cruise over them and land beside a roof, then walk in.
 - The mount (`[mount]`, off by default; [re/notes/pet.md](re/notes/pet.md)): `ride = true` takes ground trips of
   `min_m` (80) and more on it, and a trip that would fly goes by ground instead when the real route is faster
   than the flight with its climb and landing (`nav.ride_choice`); it gets off for a fight, an NPC, a takeoff or a

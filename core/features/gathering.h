@@ -10,8 +10,15 @@
 // stood within 6 m of it (re/notes/action-manager.md).
 #include "features/air_height.h"
 #include "features/air_path.h"
+#include "features/at_mine.h"
+#include "features/damage_ticks.h"
 #include "features/executor.h"
+#include "features/guards.h"
+#include "features/hostiles.h"
+#include "features/mob_book.h"
 #include "features/navigator.h"
+#include "features/rivals.h"
+#include "features/route_memory.h"
 #include "features/route_planner.h"
 #include "game/reader.h"
 #include "observability/event_bus.h"
@@ -21,6 +28,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace tcg::features {
@@ -74,6 +82,7 @@ struct RouteConfig {
   double rampMarginM = 5;    // over the ground on a diagonal climb, after descentNearM
   double descentNearM = 25;  // ...except this close to the Mine
   GroundHeight ground;       // set by the Daemon
+  bool flyAround = false;    // round a peak or a building when faster than over it (needs heights)
   std::int64_t landRetryMs = 5000;
   int landTries = 3;
   // Never land (the user's way, 2026-12-22): fly the whole Route; at a Mine the gather order itself
@@ -90,7 +99,13 @@ struct RouteConfig {
   // Attacked on the ground (HP dropped): fly up, hover evadeHoverMs, land, go back to the Mine.
   // 0 = off. After evadeMax evades on one Mine it is given up (not counted against it).
   std::int64_t evadeHoverMs = 0;
-  int evadeMax = 3;                       // 0: the first hit gives the Mine up at once, off to another
+  int evadeMax = 3;  // 0: the first hit gives the Mine up at once, off to another
+  // > 0: a hit gives the Mine up only when it cancelled the gather, or with HP at or under this part
+  // (the user's rule, 2026-12-23): ticks of a lasting effect and hits that leave the gather running
+  // are borne. 0: any loss of HP is an attack.
+  double evadeHp = 0;
+  std::int64_t cancelWindowMs = 1500;     // a gather that ended this soon after a hit was cancelled by it...
+  std::int64_t cancelConfirmMs = 800;     // ...when the Mine still stands this long after
   std::int64_t attackedHoldMs = 600'000;  // a Mine given up to its monsters stays out of the plan this long
   // What a flight costs, for the planner (measured on account 2, 2026-12-21: 341 m in 57 s, 95 m in 22 s).
   double flySpeedMps = 7;
@@ -99,6 +114,17 @@ struct RouteConfig {
   double flyGatherS = 17;      // coming down to the Mine and gathering it
   double climbSpeedMps = 7.5;  // with heights: up, along and down all fly at this speed (live, 2026-12-22)
   double gatherOnlyS = 10;     // with heights the way down is counted apart
+  // Count what each place cost before (attacks) in the Mine choice. memory set by the Daemon.
+  bool useMemory = false;
+  // Read the monsters (Guards): leave before the hit when one that cancels gathers targets us on the way down.
+  // The Mine is given up at once: waiting up there and trying again won 7 of 11, too few (user, 2026-12-23).
+  bool watchMonsters = false;
+  // Leave a Mine to the player who stands at it or gets there first, and prefer places without them.
+  bool yieldToPlayers = false;
+  // Leave when another player attacks, and keep away from that one for a while (Hostiles).
+  bool fleePlayers = false;
+  double rushMinM = 0;  // accelerated flight on legs from this long on (RushFlight); 0 = never
+  const RouteMemory* memory = nullptr;
   Navigator* nav = nullptr;
 };
 
@@ -111,11 +137,15 @@ struct WorldView {
   std::optional<game::Motion> motion;
   std::optional<int> hp;
   std::optional<int> maxHp;
+  std::optional<std::vector<game::OtherPlayer>> players = {};  // nullopt: not read this tick
+  std::optional<std::vector<game::Monster>> monsters = {};     // same
+  std::uint32_t selfId = 0;                                    // the character, as monsters' target; 0 unknown
+  float flySpeedMps = 0;                                       // now, accelerated or not; 0: not read
 };
 
 class GatheringEngine {
  public:
-  enum class Phase { Stopped, Paused, Planning, Traveling, Waiting, Approaching, Gathering, Patrolling, Evading };
+  enum class Phase { Stopped, Paused, Planning, Traveling, Waiting, Approaching, Gathering, Patrolling, Evading, Hiding };
 
   GatheringEngine(RouteConfig config, ActionExecutor& executor, observability::EventBus& bus, const platform::Clock& clock);
   GatheringEngine(const GatheringEngine&) = delete;  // the planner calls back into this object
@@ -130,13 +160,25 @@ class GatheringEngine {
   void tick(const WorldView& view);
 
   Phase phase() const { return phase_; }
+  // Metres to the Mine it flies to, until the gather begins; 0 otherwise.
+  double wayLeftM(const platform::Vec3& from) const;
   static const char* phaseName(Phase p);
   nlohmann::json status() const;
   int gathered() const { return totalGathered_; }
   int failed() const { return totalFailed_; }
   const RouteConfig& config() const { return c_; }
+  // True once after the character got stuck for good: the Daemon logs in again.
+  bool takeRelogRequest() { return std::exchange(relog_, false); }
   void setNavigator(Navigator* nav) { c_.nav = nav; }
-  void setGround(GroundHeight ground) { c_.ground = std::move(ground); }
+  void setMobBook(MobBook* book) { book_ = book; }
+  void setMemory(const RouteMemory* memory);  // nullptr: every place costs the same
+  // around: the heights include obstacles; fly round them when that is faster than over them.
+  // Where to wait out a player who hunts the character (game/safe_zones.h).
+  void setSafeZones(std::vector<Point2> zones) { safeZones_ = std::move(zones); }
+  void setGround(GroundHeight ground, bool around = false) {
+    c_.ground = std::move(ground);
+    c_.flyAround = around;
+  }
   // Trails and avoid zones changed on the Route UI: the next flight uses them.
   void setAirLayers(AirLayers air) { c_.air = std::move(air); }
   void setWaypoints(std::vector<platform::Vec3> waypoints) {
@@ -159,22 +201,38 @@ class GatheringEngine {
     std::int64_t progressMs = 0;
     std::int64_t actionEndMs = 0;  // the gather action ended (0 = running or never seen)
     int resumes = 0;
+    std::int64_t hitMs = 0;  // the last hit borne while gathering (0 = none)
+    int hitLost = 0;
+    bool hitJudged = true;  // the book has the last hit
+    // The same Mine again, after a pause or a wait: nothing measured before counts.
+    void again(std::int64_t nowMs) {
+      startedMs = nowMs;
+      gatherSends = resumes = 0;
+      seenGather = false;
+      bestDist = 1e9;
+      progressMs = actionEndMs = hitMs = 0;
+      hitJudged = true;
+    }
   };
 
+  // Why this Mine and not a nearer one, for the analysis (route.decision).
+  void logDecision(const game::HostState& host, const Plan& chosen, const std::vector<MapCandidate>& list);
   void plan(const game::HostState& host, const std::vector<MapCandidate>& list);
   void travel(const game::HostState& host, const std::vector<game::Mine>& mines, const std::vector<MapCandidate>& list);
   void wait(const game::HostState& host, const std::vector<game::Mine>& mines, const std::vector<MapCandidate>& list);
   void patrol(const game::HostState& host, const std::vector<game::Mine>& mines);
-  void approach(const game::HostState& host, const std::vector<game::Mine>& mines);
+  void approach(const game::HostState& host, const std::vector<game::Mine>& mines, const game::ActionState& action);
   void gather(const game::HostState& host, const std::vector<game::Mine>& mines, const game::ActionState& action);
   void beginGathering(const game::HostState& host, const game::Mine& mine, std::optional<MapKey> key);
   std::optional<game::Mine> nearbyMine(const game::HostState& host, const std::vector<game::Mine>& mines) const;
   const game::Mine* matchObject(const std::vector<game::Mine>& mines, const MapCandidate& c) const;
   void fail(const std::string& reason, bool countAgainstMine);
+  void loseTarget(const char* reason);  // to another player, as far as can be told
   void succeed();
   void afterAttempt();
   void exclude(const MapKey& key, std::int64_t forMs);
   std::set<MapKey> excluded() const;
+  std::set<MapKey> heldFrom(const std::vector<MapCandidate>& list) const;  // excluded, and those with a player at them
   void observeRespawns(const std::vector<MapCandidate>& list);
   void sendMove(const platform::Vec3& to, bool force);
   // A flight leg toward (x, z) when it is farther than flyMinM. true: the tick is handled (in the
@@ -192,12 +250,54 @@ class GatheringEngine {
   bool mustRise(const platform::Vec3& at, Point2 to) const;
   bool handleHit(const WorldView& view);
   void hitInFlight();
+  // What decideAtMine needs to know of the monsters.
+  AtMine lookAtMine(const Target& t) const;
+  // Before the gather runs, or after a hit cancelled it: carries decideAtMine out. true: it left.
+  bool leaveMine(const game::HostState& host, const std::vector<game::Mine>& mines);
+  // The worst kind among those that target us at the Mine (one that cancels is enough).
+  MobBook::Kind attackersKind(const Target& t, std::int64_t withinMs) const;
+  // What the last hit did to the gather, into the book.
+  void judgeHit(bool cancelled);
+  double nextMineSeconds(const game::HostState& host) const;  // the best other Mine; 1e9 without one
+  void giveUpMine();
   bool descendToMine(const game::HostState& host, const std::vector<game::Mine>& mines, const MapCandidate& m);
   double travelSeconds(Point2 from, Point2 to) const;
-  void evade(const game::HostState& host, int hp, int lost);
+  void evade(const game::HostState& host, int hp, int lost, const char* reason);
+  // Whether a loss of HP can be borne (evadeHp): the gather goes on.
+  bool bear(const WorldView& view, int lost);
+  // The gather ended right after a hit and the Mine still stands: the hit cancelled it.
+  bool cancelledByHit(const Target& t) const;
+  std::vector<AirPoint> course(Point2 from, Point2 to) const;
+  double secondsTo(const game::HostState& host, Point2 at, std::optional<double> y) const;
+  std::optional<Rivals::Rival> rivalAt(const game::HostState& host, const std::vector<game::Mine>& mines, const MapCandidate& m,
+                                       bool arriving) const;
+  // Another player has the Mine: it is left to them. arriving: also who only gets there first.
+  bool yieldMine(const game::HostState& host, const std::vector<game::Mine>& mines, const MapCandidate& m, bool arriving);
+  // A player attacks, or one who did comes near: away from here. true: the tick is over.
+  bool fleePlayers(const WorldView& view);
+  void leaveToHostile(const game::HostState& host, std::optional<std::uint32_t> hunter);
+  void hide(const game::HostState& host, std::uint32_t from);
+  void hiding(const game::HostState& host);
+  // Leaving a player: off sideways at once, not up first (hit again so, 2026-12-23 19:06).
+  bool running() const { return clock_.monoMs() - runMs_ < c_.calmMs; }
+  void riseHere(const game::HostState& host);  // straight up over the spot, hover, come down
+  void noteGuards();                           // which monsters live beside which Mines, into the book
+  // At evade_hp or less, or the next hit like this one could kill.
+  bool tooHurt(int hp, int maxHp, int lost) const;
+  void lostToPlayer(double x, double z) {
+    if (c_.yieldToPlayers) rivals_.lostAt({x, z}, clock_.monoMs());
+  }
+  void reportPassed(const Plan& p, const Plan::Passed& passed);
   void evading(const game::HostState& host);
+  // Before going down to the Mine (first time, or after a pause): too hurt. true: given up.
+  bool tooHurtToDescend();
+  // The Client still holds the character in a gather it has left: no flight moves it until the server is told
+  // (climb_stalled, 119 of 127 right after an attack). true: wait for it.
+  bool heldByGather(const game::ActionState& action);
+  // On its way, yet in the same place for 30 s: only a new login frees it (2026-12-23 19:29).
+  void watchStuck(const platform::Vec3& at);
   const std::vector<game::Mine>* minesFor(const WorldView& view);
-  Phase idlePhase() const { return patrolMode_ ? Phase::Patrolling : Phase::Planning; }
+  Phase idlePhase() const { return hide_ ? Phase::Hiding : patrolMode_ ? Phase::Patrolling : Phase::Planning; }
 
   RouteConfig c_;
   PlannerConfig planner_;
@@ -214,6 +314,7 @@ class GatheringEngine {
   int totalGathered_ = 0, totalFailed_ = 0;
 
   std::optional<game::Motion> motion_;
+  float flySpeedMps_ = 0;
   double hostY_ = 0;
   std::int64_t lastHitMs_ = -1'000'000;
   bool recovering_ = false;  // HP too low to go down
@@ -227,6 +328,29 @@ class GatheringEngine {
   std::int64_t airSinceMs_ = 0;
   std::int64_t noFlyUntilMs_ = 0;
   std::optional<int> lastHp_;
+  DamageTicks ticks_;
+  Rivals rivals_;
+  Hostiles hostiles_;
+  struct Hide {
+    std::uint32_t from = 0;
+    Point2 at;
+    std::int64_t startMs = 0, arrivedMs = 0;
+  };
+  std::vector<Point2> safeZones_;
+  std::optional<Hide> hide_;
+  std::optional<std::uint32_t> killer_;  // hide from it once alive again
+  bool riseAgain_ = false;               // a pause cut the climb away from the monsters: start it again
+  std::int64_t runMs_ = -1'000'000;
+  Guards guards_;
+  MobBook ownBook_;
+  MobBook* book_ = &ownBook_;
+  std::int64_t guardsNotedMs_ = -1'000'000;
+  const std::vector<MapCandidate>* list_ = nullptr;  // this tick's; not to be used outside one
+  std::int64_t heldMs_ = 0, letGoMs_ = 0;            // held by a gather it left, since; last order to end it
+  std::int64_t gatheredMs_ = -1'000'000;
+  platform::Vec3 stuckAt_{};
+  std::int64_t stuckForMs_ = 0, stuckTickMs_ = 0, relogMs_ = -1'000'000;
+  bool relog_ = false;
   int evades_ = 0;  // on the current Mine
   Phase evadeFrom_ = Phase::Planning;
   std::optional<Plan> plan_;
@@ -245,10 +369,12 @@ class GatheringEngine {
   std::map<std::uint32_t, int> failures_;            // object id -> failures
   std::map<std::uint32_t, std::int64_t> skipUntil_;  // object id -> mono ms
   std::map<MapKey, std::int64_t> excludedUntil_;     // map entry -> mono ms
+  std::map<MapKey, int> turnedBack_;                 // hits on the way down to it, until gathered or held
   std::map<MapKey, std::int64_t> gatheredAt_;        // awaiting its respawn deadline
   std::vector<game::Mine> lastMines_;
   std::int64_t lastMinesMs_ = 0;
-  std::uint64_t attemptSeq_ = 0;
+  bool minesKnown_ = true;  // false: the table has been unreadable for a while, an absent Mine proves nothing
+  std::uint64_t attemptSeq_ = 0, decisionSeq_ = 0;
 };
 
 }  // namespace tcg::features

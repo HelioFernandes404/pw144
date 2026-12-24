@@ -106,6 +106,7 @@ TEST_CASE("repository profile for Account 2: level-60 Route by air, TK kept") {
   CHECK(c.mode == config::AccountConfig::Mode::Gather);
   CHECK(c.route.mineTids == std::set<std::uint32_t>{3077, 3082, 3087, 3092});
   CHECK(c.route.flyMinM == 30);
+  CHECK_FALSE(c.route.useMemory);  // off unless asked for
   CHECK(c.route.flyAltitudeM == 60);
   CHECK(c.tk.tiers.contains("70-74"));
 }
@@ -126,6 +127,14 @@ TEST_CASE("config: Route trails (with optional heights) and avoid zones") {
   CHECK(c.route.air.trails[0][1].alt == 120);
   CHECK(c.route.air.avoid.size() == 1);
   CHECK_THROWS(config::loadAccount(write(std::string(kBase) + "avoid = [[[1, 1], [2, 1]]]\n"), "/r"));
+}
+
+TEST_CASE("config: rush_min_m is off by default and needs a Route that stays in the air") {
+  CHECK(config::loadAccount(write(kBase), "/r").route.rushMinM == 0);
+  const std::string air = std::string(kBase) + "fly_min_m = 30\nstay_airborne = true\n";
+  CHECK(config::loadAccount(write(air + "rush_min_m = 200\n"), "/r").route.rushMinM == 200);
+  CHECK_THROWS(config::loadAccount(write(air + "rush_min_m = 20\n"), "/r"));
+  CHECK_THROWS(config::loadAccount(write(std::string(kBase) + "rush_min_m = 200\n"), "/r"));
 }
 
 TEST_CASE("[mount]: off by default, strict") {

@@ -108,6 +108,10 @@ void runOne() {
     ok = tcg::payload::setStatusPoints(std::atoi(arg(2)), std::atoi(arg(3)), std::atoi(arg(4)), std::atoi(arg(5)), error);
   else if (verb == "sit" || verb == "stand")
     ok = tcg::payload::sit(verb == "sit", error);
+  else if (verb == "cancelgather")
+    ok = tcg::payload::cancelGather(error);
+  else if (verb == "rush" && f.size() >= 3)
+    ok = tcg::payload::rushFly(std::atoi(arg(2)) != 0, error);
   else if (verb == "pickup" && f.size() >= 3)
     ok = tcg::payload::pickup(static_cast<int>(std::strtoul(arg(2), nullptr, 0)), error);
   else if (verb == "market" && f.size() >= 4) {
@@ -168,6 +172,8 @@ void runOne() {
   else if (verb == "stone" && f.size() >= 5)  // <pack slot> <item tid> <waypoint id>
     ok = tcg::payload::stoneTeleport(std::atoi(arg(2)), static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)),
                                      static_cast<std::uint32_t>(std::strtoul(arg(4), nullptr, 0)), error);
+  else if (verb == "flyfuel" && f.size() >= 4)  // flyfuel <pack slot> <count>
+    ok = tcg::payload::flyFuel(std::atoi(arg(2)), static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)), error);
   else if (verb == "npchello" && f.size() >= 3)
     ok = tcg::payload::npcHello(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
   else if (verb == "taskaccept" && f.size() >= 3)

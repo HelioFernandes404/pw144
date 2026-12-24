@@ -3,6 +3,7 @@
 #include "game/reader.h"
 
 #include <cstdint>
+#include <optional>
 #include <set>
 #include <vector>
 
@@ -20,5 +21,11 @@ struct BoothSale {
 // that tid until the wanted count is met. A stack is never sold twice.
 std::vector<BoothSale> planBoothSale(const game::Booth& booth, const std::vector<game::InventoryItem>& pack,
                                      const std::set<std::uint32_t>& only);
+
+struct BoothBuy {
+  int boothSlot = 0, count = 0, price = 0;  // price per unit
+};
+// The cheapest stack of tid on sale at up to maxPrice a unit that holds count of them, with the money for all: count or nothing.
+std::optional<BoothBuy> planBoothBuy(const game::Booth& booth, std::uint32_t tid, int count, int maxPrice, std::int64_t money);
 
 }  // namespace tcg::features

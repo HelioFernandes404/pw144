@@ -26,6 +26,8 @@ bool mount(int slot, std::string& error);
 bool dismount(std::string& error);
 // C2S 0x16: spend attribute points (validated against host unspent points first).
 bool sit(bool down, std::string& error);
+// Accelerated flight on or off (C2S 0x5a), only while flying and not already so.
+bool rushFly(bool on, std::string& error);
 bool reviveInTown(std::string& error);
 // Quests (re/notes/quests.md): NPC hello, then accept / return a task at that NPC.
 // Party packets (re/notes/party.md).
@@ -82,5 +84,9 @@ bool npcSell(std::uint32_t tid, int slot, int count, int price, std::string& err
 bool pvpMode(bool on, std::string& error);
 // Teleport stone in pack slot `slot` to an activated waypoint (re/notes/quest-awards.md).
 bool stoneTeleport(int slot, std::uint32_t tid, std::uint32_t waypoint, std::string& error);
+// End the gather under way.
+bool cancelGather(std::string& error);
+// Put count element stones of a pack slot into the flyer worn.
+bool flyFuel(int packSlot, std::uint32_t count, std::string& error);
 
 }  // namespace tcg::payload

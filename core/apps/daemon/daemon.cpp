@@ -181,6 +181,7 @@ int run(const Options& o, const std::atomic<bool>& stop) {
     if (hostMonitor.takeRelogRequest()) session.requestRelog("still dead after revive attempts");
     watch->phase("activity");
     activity->tick(world, t);
+    if (activity->takeRelogRequest()) session.requestRelog("stuck on the Route");
     watch->phase("log");
 
     logs.tick(world, status);

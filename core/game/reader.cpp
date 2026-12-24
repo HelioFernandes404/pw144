@@ -189,7 +189,7 @@ std::optional<std::vector<OtherPlayer>> GameReader::players(const HostState& h) 
       auto id = m_.u32(*obj + off::else_player::id);
       auto pos = m_.vec3(*obj + off::world_object::position);
       if (!id || !pos || *id != *key || std::isnan(pos->x)) continue;
-      out.push_back(OtherPlayer{*id, *pos});
+      out.push_back(OtherPlayer{*id, *pos, m_.u32(*obj + off::else_player::selected_target).value_or(0)});
     }
   }
   return out;
@@ -255,6 +255,25 @@ std::optional<Vitals> GameReader::vitals(const HostState& host) const {
   if (!hp || !maxHp || !mp || !maxMp || !state) return std::nullopt;
   if (*maxHp <= 0 || *hp < 0 || *hp > *maxHp) return std::nullopt;  // layout changed
   return Vitals{*hp, *maxHp, *mp, *maxMp, (*state & hv::dead_bit) != 0, (*state & hv::sitting_bit) != 0};
+}
+
+std::optional<RushFly> GameReader::rushFly(const HostState& h) const {
+  constexpr std::uint32_t kFlyerSlot = 12, kFlying = 0x10;
+  auto state = m_.u32(h.host + hv::state);
+  auto on = m_.get<std::uint8_t>(h.host + off::host::rush_fly);
+  auto speed = m_.get<float>(h.host + off::host::fly_speed);
+  auto cooldown = m_.get<std::int32_t>(h.host + off::host::rush_cooldown);
+  auto pack = m_.u32(h.host + off::host::equip_pack);
+  if (!state || !on || !speed || !cooldown || !pack || !*pack || m_.u32(*pack) != hv::pack_vtable) return std::nullopt;
+  auto items = m_.u32(*pack + hv::pack_items);
+  auto size = m_.get<std::int32_t>(*pack + hv::pack_size);
+  if (!items || !*items || !size || *size <= static_cast<std::int32_t>(kFlyerSlot)) return std::nullopt;
+  auto flyer = m_.u32(*items + 4 * kFlyerSlot);
+  if (!flyer || !*flyer) return std::nullopt;
+  auto charge = m_.get<std::int32_t>(*flyer + off::item::fly_charge_ms);
+  auto most = m_.get<std::int32_t>(*flyer + off::item::fly_charge_max);
+  if (!charge || !most || *most <= 0) return std::nullopt;
+  return RushFly{(*state & kFlying) != 0, *on != 0, *speed, *cooldown, *charge, *most};
 }
 
 std::optional<InventorySpace> GameReader::inventory(const HostState& host) const {
