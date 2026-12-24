@@ -104,6 +104,41 @@ TEST_CASE("obstacles: the grid keeps the highest top, thin walls too, and round 
   CHECK_FALSE(game::ObstacleMap::load(path));
 }
 
+TEST_CASE("obstacles: the solids give every floor, and the wall on a straight line") {
+  game::HullMap m;
+  auto add = [&](const float (&lo)[3], const float (&hi)[3]) {
+    for (auto& h : game::parseModelHulls(model(lo, hi))) m.add(std::move(h));
+  };
+  add({0, 200, 0}, {20, 201, 20});      // floor
+  add({0, 210, 0}, {20, 211, 20});      // deck
+  add({0, 211, 0}, {20, 212, 20});      // touches the deck: one solid
+  add({60, 200, -50}, {61, 220, 200});  // a wall over the edge of a block
+  auto check = [](const game::HullMap& w) {
+    auto l = w.levels(5, 5);
+    REQUIRE(l.size() == 2);
+    CHECK(l[0].top == Catch::Approx(201));
+    CHECK(l[1].bottom == Catch::Approx(210));
+    CHECK(l[1].top == Catch::Approx(212));
+    CHECK(w.levels(40, 5).empty());
+    CHECK(w.levels(1e9F, 0).empty());
+    CHECK(w.hit({5, 205, 5}, {100, 205, 5}).value_or(0) == Catch::Approx(55));
+    CHECK(w.hit({5, 205, 100}, {100, 205, 100}).value_or(0) == Catch::Approx(55));
+    CHECK_FALSE(w.hit({5, 230, 5}, {100, 230, 5}));                          // over the wall
+    CHECK_FALSE(w.hit({5, 205, 5}, {50, 205, 5}));                           // under the deck, before the wall
+    CHECK(w.hit({5, 205, 5}, {5, 230, 5}).value_or(0) == Catch::Approx(5));  // straight up: the deck
+  };
+  check(m);
+  auto path = std::filesystem::temp_directory_path() / ("tcg-solids-" + std::to_string(::getpid()) + ".bin");
+  REQUIRE(m.save(path));
+  auto back = game::HullMap::open(path);
+  REQUIRE(back);
+  check(*back);
+  std::filesystem::resize_file(path, std::filesystem::file_size(path) - 5);
+  CHECK_FALSE(game::HullMap::open(path));
+  std::filesystem::remove(path);
+  CHECK_FALSE(game::HullMap::open(path));
+}
+
 TEST_CASE("flight: round a tower when faster than over it, over it when not") {
   auto ground = features::withObstacles(flat, tower);
   CHECK(ground(100, 0) == 300.0F);

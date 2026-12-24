@@ -291,6 +291,34 @@ class Wings(Case):
         self.assertTrue(c.said("on foot by the Daemon"))
         self.assertEqual(c.verbs("fly"), [])
 
+    def test_sees_the_wall_before_walking_into_it(self):
+        c = self.flyer()
+        c.q.walls_between, walked = (lambda start, goals: [True] * len(goals)), []
+        c.q.go = lambda p, near, *x, **kw: walked.append(c.said("on foot by the Daemon")) or math.dist(p, (c.x, c.z)) <= near
+        self.assertTrue(c.q.reach((60.0, 0.0), 3))
+        self.assertTrue(c.said("a wall on the straight way"))
+        self.assertTrue(walked[0])  # no straight try before the way round
+
+    def test_lands_on_the_side_that_sees_the_goal(self):
+        c = self.flyer()
+        c.q.GROUND[0.0, 0.0] = 200
+        c.q.BUILDINGS.top = lambda x, z: 230 if math.hypot(x, z) < 8 else None
+        first = c.q.beside((0.0, 0.0))
+        c.q.walls_between = lambda start, goals: [g[0] > -5 for g in goals]  # the only door looks west
+        self.assertGreater(first[0], 0)
+        self.assertLess(c.q.beside((0.0, 0.0))[0], -5)
+        c.q.walls_between = lambda start, goals: [True] * len(goals)
+        self.assertEqual(c.q.beside((0.0, 0.0)), first)  # none sees it: as before
+
+    def test_what_bars_the_line_is_told_from_the_counter_of_an_npc(self):
+        c = self.flyer()
+        c.q.SOLIDS = c.q.ROOT  # exists
+        c.q.cli = lambda *args: {"points": [{"hit_m": None}, {"hit_m": 10.6}, {"hit_m": 48.5}, {"hit_m": None}]}
+        goal = (50.0, 200.0, 0.0)
+        self.assertEqual(c.q.walls_between((0.0, 200.0, 0.0), [goal] * 3), [True, False, False])
+        c.q.cli = lambda *args: {"error": "no solids file"}
+        self.assertEqual(c.q.walls_between((0.0, 200.0, 0.0), [goal]), [False])
+
     def test_hands_in_to_the_npc_beside_a_waypoint(self):
         c = self.flyer(("Vila", 2000, 0))
         c.q.SPAWNS[TAKER] = [(-600.0, 0.0), (2010.0, 0.0)]

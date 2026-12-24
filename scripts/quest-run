@@ -653,6 +653,22 @@ class Buildings:
 
 
 BUILDINGS = Buildings(ROOT / "runs/shared/obstacles-world.bin")
+SOLIDS = ROOT / "runs/shared/solids-world.bin"
+
+
+def walls_between(start, goals):
+    """For each goal (x, y, z): does a wall or a rock cut the straight line to it at chest height? By the whole solids of
+    the map (`tcg probe`), so a deck above or a floor below does not count. All False without the file."""
+    def chest(p):
+        return f"{p[0]:.2f},{p[1] + 1.5:.2f},{p[2]:.2f}"
+
+    if not goals or not SOLIDS.exists():
+        return [False] * len(goals)
+    points = cli("probe", chest(start), *map(chest, goals)).get("points", [])[1:]
+    if len(points) != len(goals):
+        return [False] * len(goals)
+    # the last 3 m may be the counter an NPC stands behind: talking range
+    return [h["hit_m"] is not None and h["hit_m"] < math.dist(start, g) - 3 for h, g in zip(points, goals)]
 
 
 def surface(p, top):
@@ -726,14 +742,17 @@ def beside(p):
     """Goal under a roof: the nearest place around it with no building by the map, not one that led nowhere."""
     if p not in GROUND or (BUILDINGS.top(*p) or -math.inf) < GROUND[p] + 5:
         return None
+    found = []
     for r in (12, 18, 26, 34, 44, 56, 70):
         for k in (0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15):  # each try from another side
             q = (p[0] + r * math.cos(k * math.pi / 8), p[1] + r * math.sin(k * math.pi / 8))
             if any(math.dist(q, b) < 9 for b in DEAD_ENDS):
                 continue
             if all((BUILDINGS.top(q[0] + dx, q[1] + dz) or -math.inf) < GROUND[p] + 4 for dx in (-3, 0, 3) for dz in (-3, 0, 3)):
-                return q
-    return None
+                found.append(q)
+    y = GROUND[p]
+    walls = walls_between((p[0], y, p[1]), [(q[0], y, q[1]) for q in found])
+    return next((q for q, wall in zip(found, walls) if not wall), found[0] if found else None)  # one that sees the goal: the door side
 
 
 DEAD_ENDS = []  # landings from which the way in was walled
@@ -1088,6 +1107,13 @@ def reach(p, near):
         fly(q or p)
         if q and not go(p, near):
             DEAD_ENDS.append(q)
+    s = state()
+    if not a.walk and near < math.dist(p, here(s)) <= 90 and s["motion"]["env"] == 0:
+        x, y, z = s["position"]
+        if walls_between((x, y, z), [(p[0], GROUND.get(p, y), p[1])])[0]:
+            log("a wall on the straight way to", spot(p))
+            if on_foot(p) and go(p, near):
+                return True
     if go(p, near) or (state()["motion"]["env"] == 1 and not cliff(p) and math.dist(p, here(state())) <= 6.5):
         return True
     if not a.walk and math.dist(p, here(state())) <= 200 and on_foot(p) and go(p, near):
