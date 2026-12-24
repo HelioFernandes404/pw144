@@ -582,6 +582,21 @@ class Play(Case):
         c.play(7)
         self.assertEqual((c.active, c.finished), ({}, []))
 
+    def test_a_place_is_left_once_its_step_closes(self):
+        """A step that covers a city closes at its edge, far from the point it was sent to."""
+        self.w.quest(7, GIVER, step(8, 4), step(9, 3, TAKER))
+        c = self.char()
+        c.active[7] = {"at": 0, "killed": {}}
+        c.q.site, c.q.inside = lambda *a: (900.0, 0.0, -100.0, 1100.0, 500.0, 100.0), lambda box: ((1000.0, 0.0), 250.0)
+        self.w.clock.hooks.append(lambda dt: c.x > 100 and 7 in c.active and c.active[7]["at"] == 0 and c.active[7].update(at=1))
+        far = []
+        self.w.clock.hooks.append(lambda dt: far.append(c.x))
+        c.play(7)
+        self.assertTrue(c.said("step 8 closed on the way"))
+        self.assertLess(max(far), 400)
+        self.assertIn(7, c.finished)
+        self.assertIsNone(c.q.CLOSES[0])
+
     def test_a_repeatable_quest_of_the_queue_is_played_once(self):
         """It never enters the finished list, so it stays first in the queue."""
         self.w.quest(7, GIVER, step(8, 3, TAKER), again=True)
@@ -816,6 +831,15 @@ class Collect(Case):
         self.collect(c)
         self.assertEqual((c.x, c.verbs("gather")), (have, []))
 
+    def test_several_of_the_item_one_from_each_plant(self):
+        c = self.gatherer((6769, 60, 0), (6769, 120, 0))
+        c.q.SPAWNS[6769] = [(60, 0), (120, 0)]
+        c.q.wanted = lambda *a: [5367] if c.bag(5367) < 2 else []
+        t0 = c.clock.time()
+        self.collect(c)
+        self.assertEqual(c.bag(5367), 2)
+        self.assertLess(c.clock.time() - t0, 150)
+
     def test_a_second_round(self):
         c = self.gatherer()
         t0 = self.w.clock.now
@@ -970,7 +994,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("a partner that gave up is waited for", 'root not in h["open"]', "False", Partner, "test_no_use_waiting"),
     ("no help with the partner's count", 'if near and why and h.get("quest")', 'if False and h.get("quest")', Partner, "test_helps_with_the_partner_s_monsters"),
     ("the wrong race's plant", "PLANTS = {1935: 6768, 1936: 6769", "PLANTS = {1935: 6768, 1936: 6768", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
-    ("the gather is left after 25 s", "wait(lambda _: have(), 45)", "wait(lambda _: have(), 25)", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
+    ("the gather is left after 25 s", "bag(item) > had, 45)", "bag(item) > had, 25)", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
     ("one round over the places", "for q in places * 2:", "for q in places:", Collect, "test_a_second_round"),
     ("boxes with a full bag", '["free"] < 6', '["free"] < 1', Boxes, "test_needs_six_free_slots"),
     ("the rest to STR", 'payload("points", vit, 0, st, ag)', 'payload("points", 0, 0, st + vit, ag)', Gear, "test_points_to_what_the_gear_needs_and_the_rest_vit"),

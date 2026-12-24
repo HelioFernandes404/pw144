@@ -553,6 +553,20 @@ def settle():
             last, since = at, time.time()
 
 
+class Closed(Exception):
+    """The step closed on the way to its place."""
+
+
+CLOSES = [None, 0.0]  # says that the step is over, while on the way to a place that closes it; last asked
+
+
+def closed():
+    if CLOSES[0] and time.time() - CLOSES[1] > 2:
+        CLOSES[1] = time.time()
+        return CLOSES[0]()
+    return False
+
+
 def go(p, near, hunting=None, flying=False, seconds=None):
     """Moves to p; True within `near` metres (or, hunting, once a wanted monster is close)."""
     s = state()
@@ -564,6 +578,8 @@ def go(p, near, hunting=None, flying=False, seconds=None):
         at, v = here(s), s["vitals"]
         if math.dist(at, p) <= near:
             return True
+        if closed():
+            raise Closed
         close = (close or time.time()) if math.dist(at, p) < 7 else 0
         if close and time.time() - close > EDGE and not hunting and not flying and not cliff(p):
             return True  # something bars the last metres and it paces along it: talking range
@@ -908,6 +924,9 @@ def ride(p, again=False, patience=40):
         nap(1.5, 0.3)
         s = state()  # raises on death
         q, v = here(s), s["vitals"]
+        if closed():
+            D.ask("job.stop", "ok")
+            raise Closed
         if math.dist(p, q) < best - 2:
             best, closer = math.dist(p, q), time.time()
         if not a.walk and best <= 40 and time.time() - closer > 20:  # paced 3 minutes 19 m from the NPC of 20577 (2026-12-23)
@@ -1085,7 +1104,7 @@ def on_foot(p):
     """The Daemon's walk round what the straight line runs into: a stone before a gate between walls, no sky to fly (472,262, 2026-12-23)."""
     if state()["motion"]["env"] != 0 or not D.ask("job.start", "job", kind="go", x=p[0], z=p[1], walk=True).get("job"):
         return False
-    wait(lambda _: STOP.exists() or (D.ask("job.status", "job").get("job") or {}).get("state") not in ("running", "paused"), 25 + math.dist(p, here(state())) / 2)
+    wait(lambda _: STOP.exists() or closed() or (D.ask("job.status", "job").get("job") or {}).get("state") not in ("running", "paused"), 25 + math.dist(p, here(state())) / 2)
     done = (D.ask("job.status", "job").get("job") or {}).get("state") == "done"
     D.ask("job.stop", "ok")
     log("on foot by the Daemon to", spot(p), "- arrived" if done else "- NOT done")
@@ -1685,7 +1704,7 @@ AREAS = {5367: ("Rio da Alegria, west bank (precinct.clt)", [(x * 10 - 4000, z *
 GROUND[(-1190, -1470)] = 223  # plant 6768 "Celestial", seen there on 2026-12-22
 # Step -> its own plant (elements.data, task fields at +0x1b8): each race of "O Equilíbrio Celestial" has another one; the WBs
 # were sent to the EP's (2026-12-23): 1935 EA/EP, 1936 humans, 1937 Selvagens (Praia dos Pardais). Places: coord_data.
-PLANTS = {1935: 6768, 1936: 6769, 1937: 6767}
+PLANTS = {1935: 6768, 1936: 6769, 1937: 6767, 20606: 25740}  # 20606: five crystals under the sea
 COMMON = {int(line.split("\t")[0]) for line in (ROOT / "core/game/data/mines.tsv").read_text().splitlines() if line[:1].isdigit()}
 
 
@@ -1764,7 +1783,9 @@ def collect(root, step, until):
             payload("gather", struct.unpack("<i", struct.pack("<I", key))[0])
             # 30 s for these plants (elements.data +0x58): 25 s left just before the end (2026-12-23)
             HOLD[0] = time.time() + 45  # two of these are the 90 s of the stall watch
-            if wait(lambda _: have(), 45):
+            had = bag(item)
+            wait(lambda _: have() or bag(item) > had, 45)  # one of five in the bag: on to the next plant
+            if have():
                 log("got item", item, "from", tid, "at", spot((x, z)))
                 return
     raise Skip(f"item {item} not found; seen {tried}")
@@ -2389,8 +2410,18 @@ def play(root, choice, d):
                 continue
             goal, y = inside(box)
             log("going to the place of step", step, spot(goal), "height", round(y))
-            GROUND[goal] = y
-            if not reach(goal, 3) and not gone():
+            if box[4] - box[1] < 100:  # the cities of 20584 are any height: 0 there made every floor a roof (2026-12-23)
+                GROUND[goal] = y
+            CLOSES[:] = gone, time.time()
+            try:
+                reached = reach(goal, 3)
+            except Closed:  # a whole city: closed at its edge, and it went on 90 s for a point behind a wall (20590, 2026-12-23)
+                reached = True
+                payload("stop")
+                log("step", step, "closed on the way")
+            finally:
+                CLOSES[0] = None
+            if not reached and not gone():
                 raise Skip(f"place of step {step} not reached")
             if not wait(lambda _: gone(), 40):
                 raise Skip(f"step {step} does not close at {spot(goal)}")
