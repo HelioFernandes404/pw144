@@ -88,3 +88,9 @@ Vocabulary: [GLOSSARY.md](GLOSSARY.md). History: [CHANGELOG.md](CHANGELOG.md).
   server; names and game data belong to their owners.
 - Automation breaks the rules of most game servers and can get an account banned. This is published to be read and
   studied, not as a service or a ready-made bot.
+
+## License
+
+[MIT](LICENSE) for this project's own code and documentation. It does not cover the game's scripts and data in
+`reference/` and `re/data/`, which belong to the game's owners, nor the libraries in `third_party/`, which keep their
+own licenses.
