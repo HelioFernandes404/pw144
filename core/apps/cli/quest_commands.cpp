@@ -49,6 +49,13 @@ json withFlags(const Args& a, json req) {
 
 json errand(const Args& a) { return withFlags(a, {{"type", "job.start"}, {"kind", a.positional[1]}, {"task", task(a)}}); }
 
+json event(const Args& a) {
+  json req{{"type", "job.start"}, {"kind", "event"}, {"task", task(a)}, {"cycles", number(a.flag("cycles", "0"), "--cycles")}};
+  if (auto at = a.flag("at", ""); !at.empty()) req["at"] = json::parse("[" + at + "]");
+  if (auto pick = a.flag("pick", ""); !pick.empty()) req["pick"] = pick;
+  return req;
+}
+
 json suggest(const Args& a) {
   json req{{"type", "quest.suggest"}};
   for (const auto& [flag, key] :
@@ -83,6 +90,7 @@ const std::map<std::string, Verb>& verbs() {
       {"accept", errand},
       {"deliver", errand},
       {"do", errand},
+      {"event", event},
       {"goto", [](const Args& a) { return withFlags(a, {{"type", "job.start"}, {"kind", "go"}, {"task", task(a)}}); }},
       {"rewards", [](const Args& a) { return json{{"type", "quest.rewards"}, {"task", task(a)}}; }},
       {"why", [](const Args& a) { return json{{"type", "quest.why"}, {"task", task(a)}}; }},

@@ -175,6 +175,15 @@ The executor rejected or failed a command. Component: `executor`.
 | `command` | string |
 | `error` | string |
 
+## `farm.amulet_worn`
+
+The HP or MP amulet ran out and another one of the bag was put on. Component: `farm`.
+
+| Field | Type |
+|---|---|
+| `slot` | int |
+| `tid` | int |
+
 ## `farm.died`
 
 The character died while Auto Farm; it revives in town, meditates and walks back (stops at max_deaths in a row). Component: `farm`.
@@ -785,6 +794,32 @@ A trip on foot arrived; the way since its start or last stuck is kept as a trail
 | `points` | int |
 | `x` | float |
 | `z` | float |
+
+## `public_quest.cycle`
+
+A cycle of the public quest ended: contribution, rank in the class and what reached the bag (json). Component: `job`.
+
+| Field | Type |
+|---|---|
+| `task` | int |
+| `cycle` | int |
+| `duration_s` | int |
+| `points` | int |
+| `class_rank` | int |
+| `gained` | string |
+
+## `public_quest.stage`
+
+The public quest the character is in went to another stage (tcg quest event). Component: `job`.
+
+| Field | Type |
+|---|---|
+| `task` | int |
+| `stage` | int |
+| `name` | string |
+| `doing` | string |
+| `points` | int |
+| `class_rank` | int |
 
 ## `quest.accepted`
 

@@ -120,6 +120,12 @@ export interface ExecutorCommandFailed {
   error: string;
 }
 
+/** The HP or MP amulet ran out and another one of the bag was put on. */
+export interface FarmAmuletWorn {
+  slot: number;
+  tid: number;
+}
+
 /** The character died while Auto Farm; it revives in town, meditates and walks back (stops at max_deaths in a row). */
 export interface FarmDied {
   deaths_in_row: number;
@@ -552,6 +558,26 @@ export interface NavTrailLearned {
   points: number;
   x: number;
   z: number;
+}
+
+/** A cycle of the public quest ended: contribution, rank in the class and what reached the bag (json). */
+export interface PublicQuestCycle {
+  task: number;
+  cycle: number;
+  duration_s: number;
+  points: number;
+  class_rank: number;
+  gained: string;
+}
+
+/** The public quest the character is in went to another stage (tcg quest event). */
+export interface PublicQuestStage {
+  task: number;
+  stage: number;
+  name: string;
+  doing: string;
+  points: number;
+  class_rank: number;
 }
 
 /** A task was accepted at its giver NPC (it appeared in the active list). */
@@ -995,6 +1021,7 @@ export interface EventMap {
   "daemon.stopped": DaemonStopped;
   "daemon.tick_stalled": DaemonTickStalled;
   "executor.command_failed": ExecutorCommandFailed;
+  "farm.amulet_worn": FarmAmuletWorn;
   "farm.died": FarmDied;
   "farm.flee_ended": FarmFleeEnded;
   "farm.flee_started": FarmFleeStarted;
@@ -1054,6 +1081,8 @@ export interface EventMap {
   "nav.teleported": NavTeleported;
   "nav.trail_followed": NavTrailFollowed;
   "nav.trail_learned": NavTrailLearned;
+  "public_quest.cycle": PublicQuestCycle;
+  "public_quest.stage": PublicQuestStage;
   "quest.accepted": QuestAccepted;
   "quest.all_done": QuestAllDone;
   "quest.bought": QuestBought;
@@ -1126,6 +1155,7 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "daemon.stopped": "daemon",
   "daemon.tick_stalled": "daemon",
   "executor.command_failed": "executor",
+  "farm.amulet_worn": "farm",
   "farm.died": "farm",
   "farm.flee_ended": "farm",
   "farm.flee_started": "farm",
@@ -1185,6 +1215,8 @@ export const EVENT_COMPONENT: Record<EventName, string> = {
   "nav.teleported": "nav",
   "nav.trail_followed": "nav",
   "nav.trail_learned": "nav",
+  "public_quest.cycle": "job",
+  "public_quest.stage": "job",
   "quest.accepted": "quest",
   "quest.all_done": "quest",
   "quest.bought": "quest",

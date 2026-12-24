@@ -68,6 +68,17 @@ The live character (level 9) has learned only 1111 and 167. Skills are learned a
 - Class 3: 106 resolved; 8 point to files absent from the list (1986, 1987, 2230-2235), shown
   as frame 0 (unknown.dds). Output (outside git): build/ui/icons/skill/<id>.png + index.json.
 
+## Buffs on the character (2026-12-23)
+
+- Host `+0x390` array, `+0x398` count: one entry of 0x12 bytes for each icon under the portrait, u16 id first — **runtime**, account 2:
+  28, 40, 66 with 3 icons on screen. The other 16 bytes read 0; where the time left is kept is not known.
+- The ids are those of `configs\\buff_str.txt` — **data**: 28 "HP máximo aumentado", 40 "Adiciona dano de madeira aos ataques",
+  66 "Força Divina". So Inspirar (82) = 28, Presas Venenosas (155) = 40, Força Divina (83) = 66 — **inferred** from the texts.
+- Live: when Inspirar ran out, max HP fell from 7259 to 5584; cast again, 28 was back and 40 was gone with Presas Venenosas out.
+  Inspirar level 10 lasted about 30 min — **runtime**.
+- 47 "Rugido do Tigre" is there while the Bárbaro is a tiger, and `+0x92f` stays 0 — **runtime**, account 2. Max HP 7259 -> 8934.
+- `+0x378`: 6 x u32 bits of the visual effects (`GNET::VisibleState::Query(class, bit)`, `0x539990`) — **decomp**.
+
 ## Learning at a trainer (2026-12-22)
 
 - `0x7c54b0(skill)` sends C2S `{u16 0x25, u32 9, u32 4, u32 skill}`: NPC service 9, the skill or its

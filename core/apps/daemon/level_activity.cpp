@@ -120,6 +120,7 @@ features::QuestView LevelActivity::questView(const World& w, const game::HostSta
   qv.money = reader.money(h);
   qv.skills = reader.allSkills(h);
   qv.pets = reader.petCorral(h);
+  qv.publicQuest = game::readPublicQuest(*w.memory);
   return qv;
 }
 

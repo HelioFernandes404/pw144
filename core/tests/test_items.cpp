@@ -56,3 +56,16 @@ TEST_CASE("real elements.data: names, shop prices, slots and requirements (live 
   CHECK(hatchers.size() == 10);
   CHECK(std::count(hatchers.begin(), hatchers.end(), 9762U) == 1);
 }
+
+TEST_CASE("amulet: another one of the bag is put on only when the place is empty") {
+  std::vector<game::InventoryItem> bag{{0, 26645, 1}, {4, 27071, 1}};
+  auto hp = features::spareAmulet({{12, 24415, 1}, {21, 27071, 1}}, bag);
+  REQUIRE(hp);
+  CHECK(hp->bagSlot == 0);
+  CHECK(hp->place == 20);
+  auto mp = features::spareAmulet({{20, 26645, 1}}, bag);
+  REQUIRE(mp);
+  CHECK(mp->bagSlot == 4);
+  CHECK_FALSE(features::spareAmulet({{20, 26645, 1}, {21, 27071, 1}}, bag));
+  CHECK_FALSE(features::spareAmulet({{21, 27071, 1}}, {}));
+}

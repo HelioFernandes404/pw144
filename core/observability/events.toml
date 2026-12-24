@@ -425,6 +425,21 @@ component = "job"
 description = "A job is over: done, failed or cancelled, as read back from memory."
 fields = [["id", "int"], ["kind", "string"], ["state", "string"], ["reason", "string"]]
 
+[events."farm.amulet_worn"]
+component = "farm"
+description = "The HP or MP amulet ran out and another one of the bag was put on."
+fields = [["slot", "int"], ["tid", "int"]]
+
+[events."public_quest.stage"]
+component = "job"
+description = "The public quest the character is in went to another stage (tcg quest event)."
+fields = [["task", "int"], ["stage", "int"], ["name", "string"], ["doing", "string"], ["points", "int"], ["class_rank", "int"]]
+
+[events."public_quest.cycle"]
+component = "job"
+description = "A cycle of the public quest ended: contribution, rank in the class and what reached the bag (json)."
+fields = [["task", "int"], ["cycle", "int"], ["duration_s", "int"], ["points", "int"], ["class_rank", "int"], ["gained", "string"]]
+
 # ------------------------------------------------------------------ tk (docs/design/phase-0.8-tk.md)
 [events."tk.started"]
 component = "tk"

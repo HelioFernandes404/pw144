@@ -4,6 +4,7 @@
 #include "apps/daemon/world_surface.h"
 #include "features/flight_shape.h"
 #include "features/hunting_grounds.h"
+#include "features/wear.h"
 #include "game/weapons.h"
 #include "platform/desktop.h"
 
@@ -276,6 +277,7 @@ void LevelKit::follow(std::optional<features::HuntRequest>& current, const std::
     std::vector<features::Patrol::Stop> stops;
     for (const auto& p : wanted->stops) stops.push_back({p.x, p.z});
     farm_->setPatrol(stops, wanted->rangeM);
+    farm_->setShared(wanted->shared, wanted->points);
     current = wanted;
   } else if (!wanted && current) {
     dropHunt(current, who + "_objective_done");
@@ -286,6 +288,7 @@ void LevelKit::dropHunt(std::optional<features::HuntRequest>& current, const std
   farm_->stop(reason);
   farm_->setTargets({});
   farm_->setPatrol({});
+  farm_->setShared(false);
   current.reset();
 }
 
@@ -309,6 +312,9 @@ void LevelKit::runFarm(const World& w, const TickState& t, bool wanted) {
       amuletTicks_ = 50;
       auto worn = reader.equipment(h);
       hpAmulet_ = worn && std::any_of(worn->begin(), worn->end(), [](const auto& i) { return i.slot == game::kHpAmuletSlot; });
+      if (auto spare = worn && !worn->empty() && lv.items ? features::spareAmulet(*worn, *lv.items) : std::nullopt;
+          spare && s_.exec.useItem(spare->bagSlot))
+        s_.bus.emit(ev::FarmAmuletWorn{spare->place, static_cast<int>(spare->tid)});
       mates_.clear();
       if (auto party = reader.party(h))
         for (const auto& m : party->members)
@@ -316,6 +322,7 @@ void LevelKit::runFarm(const World& w, const TickState& t, bool wanted) {
     }
     lv.hpAmulet = hpAmulet_;
     lv.mates = mates_;
+    lv.effects = reader.effects(h);
     farm_->tick(lv);
   }
 }

@@ -482,6 +482,41 @@ TEST_CASE("auto Rotation: learned curse first, then longest cooldown; MP and exc
   CHECK(r.exec.count("cast 1 ") == 0);
 }
 
+TEST_CASE("WB buffs: only the missing one, Presas Venenosas through the tiger form and back, also in a fight") {
+  features::FarmConfig c = Rig::cfg();
+  c.skills = {}, c.combo = {}, c.buffs = {82, 83, 155};
+  for (auto [id, ms] : {std::pair{82, 2000}, {83, 2000}, {155, 2000}, {112, 0}})
+    c.skillTable[id] = game::SkillInfo{id, "", 2, 4, 0, 20, 3000, ms};
+  Rig r(c);
+  r.v.skills = std::vector<game::Skill>{{82, 10, 0, 3000}, {83, 6, 0, 3000}, {112, 3, 0, 3000}, {155, 9, 0, 15000}};
+  r.v.effects = std::vector<int>{28, 40};
+  r.v.monsters = std::vector<M>{r.mob(2, 25092, 7, 3, 0)};
+  r.tick();
+  CHECK(r.exec.log == std::vector<std::string>{"cast 83"});
+  r.tick(1000);
+  CHECK(r.exec.count("select") == 0);  // the cast is not cut short
+  r.v.effects = std::vector<int>{28, 40, 66};
+  r.tick(2000);
+  CHECK(r.exec.count("select") == 1);
+  r.v.character->selectedTarget = 2;
+  (*r.v.monsters)[0].maxHp = (*r.v.monsters)[0].hp = 297;
+  r.v.effects = std::vector<int>{28, 66};
+  r.tick(100);
+  CHECK(r.exec.last() == "cast 112");
+  r.tick(600);
+  CHECK(r.exec.count("cast 112") == 1);  // the form takes a moment to show
+  r.v.effects = std::vector<int>{28, 47, 66};
+  r.tick(1000);
+  CHECK(r.exec.last() == "cast 155");
+  r.v.effects = std::vector<int>{28, 40, 47, 66};
+  r.tick(2600);
+  CHECK(r.exec.last() == "cast 112");
+  CHECK(r.exec.count("cast 112") == 2);
+  r.v.effects = std::vector<int>{28, 40, 66};
+  r.tick(1600);
+  CHECK(r.exec.count("cast") == 4);
+}
+
 TEST_CASE("ground too low for the level: move to the nearest ground +1 (else 0..+2), once per level") {
   features::FarmConfig c = Rig::cfg();
   c.grounds = {{0, 0, 30, 7, 6, "here lv7"},        {300, 0, 40, 10, 6, "lv10 near"},

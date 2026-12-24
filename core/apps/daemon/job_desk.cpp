@@ -180,6 +180,7 @@ void JobDesk::close(const std::string& state, const std::string& reason) {
   pending_.reset();
   kill_.reset();
   learn_.reset();
+  event_.reset();
   hatch_.reset();
   teleports_.allowed = teleportsDefault_;
   kit_.nav().allowTeleports(teleportsDefault_);
@@ -201,6 +202,7 @@ void JobDesk::setPaused(bool paused, const std::string& reason) {
 void JobDesk::tick(const View& v) {
   if (!busy() || !v.host) return;
   if (kill_) return tickKill();
+  if (event_) return tickEvent(v);
   if (learn_) return tickLearn(v);
   if (hatch_) return tickHatch(v);
   if (visit_.active()) return tickShop(v);
@@ -387,6 +389,7 @@ json JobDesk::start(const json& req, const World& w, const View& v) {
   if (kind == "points") return startPoints(req, v);
   if (kind == "buy") return startBuy(req, w, v);
   if (kind == "kill") return startKill(req, v);
+  if (kind == "event") return startEvent(req, v);
   if (kind == "learn") return startLearn(req, v);
   if (kind == "hatch") return startHatch(req, w, v);
   return startErrand(req, v);

@@ -1,6 +1,7 @@
 #include "features/wear.h"
 
 #include <algorithm>
+#include <map>
 
 namespace tcg::features {
 
@@ -26,6 +27,19 @@ std::optional<int> wearSlot(std::uint32_t mask, const std::vector<game::Inventor
     if (std::none_of(worn.begin(), worn.end(), [s](const auto& i) { return i.slot == s; })) return s;
   }
   return first;
+}
+
+std::optional<SpareAmulet> spareAmulet(const std::vector<game::InventoryItem>& worn,
+                                       const std::vector<game::InventoryItem>& bag) {
+  static const std::map<int, std::vector<std::uint32_t>> kKinds{{game::kHpAmuletSlot, {26645, 27070}},  // gold, platinum
+                                                                {game::kMpAmuletSlot, {26648, 27071}}};
+  for (const auto& [place, tids] : kKinds) {
+    if (std::any_of(worn.begin(), worn.end(), [&, at = place](const auto& i) { return i.slot == at; })) continue;
+    for (auto tid : tids)
+      for (const auto& i : bag)
+        if (i.tid == tid) return SpareAmulet{i.slot, place, tid};
+  }
+  return std::nullopt;
 }
 
 }  // namespace tcg::features

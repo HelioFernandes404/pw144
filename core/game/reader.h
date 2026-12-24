@@ -169,6 +169,7 @@ struct MoveOrder {
 };
 
 inline constexpr int kFlightSlot = 12;
+inline constexpr int kMpAmuletSlot = 21;
 inline constexpr int kHpAmuletSlot = 20;  // live 2026-12-23: 27070 Amuleto de Platina; 21 is the MP one
 
 class GameReader {
@@ -218,6 +219,8 @@ class GameReader {
   std::optional<std::vector<Skill>> skills(const HostState& host) const;
   // The passive ones too.
   std::optional<std::vector<Skill>> allSkills(const HostState& host) const;
+  // Ids of the buffs and curses on the character (configs/buff_str.txt).
+  std::optional<std::vector<int>> effects(const HostState& host) const;
   // Monsters (CECMonster) in the NPC manager; service NPCs are skipped.
   std::optional<std::vector<Monster>> monsters(const HostState& host) const;
   // Service NPCs (CECNPCServer) in the NPC manager: quest givers, shops, transport.

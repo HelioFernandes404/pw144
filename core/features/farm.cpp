@@ -166,7 +166,7 @@ FarmEngine::Attackers FarmEngine::attackers(const FarmView& v, const game::Chara
   if (!v.monsters || !v.host) return out;
   double nearestD = 1e9;
   for (const auto& m : *v.monsters) {
-    if (m.target != me.id || (m.maxHp > 0 && m.hp <= 0) || corpse(m.id)) continue;
+    if (ignored(m.tid) || m.target != me.id || (m.maxHp > 0 && m.hp <= 0) || corpse(m.id)) continue;
     ++out.count;
     out.centre.x += m.position.x;
     out.centre.z += m.position.z;
@@ -260,20 +260,29 @@ bool FarmEngine::mustRest(const FarmView& v) const {
          });
 }
 
+// What a target costs, less is better: its distance, or in a public quest its HP per point as well.
+double FarmEngine::cost(const FarmView& v, const game::Monster& m, double distanceM) const {
+  auto p = worth_.find(m.tid);
+  auto t = templates_.find(m.tid);
+  if (!shared_ || p == worth_.end() || p->second <= 0 || t == templates_.end()) return distanceM;
+  auto on = v.players ? std::count_if(v.players->begin(), v.players->end(), [&](const auto& o) { return o.target == m.id; }) : 0;
+  return static_cast<double>(t->second.hp) / p->second * (1.0 + distanceM / c_.sharedWayM) *
+         (1.0 + c_.sharedOtherCost * static_cast<double>(on));
+}
+
 // The nearest wanted monster the Client has loaded, wherever the walk is.
 const game::Monster* FarmEngine::nearestWanted(const FarmView& v, const game::Character& me) const {
   if (!v.monsters || !v.host) return nullptr;
   const auto& here = v.host->position;
   const game::Monster* out = nullptr;
-  double bestD = patrolRangeM_;
+  double least = 0;
   for (const auto& m : *v.monsters) {
-    if (!m.selectable || !onlyTids_.contains(m.tid) || skipped(m.id) || (m.maxHp > 0 && m.hp <= 0)) continue;
-    if (someoneElses(v, m, me.id)) continue;  // someone else's fight
+    if (!m.selectable || ignored(m.tid) || !onlyTids_.contains(m.tid) || skipped(m.id) || (m.maxHp > 0 && m.hp <= 0)) continue;
+    if (!shared_ && someoneElses(v, m, me.id)) continue;  // someone else's fight
     double d = game::distance2d(m.position, here);
-    if (d > bestD || area_.nearTrap(m.position)) continue;
-    if (c_.reachable && !c_.reachable(here.x, here.z, m.position.x, m.position.z)) continue;
-    out = &m;
-    bestD = d;
+    if (d > patrolRangeM_ || area_.nearTrap(m.position)) continue;
+    if (!shared_ && c_.reachable && !c_.reachable(here.x, here.z, m.position.x, m.position.z)) continue;
+    if (double c = cost(v, m, d); !out || c < least) out = &m, least = c;
   }
   return out;
 }
@@ -281,7 +290,7 @@ const game::Monster* FarmEngine::nearestWanted(const FarmView& v, const game::Ch
 // Something bars the straight way to the target: the Navigator goes round it.
 bool FarmEngine::detour(const game::Monster& m, const FarmView& v) {
   if (!v.host || !patrol_.on() || detour_ == m.id || clock_.monoMs() - lastProgressMs_ < c_.detourMs) return false;
-  if (game::distance2d(m.position, v.host->position) <= c_.detourM || (m.maxHp > 0 && m.hp < m.maxHp)) return false;
+  if (game::distance2d(m.position, v.host->position) <= c_.detourM || (!shared_ && m.maxHp > 0 && m.hp < m.maxHp)) return false;
   detour_ = m.id;
   target_ = 0;
   exec_.stop();
@@ -373,11 +382,15 @@ void FarmEngine::navigateBack(const FarmView& v, const game::Character& me) {
   bool mayMove = onlyTids_.empty();  // a quest's ground is not ours to change
   // The ground is on another island (e.g. the configured one): hunt at the nearest reachable one.
   if (!navUsed_ && mayMove && !area_.reachableFrom(here) && area_.switchNear(here, me.level, c_.groundMaxDistM)) return;
-  if (!navUsed_ || navX_ != area_.x() || navZ_ != area_.z()) {
+  bool fly = wings_ && (shared_ ? area_.distance(here) > c_.sharedFlyM : farFromPatrol(here));
+  // Walking what should be flown (the flight item came late, or somebody took the controls): ask again.
+  bool walksIt = shared_ && navUsed_ && fly && !nav_.flying() && (!navFly_ || now - navAskedMs_ >= c_.sharedFlyRetryMs);
+  if (!navUsed_ || walksIt || navX_ != area_.x() || navZ_ != area_.z()) {
     navUsed_ = true;
+    navFly_ = fly;
+    navAskedMs_ = now;
     navX_ = area_.x();
     navZ_ = area_.z();
-    bool fly = wings_ && farFromPatrol(here);
     nav_.go(static_cast<float>(navX_), static_cast<float>(navZ_), "farm", here, fly, 0, fly ? here.y + c_.flyHeightM : 0);
     if (fly) nav_.keepClear(c_.flyClearM), nav_.rideIfFaster();
   }
@@ -427,10 +440,10 @@ const game::Monster* FarmEngine::best(const FarmView& v, const game::Character& 
   const game::Monster* out = nullptr;
   double bestScore = 0;
   for (const auto& m : *v.monsters) {
-    if (!m.selectable || skipped(m.id)) continue;
+    if (!m.selectable || ignored(m.tid) || skipped(m.id)) continue;
     if (!onlyTids_.empty() && !onlyTids_.contains(m.tid)) continue;
-    if (m.maxHp > 0 && m.hp <= 0) continue;   // dead
-    if (someoneElses(v, m, me.id)) continue;  // someone else's fight
+    if (m.maxHp > 0 && m.hp <= 0) continue;               // dead
+    if (!shared_ && someoneElses(v, m, me.id)) continue;  // someone else's fight
     if (m.level > me.level + levelBand()) continue;
     if (!area_.contains(m.position) || area_.nearTrap(m.position) || anothersSpot(m)) continue;
     auto t = templates_.find(m.tid);
@@ -504,6 +517,7 @@ bool FarmEngine::unreachable(const game::Monster& m, const platform::Vec3& here)
   double d = game::distance2d(m.position, here);
   bool damaged = m.maxHp > 0 && lastTargetHp_ > 0 && m.hp < lastTargetHp_;
   if (m.maxHp > 0) lastTargetHp_ = m.hp;
+  if (shared_ && d > c_.sharedReachM) damaged = false;  // the others' blows are no progress of ours
   if (damaged || d < bestDist_ - 1.0) lastProgressMs_ = now;
   bestDist_ = std::min(bestDist_, d);
   return now - lastProgressMs_ > c_.stuckMs;
@@ -522,8 +536,8 @@ void FarmEngine::fight(const FarmView& v, const game::Character& me, int attacke
   if (died) return selectedOnce_ ? killed(me) : skip(target_, targetTid_, "vanished");
   if (!selected(*m, me)) return;
   // Another player hit it first (it is not at full HP and fights someone else).
-  if (someoneElses(v, *m, me.id) && m->maxHp > 0 && m->hp < m->maxHp) return skip(target_, targetTid_, "taken");
-  if (now - engagedMs_ > c_.fightTimeoutMs) return skip(target_, targetTid_, "timeout");
+  if (!shared_ && someoneElses(v, *m, me.id) && m->maxHp > 0 && m->hp < m->maxHp) return skip(target_, targetTid_, "taken");
+  if (!shared_ && now - engagedMs_ > c_.fightTimeoutMs) return skip(target_, targetTid_, "timeout");
   bool lost = unreachable(*m, v.host->position);
   if (!lost && detour(*m, v)) return;
   if (lost) {
@@ -536,7 +550,7 @@ void FarmEngine::fight(const FarmView& v, const game::Character& me, int attacke
     return skip(target_, targetTid_, "unreachable", c_.unreachableSkipMs);
   }
   if (me.selectedTarget != target_) return;
-  if (m->maxHp > 0 && (rotation_.guard(v, attackers) || rotation_.cast(v))) {
+  if (m->maxHp > 0 && (rotation_.buff(v) || rotation_.guard(v, attackers) || rotation_.cast(v))) {
     lastAttackMs_ = now;
     return;
   }

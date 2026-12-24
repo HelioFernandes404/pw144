@@ -21,7 +21,7 @@ struct FarmConfig {
   // Rotation. autoRotation: every learned attack/curse skill of the class (skill table), curses
   // first, then the longest cooldown first, when off cooldown and MP allows. `skills` are always
   // in it; `excludeSkills` never (167 Portal da Cidade). `buffs`: self-buffs cast between fights
-  // whenever off cooldown and at least buffEveryMs after the last cast (buff state is not read).
+  // whenever their effect is gone (WB), else buffEveryMs after the last cast.
   std::vector<int> skills{1111};
   bool autoRotation = true;
   // combo: when set, the Rotation is exactly these skills, in this order; each cast takes the first
@@ -53,6 +53,8 @@ struct FarmConfig {
   double fleeHpPct = 20, fleeDistM = 60;
   std::int64_t fleeMaxMs = 30'000;
   int maxLevelAbove = 3;
+  // Never fought, not even when they attack: "Monstro com Identidade Trocada" (user, 2026-12-23: likely bait for bots).
+  std::vector<std::uint32_t> ignoreTids{4249, 4078};
   // HP, MP (Espírito) and hybrid (Recuperação) potions of every size (elements.data types
   // 1794/1795, 1802/1803, 1794/6514).
   std::vector<std::uint32_t> lootTids{1796, 1797, 1798, 1799, 1800, 1801, 8617, 8618, 8619, 8620, 8621, 1804, 1805, 1806,
@@ -68,6 +70,11 @@ struct FarmConfig {
   // Navigator takes the character to detourM of it, once per target (live 2026-12-23: 30 s lost between rocks).
   std::int64_t detourMs = 4'000;
   double detourM = 5;
+  double sharedFlyM = 50;  // a shared hunt flies to its next stop from here on: rough ground, no time to walk
+  std::int64_t sharedFlyRetryMs = 20'000;
+  double sharedOtherCost = 1.5;  // each player on a monster makes it cost this much more: the points are shared
+  double sharedWayM = 30;        // choosing among them: this far away doubles what a target costs
+  double sharedReachM = 12;      // a shared fight farther than this is not being hit by us
   std::int64_t unreachableSkipMs = 5 * 60'000;
   int unreachableToEscape = 3;  // this many unreachable targets in a row: the character itself is stuck
   float escapeStepM = 15;       // then walk this far, a different compass direction each time
@@ -141,8 +148,9 @@ struct FarmView {
   std::optional<std::vector<game::GroundItem>> groundItems;
   std::optional<std::vector<game::OtherPlayer>> players;
   std::optional<game::Motion> motion;
-  bool hpAmulet = false;                  // worn: it refills HP below 50% by itself
-  std::vector<std::uint32_t> mates = {};  // the others of the party: their fights are ours too, their kills count for both
+  bool hpAmulet = false;                         // worn: it refills HP below 50% by itself
+  std::vector<std::uint32_t> mates = {};         // the others of the party: their fights are ours too, their kills count for both
+  std::optional<std::vector<int>> effects = {};  // buffs and curses on the character
 };
 
 inline bool isMate(const FarmView& v, std::uint32_t player) {
