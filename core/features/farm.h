@@ -26,6 +26,7 @@
 #include "observability/event_bus.h"
 #include "platform/clock.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <map>
 #include <optional>
@@ -63,6 +64,11 @@ class FarmEngine {
   // within rangeM of the character on the way. Empty: off. Only while stopped, after
   // setTargets.
   void setPatrol(const std::vector<Patrol::Stop>& stops, double rangeM = 0);
+  // Public quest: fight what other players fight as well. Only while stopped.
+  // `points`: contribution of a kill, the best per HP and way is taken.
+  void setShared(bool shared, std::map<std::uint32_t, int> points = {}) {
+    if (phase_ == Phase::Stopped) shared_ = shared, worth_ = std::move(points);
+  }
   // A jump of the character may be Auto Farm's doing: a death, the revive, Portal da Cidade.
   // A flight item is worn: a hunt far from here starts with a flight.
   void setWings(bool worn) { wings_ = worn; }
@@ -82,6 +88,9 @@ class FarmEngine {
     int count = 0;
     platform::Vec3 centre{};
   };
+  bool ignored(std::uint32_t tid) const {
+    return std::find(c_.ignoreTids.begin(), c_.ignoreTids.end(), tid) != c_.ignoreTids.end();
+  }
   Attackers attackers(const FarmView& v, const game::Character& me) const;
   bool handleDeath(const game::Vitals& vit, const game::Character& me);  // true: the tick is handled
   bool landing(const FarmView& v);
@@ -127,7 +136,12 @@ class FarmEngine {
   HuntingArea area_;
   Patrol patrol_;
   double patrolRangeM_ = 0;
+  bool shared_ = false;
+  std::map<std::uint32_t, int> worth_;
+  double cost(const FarmView& v, const game::Monster& m, double distanceM) const;
   bool wings_ = false;
+  bool navFly_ = false;  // the trip under way was asked to fly
+  std::int64_t navAskedMs_ = 0;
   bool amulet_ = false;  // an HP amulet is worn
   StatPoints points_;
   Escape escape_;

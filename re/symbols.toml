@@ -49,6 +49,16 @@ address = 0x0112c408
 type    = "i32"
 status  = "confirmed"
 note    = "2 = results stored, 4 = reply arriving, 5 = request failed"
+[globals.public_quest]
+address = 0x010b43a0
+type    = "u32"
+status  = "confirmed"
+note    = "i32[6]: root task, stage, stage before, my contribution, my rank in the class, my overall rank; written by 0x6a8e60 (S2C 0x11c); live 20759; re/notes/public-quest.md"
+[globals.public_quest_players]
+address = 0x010a8370
+type    = "i32"
+status  = "confirmed"
+note    = "players taking part, as the ranking window shows (Txt_PlayerNum, 0x6a80a0); written by 0x4c53a0 (S2C 0x11d); live 2 with 2 in the ranking; re/notes/public-quest.md"
 [globals.map_mines_valid]
 address = 0x0112d3d3
 type    = "u8"
@@ -144,6 +154,9 @@ pvp_on   = { offset = 0x658, type = "u8", status = "hypothesis", note = "PvP (PK
 pvp_wait = { offset = 0x65c, type = "i32", status = "hypothesis", note = "not 0: 0x6a47f0 offers no way to turn PvP off yet" }
 position       = { offset = 0x3c,   type = "vec3f", status = "confirmed" }
 action_manager = { offset = 0x13f8, type = "ptr",   status = "confirmed" }
+effects        = { offset = 0x390,  type = "ptr",   status = "confirmed", note = "buffs and curses shown: 0x12 bytes each, u16 id first (configs/buff_str.txt); live 28, 40, 66 = the 3 icons on screen; re/notes/skills.md" }
+effect_count   = { offset = 0x398,  type = "i32",   status = "confirmed", note = "live 3 with 3 icons on screen; re/notes/skills.md" }
+form           = { offset = 0x92f,  type = "u8",    status = "hypothesis", note = "asm: what LearnCondition gets as the form; runtime: stays 0 while a Bárbaro is a tiger, so not its form; effect 47 is; re/notes/skills.md" }
 cur_hp         = { offset = 0x4cc,  type = "i32",   status = "confirmed", note = "live 281/281 = UI; re/notes/host-vitals-inventory.md" }
 cur_mp         = { offset = 0x4d0,  type = "i32",   status = "confirmed", note = "live 204/204 = UI" }
 max_hp         = { offset = 0x518,  type = "i32",   status = "confirmed" }
@@ -228,6 +241,8 @@ item_count     = { offset = 0x35b, type = "u32", status = "confirmed", note = "i
 items          = { offset = 0x35f, type = "ptr", status = "confirmed", note = "0x1e-byte entries like given_items; live 20147 -> 24945 x4" }
 sites          = { offset = 0x37f, type = "ptr", status = "confirmed", note = "method 4: boxes of f32[6] min xyz, max xyz; 0x92029d" }
 site_count     = { offset = 0x383, type = "u32", status = "confirmed", note = "0x92028d" }
+contribution_count = { offset = 0x130, type = "u32", status = "confirmed", note = "public quest stage: monsters whose kill gives contribution; live 20760 = 5" }
+contributions  = { offset = 0x134, type = "ptr", status = "confirmed", note = "0x10-byte entries {u32 monster tid, i32 whole, u32 ?, i32 personal}; live 20760 -> 25868..25872" }
 site_map       = { offset = 0x387, type = "u32", status = "confirmed", note = "world id the site is in (1 = world); 0x920281" }
 steps_in_order = { offset = 0x09b, type = "u8", status = "confirmed", note = "0 = all steps at once; 0x923c70, 0x924650; live 966 = 1" }
 closes_parent  = { offset = 0x09d, type = "u8", status = "confirmed", note = "its success finishes the parent, 0x924650; live 969 (last step) = 1, 967/968 = 0" }

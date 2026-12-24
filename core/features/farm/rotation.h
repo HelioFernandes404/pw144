@@ -17,6 +17,7 @@ class Rotation {
 
   // Casts the first skill of the Rotation the Client takes; false: none now.
   bool cast(const FarmView& v);
+  // Casts a self-buff that is missing, through the tiger form and back for one that needs it; true: busy with it.
   bool buff(const FarmView& v);
   // Casts a shield when the fight goes badly; false: not needed, or none ready.
   bool guard(const FarmView& v, int attackers);
@@ -32,7 +33,12 @@ class Rotation {
   ActionExecutor& exec_;
   const platform::Clock& clock_;
   std::int64_t lastCastMs_ = 0, nextCastMs_ = 0;
+  bool buffDue(int skill, const FarmView& v, std::int64_t now) const;
+  void castBuff(int skill, std::int64_t now);
+
+  std::int64_t buffUntilMs_ = 0;
   std::unordered_map<int, std::int64_t> lastBuffMs_;
+  std::unordered_map<int, int> buffTries_;  // in a row without the effect showing
 };
 
 }  // namespace tcg::features

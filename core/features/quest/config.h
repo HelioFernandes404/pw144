@@ -105,6 +105,7 @@ struct QuestView {
   std::optional<int> money;
   std::optional<std::vector<game::Skill>> skills;  // learned, the passive ones too
   std::optional<game::PetCorral> pets;
+  std::optional<game::PublicQuestState> publicQuest;
   bool farmJump = false;  // Auto Farm may make the character jump now (FarmEngine::jumping)
 };
 

@@ -25,3 +25,12 @@ names = ["cavalo", "montaria", "cavalo inicial", "nível 20", "água"]
 text = "No nível 20, liberar o Cavalo Inicial (item 59027, já na bolsa dos dois) no Gerente de Mascotes ou na Domesticadora e comprar 100 Água Fresca (8796) para alimentar. Os dois WBs fazem isso juntos."
 source = "user"
 date = 2026-12-23
+
+[buffs]
+names = ["WB", "Bárbaro", "buff", "Inspirar", "Força Divina", "Presas Venenosas", "Rugido do Tigre"]
+tids = [82, 83, 155, 112]
+classes = [4]
+text = "Manter sempre Inspirar (82), Força Divina (83) e Presas Venenosas (155). A última se usa deitado, no Rugido do Tigre (112); depois volta à forma humana. Quando um acaba, refazer e voltar ao combate."
+source = "user"
+date = 2026-12-23
+ref = "re/notes/skills.md"

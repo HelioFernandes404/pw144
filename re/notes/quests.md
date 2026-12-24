@@ -54,7 +54,7 @@ them decoded.
 | +0x08 | wchar[30] name (decoded) [v] |
 | +0xf2 | u32 giver NPC tid [hyp] (0 on sub-tasks) |
 | +0xf6 | u32 deliver NPC tid [v] (20489 → 25122 Ancião, 20504 → 24970 Astuto de Hades) |
-| +0x130 / +0x134 | count / array (0x10 each, first u32 = monster tid) of an extra monster list [d] |
+| +0x130 / +0x134 | count / array (0x10 each, first u32 = monster tid): kills that give contribution in a public quest stage [v], [public-quest.md](public-quest.md) |
 | +0x343 | u32 method [v]: 3 = talk to NPC (both "visit" sub-tasks); 0 on the parents; 0x10/0x11 special-cased in `0x91f090` |
 | +0x182 / +0x186 | items given on accept: count / array of 0x11 bytes `{u32 item, u8 common, u32 count, f32 probability, i32 period}` [v] (20128 gives 25152) |
 | +0x198 / +0x19c | prerequisites: count / u32[] of task ids [v] (20070 needs 20067 and 20068: the server refused it) |

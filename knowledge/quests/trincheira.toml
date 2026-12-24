@@ -1,0 +1,49 @@
+[trincheira-apodrecida]
+names = ["Trincheira Apodrecida", "trincheira", "Capítulo 1", "quest pública", "Guarda Zhen Sheng Feng"]
+tids = [25904, 42874]
+quests = [20759]
+at = [[547, 98], [527, 118]]
+text = "Missão pública em mapa aberto, em ciclos: 200 monstros, 50 elites (467 mil de HP), 2 chefes (4,3 milhões de HP), ranking, pausa e começa de novo. Pega no Guarda Zhen Sheng Feng. Prêmio por ciclo em Quest Pública I, pela posição entre os da mesma classe: 1º 10, 2º e 3º 8, 4º a 6º 7, 7º a 10º 6, 11º a 13º 4, 14º a 16º 3, 17º a 20º 2."
+source = "game-data"
+date = 2026-12-23
+ref = "re/notes/public-quest.md"
+
+[trincheira-pontos]
+names = ["Trincheira Apodrecida", "Cão Assassino Sanguinário", "Lava de Marca de Sangue", "contribuição"]
+tids = [25868, 25869]
+quests = [20759]
+text = "Na primeira etapa o Cão Assassino Sanguinário morto sozinho dá 80 pontos, contra 30 dos outros. Dividido com outro jogador deu de 2 a 18. Vale escolher o que ninguém está batendo."
+source = "live"
+date = 2026-12-23
+ref = "re/notes/public-quest.md"
+
+[trincheira-gente]
+names = ["Trincheira Apodrecida", "elites", "participantes"]
+quests = [20759]
+text = "Com 2 pessoas os elites não andam: um WB nível 73 leva uns 6 minutos em cada um dos 50. Com 40 a 75 pessoas o ciclo inteiro leva de 6 a 9 minutos."
+source = "live"
+date = 2026-12-23
+ref = "re/notes/public-quest.md"
+
+[identidade-trocada]
+names = ["Monstro com Identidade Trocada"]
+tids = [4249, 4078]
+text = "Não bater: deve ser isca contra automação."
+source = "user"
+date = 2026-12-23
+
+[trincheira-minimo]
+names = ["Trincheira Apodrecida", "Quest Pública I", "prêmio", "mínimo"]
+tids = [42874]
+quests = [20759]
+text = "Com menos de 200 pontos não vem prêmio: 103 pontos (9º da classe) e 118 pontos (7º) não deram nenhum."
+source = "live"
+date = 2026-12-23
+ref = "re/notes/public-quest.md"
+
+[trincheira-ritmo]
+names = ["Trincheira Apodrecida", "largada", "ilha do NPC", "buff"]
+quests = [20759]
+text = "Esperar o ciclo abrir em cima do voo, na ilha do NPC, e só ali se bufar. Pegar a missão e sair antes dos outros, voando baixo, para o fundo da trincheira, onde há menos gente. Atacar o monstro mais próximo: a disputa não deixa escolher. Mortos os 2 chefes, voltar logo para a ilha."
+source = "user"
+date = 2026-12-23

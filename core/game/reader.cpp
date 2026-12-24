@@ -496,6 +496,20 @@ std::optional<std::vector<Skill>> GameReader::allSkills(const HostState& host) c
   return all;
 }
 
+std::optional<std::vector<int>> GameReader::effects(const HostState& host) const {
+  constexpr std::uint32_t kStride = 0x12;
+  auto data = m_.u32(host.host + off::host::effects);
+  auto count = m_.get<std::int32_t>(host.host + off::host::effect_count);
+  if (!data || !count || *count < 0 || *count > 128) return std::nullopt;
+  std::vector<int> out;
+  for (std::uint32_t i = 0; i < static_cast<std::uint32_t>(*count); ++i) {
+    auto id = m_.get<std::uint16_t>(*data + i * kStride);
+    if (!id) return std::nullopt;
+    out.push_back(*id);
+  }
+  return out;
+}
+
 std::optional<std::vector<Skill>> GameReader::skillArray(std::uint32_t dataAt, std::uint32_t countAt) const {
   auto data = m_.u32(dataAt);
   auto count = m_.get<std::int32_t>(countAt);

@@ -48,6 +48,12 @@ struct AwardChoice {
   bool random = false;  // the server rolls one of them
 };
 
+// Public quest stage: a monster whose kill gives contribution, and how much when killed alone.
+struct Contributor {
+  std::uint32_t tid = 0;
+  int points = 0;
+};
+
 struct ActiveQuest {
   std::uint32_t id = 0;
   int parent = -1;  // index in the list, -1 for a top-level task
@@ -60,9 +66,10 @@ struct ActiveQuest {
   std::int64_t acceptTime = 0;  // unix seconds (active entry +0x07)
   int waitSeconds = 0;          // method 5 (template +0x38b)
   std::vector<QuestMonster> monsters;
-  std::vector<QuestItem> items;  // wanted (method 2)
-  std::vector<QuestSite> sites;  // method 4
-  int siteMap = 0;               // world id of the sites, 1 = world
+  std::vector<QuestItem> items;           // wanted (method 2)
+  std::vector<QuestSite> sites;           // method 4
+  int siteMap = 0;                        // world id of the sites, 1 = world
+  std::vector<Contributor> contributors;  // public quest stage: monsters whose kill counts
   TaskFlow flow;
   std::vector<AwardChoice> choices;  // when there is more than one; its position is what the return sends
 };
@@ -81,6 +88,13 @@ std::optional<QuestHistory> readQuestHistory(const platform::Memory& m, std::uin
 // Ids done (QuestHistory::done).
 std::optional<std::set<std::uint32_t>> readFinishedQuests(const platform::Memory& m, std::uint32_t host);
 
+// What the Client shows of the public quest it follows (re/notes/public-quest.md); root 0: none.
+struct PublicQuestState {
+  std::uint32_t root = 0, stage = 0;
+  int points = 0, classRank = 0, rank = 0;  // contribution of the character; ranks below 1: none
+};
+std::optional<PublicQuestState> readPublicQuest(const platform::Memory& m);
+
 // One step of a container task (method 0).
 struct SubTask {
   std::uint32_t id = 0;
@@ -93,7 +107,8 @@ struct SubTask {
   std::vector<std::uint32_t> monsterTids;
   std::vector<QuestMonster> kills;
   std::vector<QuestItem> items;
-  QuestSite box;  // when site
+  QuestSite box;                          // when site
+  std::vector<Contributor> contributors;  // public quest stage: monsters whose kill counts
 };
 
 // One top-level task of data\tasks.data (the fixed block only; sub-tasks are not listed).

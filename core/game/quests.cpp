@@ -46,6 +46,15 @@ std::vector<std::uint32_t> readMonsterTids(const platform::Memory& m, std::uint3
   return out;
 }
 
+std::vector<Contributor> readContributors(const platform::Memory& m, std::uint32_t templ) {
+  std::vector<Contributor> out;
+  auto n = m.u32(templ + tt::contribution_count).value_or(0), arr = m.u32(templ + tt::contributions).value_or(0);
+  for (std::uint32_t j = 0; arr && j < n && j < 16; ++j)
+    if (auto e = m.get<std::array<std::int32_t, 4>>(arr + j * 0x10); e && (*e)[0])
+      out.push_back({static_cast<std::uint32_t>((*e)[0]), (*e)[1] + (*e)[2] + (*e)[3]});
+  return out;
+}
+
 std::vector<QuestMonster> readKills(const platform::Memory& m, std::uint32_t templ) {
   std::vector<QuestMonster> out;
   auto n = m.u32(templ + tt::monster_count).value_or(0), arr = m.u32(templ + tt::monsters).value_or(0);
@@ -156,6 +165,7 @@ std::optional<std::vector<ActiveQuest>> readActiveQuests(const platform::Memory&
         if (k::active_kills + 2 * (j + 1) <= k::active_size) qm.killed = at<std::uint16_t>(es, k::active_kills + 2 * j);
         q.monsters.push_back(qm);
       }
+      q.contributors = readContributors(m, q.templ);
       if (q.method == k::method_collect) q.items = readItems(m, q.templ + tt::item_count, q.templ + tt::items);
       if (q.method == k::method_reach) {
         q.siteMap = static_cast<int>(m.u32(q.templ + tt::site_map).value_or(0));
@@ -167,6 +177,12 @@ std::optional<std::vector<ActiveQuest>> readActiveQuests(const platform::Memory&
     out.push_back(std::move(q));
   }
   return out;
+}
+
+std::optional<PublicQuestState> readPublicQuest(const platform::Memory& m) {
+  auto g = m.get<std::array<std::int32_t, 6>>(off::globals::public_quest);
+  if (!g) return std::nullopt;
+  return PublicQuestState{static_cast<std::uint32_t>((*g)[0]), static_cast<std::uint32_t>((*g)[1]), (*g)[3], (*g)[4], (*g)[5]};
 }
 
 std::optional<QuestHistory> readQuestHistory(const platform::Memory& m, std::uint32_t host) {
@@ -258,6 +274,7 @@ int fillTaskFacts(const platform::Memory& m, std::vector<TaskInfo>& tasks) {
         s.site = m.u32(child + tt::site_count).value_or(0) > 0;
         s.monsterTids = readMonsterTids(m, child);
         s.kills = readKills(m, child);
+        s.contributors = readContributors(m, child);
         if (auto sites = m.u32(child + tt::sites); s.site && sites && *sites)
           s.box = m.get<QuestSite>(*sites).value_or(QuestSite{});
         s.items = readItems(m, child + tt::item_count, child + tt::items);

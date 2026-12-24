@@ -9,6 +9,7 @@
 #include "features/guided_trip.h"
 #include "features/lessons.h"
 #include "features/npc_visit.h"
+#include "features/quest/public_quest.h"
 #include "features/questing.h"
 
 #include <cstdint>
@@ -38,9 +39,14 @@ class JobDesk {
   void cancel(const std::string& reason);
   bool busy() const { return job_.id > 0 && job_.running(); }
   // The job drives the character itself: the QuestEngine waits.
-  bool guiding() const { return busy() && (trip_.active() || visit_.active() || kill_ || learn_); }
+  bool guiding() const {
+    return busy() && (trip_.active() || visit_.active() || kill_ || learn_ || (event_ && !event_->accepting));
+  }
   // What Auto Farm must hunt for the job.
-  std::optional<features::HuntRequest> hunt() const { return busy() && kill_ ? std::optional(kill_->hunt) : std::nullopt; }
+  std::optional<features::HuntRequest> hunt() const {
+    if (busy() && kill_) return kill_->hunt;
+    return busy() && event_ ? event_->hunt : std::nullopt;
+  }
   bool errand() const;  // the QuestEngine runs a job
   void describe(nlohmann::json& status) const;
 
@@ -61,6 +67,21 @@ class JobDesk {
     std::uint32_t tid = 0;
     int wanted = 1, before = 0, last = 0;
     std::int64_t progressMs = 0;
+  };
+  // A public quest, cycle after cycle (job_event.cpp).
+  struct Event {
+    std::uint32_t task = 0, stage = 0;
+    int cycles = 0, done = 0;  // 0: no end
+    bool accepting = false, inside = false;
+    std::int64_t startMs = 0, nextMs = 0;  // of the cycle; the next try to accept
+    std::int64_t seconds = 0;              // the last cycle took
+    std::int64_t leftMs = -1;              // the Task left the list: the reward is still on its way
+    int refused = 0, points = 0, classRank = 0;
+    std::map<std::uint32_t, int> bag;
+    std::optional<features::HuntRequest> hunt;
+    bool byPoints = false;                        // the target: best points per HP and way; else the nearest
+    std::optional<std::pair<double, double>> at;  // world x, z: the hunts of a stage start at the spawns nearest to it
+    nlohmann::json last;
   };
   struct Learn {
     bool all = false;
@@ -113,6 +134,12 @@ class JobDesk {
   void tickTrip(const View& v);
   void tickShop(const View& v);
   void tickKill();
+  nlohmann::json startEvent(const nlohmann::json& req, const View& v);
+  void tickEvent(const View& v);
+  void acceptEvent(const View& v);
+  void leaveCycle();
+  void enterStage(const features::PublicStep& step, const View& v);
+  void standBy(const View& v);
   void settle(const View& v);
   nlohmann::json opened() const { return {{"type", "job"}, {"job", jobJson(job_)}}; }
   void open(const std::string& kind, nlohmann::json what, const View& v);
@@ -138,6 +165,7 @@ class JobDesk {
   std::uint32_t buying_ = 0;  // the item
   std::optional<Kill> kill_;
   std::optional<Learn> learn_;
+  std::optional<Event> event_;
   std::optional<Hatch> hatch_;
   features::QuestConfig near_;  // the Quest config for picking a trainer: no Tasks, no search for swims (slow)
   const WorldFacts& facts_;
