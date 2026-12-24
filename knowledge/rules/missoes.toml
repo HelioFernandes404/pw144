@@ -33,3 +33,9 @@ names = ["zen", "meditação", "amuleto"]
 text = "Não meditar enquanto houver amuleto de HP vestido: ele recupera sozinho. Meditar só quando o amuleto acabar."
 source = "user"
 date = 2026-12-23
+
+[escolher-como-viajar]
+names = ["viagem", "montaria", "voo", "teleporte"]
+text = "Escolher de forma inteligente entre teleporte, voo e montaria para ir à missão e entregar: a montaria é mais rápida que voar, mas há NPC que fica no ar e só se alcança voando. Proposta em docs/design/itinerary.md."
+source = "user"
+date = 2026-12-23
