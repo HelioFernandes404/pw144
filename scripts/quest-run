@@ -2091,6 +2091,8 @@ horse_after = 0.0
 # The only things it may sell: gear the WBs outgrew, freed by the user on 2026-12-23. Others only after a new yes.
 OLD = {12839: "Martelo Duplo da Chama Férrea", 12835: "Machado Crescente", 12498: "Martelo de Ferro Grande", 2258: "Porrete com Espinhos",
        12528: "Braceletes de Ferro Pesado", 12593: "Anel de Ferro Refinado", 12587: "Colar de Ouro Vermelho", 12590: "Cinturão de Ouro Vermelho"}
+if a.cls == 7:  # helioep only: "itens fracos" (user, 2026-12-23); the ring is a second one of what it wears
+    OLD = {12602: "Cinto da Seita de Su Muer", 12600: "Anel de Aparição"}
 sell_after = 0.0
 
 

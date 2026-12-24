@@ -257,6 +257,9 @@ class Wings(Case):
         c.give(STONE, 20)
         return c
 
+    def test_the_lp_sells_only_what_the_user_freed(self):
+        self.assertEqual(set(self.flyer().q.OLD), {12602, 12600})
+
     def test_a_stone_when_it_saves_30_s(self):
         c = self.flyer(("Vila", 400, 0))
         self.assertFalse(c.q.stone((300, 0)))  # 80 s; by stone 12 + 40
