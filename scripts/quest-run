@@ -1055,6 +1055,17 @@ def stone(p, stuck=False):
     return False
 
 
+def on_foot(p):
+    """The Daemon's walk round what the straight line runs into: a stone before a gate between walls, no sky to fly (472,262, 2026-12-23)."""
+    if state()["motion"]["env"] != 0 or not D.ask("job.start", "job", kind="go", x=p[0], z=p[1], walk=True).get("job"):
+        return False
+    wait(lambda _: STOP.exists() or (D.ask("job.status", "job").get("job") or {}).get("state") not in ("running", "paused"), 25 + math.dist(p, here(state())) / 2)
+    done = (D.ask("job.status", "job").get("job") or {}).get("state") == "done"
+    D.ask("job.stop", "ok")
+    log("on foot by the Daemon to", spot(p), "- arrived" if done else "- NOT done")
+    return done
+
+
 def reach(p, near):
     if a.fast:
         close_window()
@@ -1078,6 +1089,8 @@ def reach(p, near):
         if q and not go(p, near):
             DEAD_ENDS.append(q)
     if go(p, near) or (state()["motion"]["env"] == 1 and not cliff(p) and math.dist(p, here(state())) <= 6.5):
+        return True
+    if not a.walk and math.dist(p, here(state())) <= 200 and on_foot(p) and go(p, near):
         return True
     for _ in range(4):
         q = beside(p)
@@ -1899,7 +1912,8 @@ def study():
         return study_by_daemon()
     graves = [tuple(map(float, g.split()[:2])) for g in GRAVES.read_text().splitlines()] if GRAVES.exists() else []
     safe = lambda p: all(math.dist(p, g) > 150 for g in graves)  # event monsters of level 75 stood by one
-    near = min(((math.dist(p, here(state())), t) for t in TRAINERS for p in SPAWNS.get(t, []) if safe(p)), default=(1e9, 0))
+    # 6566 at 372,349 is walled in: 3 minutes round it without a way (2026-12-23)
+    near = min(((math.dist(p, here(state())), t) for t in TRAINERS if t != 6566 for p in SPAWNS.get(t, []) if safe(p)), default=(1e9, 0))
     if near[0] > 900 + 600 * len(lessons()):
         return
     log("lessons", lessons(), "with trainer", near[1], round(near[0]), "m away")

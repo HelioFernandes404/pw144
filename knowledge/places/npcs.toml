@@ -35,3 +35,10 @@ text = "Banqueiro Helmond, perto de 249,973, abriu o banco sem senha."
 source = "live"
 date = 2026-12-22
 ref = "re/notes/bank.md"
+
+[instrutor-372-349]
+tids = [6566]
+at = [[372, 349]]
+text = "Instrutor da LP em 372,349 fica cercado: ela rodou 3 minutos a pé e voando sem achar entrada. Usar outro."
+source = "live"
+date = 2026-12-23

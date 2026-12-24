@@ -2,6 +2,7 @@
 Mark a bug found and not fixed yet with `expectedFailure`. `Mutants` breaks a rule in the source
 and checks that its test notices."""
 import fcntl
+import math
 import sys
 import unittest
 
@@ -281,6 +282,14 @@ class Wings(Case):
         self.assertTrue(c.q.ashore((500.0, 0.0)))
         self.assertFalse(c.busy)
         self.assertEqual(c.said("swimming to"), [])
+
+    def test_walks_round_what_bars_the_straight_line(self):
+        c = self.flyer()
+        c.on_move_to = lambda x, z: {}  # a stone in the way: it does not move
+        c.q.go = lambda p, near, *x, **kw: math.dist(p, (c.x, c.z)) <= near
+        self.assertTrue(c.q.reach((60.0, 0.0), 3))
+        self.assertTrue(c.said("on foot by the Daemon"))
+        self.assertEqual(c.verbs("fly"), [])
 
     def test_hands_in_to_the_npc_beside_a_waypoint(self):
         c = self.flyer(("Vila", 2000, 0))

@@ -24,7 +24,7 @@ Answer the user in Portuguese, short, result first. Call characters by name, not
 
 - `scripts/quest-plan N` orders the quests by exp per minute over the whole route, choosing a Teleport stone or the way by itself
   for each leg, as the runner does. WBs: as it is. LP: `--cls 7`; it also prints each target's level, HP, way of fighting,
-  whether it is quiet, and resistance to metal. Prefer quiet and weak to metal. `--without ID,ID` leaves quests out.
+  whether it is quiet, and resistance to metal. Prefer quiet and weak to metal; `--quiet` leaves aggressive ones on the ground out (they killed helioep). `--without ID,ID` leaves quests out.
 - A quest the plan does not know: `scripts/quest-catalog N` adds every one with a reward from a running Client (5 minutes).
 - `tcg --account N quest suggest` and `quest why ID` answer for one quest.
 - Leave out: quests of other classes, bosses, quests with a time window, monsters the character cannot

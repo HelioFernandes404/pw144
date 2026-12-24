@@ -11,6 +11,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("account"); ap.add_argument("--rule", choices=("big", "rate"), default="rate"); ap.add_argument("--minutes", type=float, default=60)
 ap.add_argument("--queue", action="store_true"); ap.add_argument("--without", default=""); ap.add_argument("--ahead", type=int, default=3)
 ap.add_argument("--cls", type=int, default=4)
+ap.add_argument("--quiet", action="store_true", help="no aggressive targets on the ground or in the water: two at once killed helioep three times")
 o = ap.parse_args()
 FILE = Path(__file__).resolve().parent / "quest-run"
 src = FILE.read_text()
@@ -90,6 +91,8 @@ def stops(q):
                 return f"flying monster {tid}"
             if n > 40:
                 return "too many"
+            if o.quiet and tid not in FLYING and struct.unpack_from("<I", EL, MON[tid] + 0x2B8)[0]:
+                return f"aggressive monster {tid}"
             out.append((SPAWNS[tid], 3 + n * (AIR_KILL_S if tid in FLYING else KILL_S + PREY_S)))
         if s["deliver"]:
             if s["deliver"] in SUNK:
