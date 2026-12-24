@@ -291,6 +291,14 @@ class Wings(Case):
         self.assertTrue(c.said("on foot by the Daemon"))
         self.assertEqual(c.verbs("fly"), [])
 
+    def test_under_a_deck_it_flies_by_itself(self):
+        c = self.flyer()
+        c.q.a.ride = True
+        c.q.BUILDINGS.top = lambda x, z: 1000.0
+        self.assertFalse(c.q.ride((800.0, 0.0)))
+        self.assertTrue(c.said("own flight"))
+        self.assertEqual(c.said("trip by the Daemon"), [])
+
     def test_a_trip_that_paces_near_its_goal_ends(self):
         c = self.flyer()
         c.x, ask, start = 19.0, c.ask, c.clock.time()

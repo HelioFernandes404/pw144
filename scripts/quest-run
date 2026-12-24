@@ -900,6 +900,11 @@ def ride(p, again=False, patience=40):
         return False
     clear_foes()
     d = math.dist(p, here(state()))
+    at = state()["position"]
+    if not a.walk and (BUILDINGS.top(at[0], at[2]) or -math.inf) > at[1] + 4:
+        # Under a deck the Daemon rides far off to take off: 5 minutes for 378 m from 657,143 (2026-12-23). `fly` looks for sky nearby.
+        log("under a roof at", spot(at), "- the runner's own flight")
+        return False
     fly = not a.walk and (deadly(p, here(state())) or LEAVING[0])
     LEAVING[0] = False
     until = time.time() + patience
