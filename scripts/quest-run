@@ -2383,9 +2383,16 @@ def crazy_over(task, level):
 def jades(task):
     """Buys the jades a Pedra Doida asks for that are not in the bag, at the cheapest player shops, inside CRAZY_GOLD."""
     lack = [i for t, items in CRAZY.values() if t == task for i in items if not bag(i)]
-    shops, cost = {}, 0
+    if not lack:
+        return
+    shops, cost, sale = {}, 0, []
+    for _ in range(3):  # one search for all: of five in a row, one came back empty (7333, 2026-12-24)
+        sale = cli("market", "--item", ",".join(map(str, lack)), "--top", 40).get("offers") or []
+        if {o["tid"] for o in sale} >= set(lack):
+            break
+        time.sleep(3)
     for i in lack:
-        offers = [o for o in cli("market", "--item", i, "--top", 3).get("offers") or [] if o["price"] > 0]
+        offers = [o for o in sale if o["tid"] == i and o["price"] > 0]
         if not offers:
             raise Skip(f"jade {i} is not on sale")
         o = min(offers, key=lambda o: (o["price"], o["owner"]))

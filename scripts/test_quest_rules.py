@@ -1117,11 +1117,14 @@ class CrazyStone(Case):
             c.q.CRAZY.update({n: (100 + n, self.JADES) for n in levels})
             if book:
                 c.q.CRAZY_BOOK.write_text(json.dumps(book))
-            c.spent, real = [], c.q.cli
+            c.spent, c.searched, real = [], 0, c.q.cli
 
             def cli(*w, c=c, real=real, **kw):
                 if w[0] == "market":
-                    return {"offers": [{"price": price, "owner": 9, "shop": "x", "x": 60.0, "z": 0.0}]}
+                    if self.w.clock.now - c.searched < 2:  # what the server does to a search right after another
+                        return {}
+                    c.searched = self.w.clock.now
+                    return {"offers": [{"tid": int(i), "price": price, "owner": 9, "shop": "x", "x": 60.0, "z": 0.0} for i in str(w[2]).split(",")]}
                 if w[0] == "booth-buy":
                     c.spent.append((w[4], w[6]))
                     c.give(w[4], 1)
