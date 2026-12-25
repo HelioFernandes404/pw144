@@ -69,3 +69,9 @@ needed. Not run live yet.
 - NPCs that buy: NPC_ESSENCE `+0x2e8` not 0 (1108 = "Vender Itens", 395 NPCs). Source: data. NPC 11244 (Castelão, `+0x2dc` = 1)
   answered "Serviço não disponível" to `npcsell` (runtime): the same packet worked at a common merchant (23964). Quest gear has `item+0x1c` = 0: it sells for nothing;
   materials and potions carry their price. Source: runtime, 2026-12-23.
+
+## HP and MP amulets (equipment slots 20 and 21)
+
+- [runtime, accounts 1 and 3, 2026-12-25] The i32 at item + 0xc0 reads 569,420 and 441,730 on the Amuleto de Platina (27070), 1,636,859 and
+  1,642,821 on the Hierograma de Platina (27071). [inferred] It is the points left to refill: the maxima in `elements.data` are 1,200,000 and 1,800,000,
+  next to the shares it acts below (0.5 and 0.75) and the intervals (10,000 and 5,000 ms).
