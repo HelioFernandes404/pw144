@@ -72,7 +72,8 @@ auto_points = false              # the user gives the build
 exclude_skills = [167]          # Portal da Cidade: emergencies only (future)
 buffs = []                      # self-buffs between fights, e.g. 1097 (lv14), 1098 (lv19) once learned
 # Amuleto de Platina equipped: it refills HP below 50% (10 s interval), so potions only cover its gap.
-potion_hp_pct = 40
+potion_hp_pct = 65              # level 52-54: 1,800 HP gone in 8 s, the first potion came at 11-27 % (7 deaths, 2026-12-25)
+hp_potions = [1799, 1801, 1797, 8617]  # strongest first: 640, 410, 320; 100 of the first two were never touched
 rest_hp_pct = 50
 flee_hp_pct = 15
 
