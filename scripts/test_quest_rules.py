@@ -142,6 +142,26 @@ class SellOld(Case):
         asked, bag = self.shop(pays=False)
         self.assertEqual((len(asked), len(bag)), (1, 1))
 
+    def test_one_refused_does_not_keep_the_rest(self):
+        """24387 was refused, and the six items behind it stayed in a full bag (heliowb, 2026-12-25)."""
+        c = self.char(args=("--sell-old",))
+        q, bag, gold = c.q, [(24387, 1, 1, 0), (8039, 2, 30, 5), (36092, 3, 20, 5)], [100]
+        q.buyers, q.off = lambda: {GIVER}, lambda *x: 0
+        q.old_items = lambda: [i for i in bag if i[0] not in q.REFUSED]
+        q.SPAWNS[GIVER] = [(c.x, c.z)]
+        q.raw_state, q.u32 = lambda: {"pointers": {"host": 0}}, lambda at: gold[0]
+        q.state = lambda: {"position": [c.x, 0, c.z]}
+        q.close_window = lambda: None
+
+        def at_npc(npc, done, verb, tid, *rest, tries=4, gate=None):
+            if tid == 24387:
+                raise q.Skip("not confirmed")
+            bag[:] = [i for i in bag if i[0] != tid]
+            gold[0] += 150
+        q.at_npc = at_npc
+        q.sell_old()
+        self.assertEqual([i[0] for i in bag], [24387])
+
     def test_not_far_away_nor_without_the_option(self):
         self.assertEqual(self.shop(away=500)[0], [])
         self.assertEqual(self.shop(args=())[0], [])

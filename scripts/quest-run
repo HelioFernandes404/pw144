@@ -2258,6 +2258,7 @@ OLD = {12839: "Martelo Duplo da Chama Férrea", 12835: "Machado Crescente", 1249
 if a.cls == 7:  # helioep only: "itens fracos" (user, 2026-12-23); the ring is a second one of what it wears
     OLD = {12602: "Cinto da Seita de Su Muer", 12600: "Anel de Aparição"}
 sell_after = 0.0
+REFUSED = set()  # not taken this run: one refusal kept the six items behind it in a full bag (2026-12-25)
 
 
 def buyers():
@@ -2266,7 +2267,7 @@ def buyers():
     at, size = 0x175AED2, 0x370
     n = struct.unpack_from("<I", b, at)[0]
     rec = (at + 4 + i * size for i in range(n))
-    return {struct.unpack_from("<I", b, r)[0] for r in rec if struct.unpack_from("<I", b, r + 0x2E8)[0] and not struct.unpack_from("<I", b, r + 0x2DC)[0]} - {12960}  # it let both WBs' items lie, 530,660 (2026-12-25)
+    return {struct.unpack_from("<I", b, r)[0] for r in rec if struct.unpack_from("<I", b, r + 0x2E8)[0] and not struct.unpack_from("<I", b, r + 0x2DC)[0]} - {12960, 3132}  # they took nothing from either WB (530,660 and 231,559, 2026-12-25); merchant 4445 did
 
 
 def old_items():
@@ -2277,7 +2278,7 @@ def old_items():
         return out
     for slot, it in enumerate(struct.unpack(f"<{size}I", read(u32(pack + off("inventory", "items")), 4 * size))):
         tid = u32(it + off("item", "tid")) if it else 0  # read once: the slot may get another item between two reads
-        if tid in OLD:
+        if tid in OLD and tid not in REFUSED:
             out.append((tid, slot, u32(it + off("item", "count")), u32(it + 0x1C)))
     return out
 
@@ -2306,8 +2307,11 @@ def sell_old():
             at_npc(near[1], lambda: len(old_items()) < had, "npcsell", tid, slot, count, price, tries=1, gate=still)
         except Skip as e:
             log("SELL failed", OLD[tid], e)
-            sell_after = float("inf")  # one try a run: four of them held both for a minute (2026-12-23)
-            break
+            REFUSED.add(tid)  # one try a run, and at most two: four of them held both for a minute (2026-12-23)
+            if len(REFUSED) > 1:
+                sell_after = float("inf")
+                break
+            continue
         if price and not wait(lambda _: gold() > before, 5):
             log("SELL failed:", OLD[tid], "left the bag and the gold stayed", before)
             sell_after = float("inf")
