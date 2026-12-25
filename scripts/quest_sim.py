@@ -244,6 +244,7 @@ class Char:
         self.gold, self.teleporter = 10**6, None  # (fee, metres to the first teleporter)
         self.winged = False  # a flyer is worn
         self.sky, self.searching = set(), 0.0  # quests whose giver is on an island in the sky; until when no way is found
+        self.unreachable = False  # the search ended: no way by land
         self.fence, self.pressed, self.back = None, 0.0, 0.0  # (x, z, r): nothing gets nearer than r to that place
         self.detour = 0.0  # metres its trips go round before they come nearer
         self.job, self.jobs, self.farm, self.auto, self.goal, self.foe, self.kill_at = None, 0, None, False, None, None, 0.0
@@ -399,6 +400,8 @@ class Char:
             return {"job": {"id": 0, "state": "running", "reason": ""}}
         if self.clock.now < self.searching:
             return {"error": "searching for a way there: ask again in some seconds"}
+        if self.unreachable:
+            return {"error": "unreachable"}
         if self.job:
             return {"error": "a job is running: tcg stop ends it"}
         if self.farm is not None:
