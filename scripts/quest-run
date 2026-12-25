@@ -942,6 +942,7 @@ def clear_foes(seconds=45):
 
 def ride(p, again=False, patience=40):
     """The Daemon's own trip (`[mount] ride`: mount or wings, whichever is faster); False: go the old way."""
+    alight()
     if by_wings_only(p):  # a hunt after a quest taken on the island in the sky
         return soar(p)
     if not (a.ride or a.walk) or state()["motion"]["env"] != 0:
@@ -1243,9 +1244,24 @@ def soar(p):
     return ok
 
 
+def alight():
+    """Down from a flight the runner did not begin: Auto Quest takes off for a far target once a flyer is worn, and in the
+    air nobody walks to the NPC (892, 16 m over it, 2026-12-25)."""
+    if a.walk and state()["motion"]["env"] == 2:
+        log("in the air at", spot(here(state())), "- landing to go on by land")
+        land()
+        ground = [math.inf]
+
+        def still(s):
+            last, ground[0] = ground[0], s["position"][1]
+            return abs(last - ground[0]) < 0.3
+        wait(still, 20)
+
+
 def reach(p, near):
     if a.fast:
         close_window()
+    alight()
     stone(p)
     if by_wings_only(p) and not soar(p):
         raise Skip(f"no flight to {spot(p)}")

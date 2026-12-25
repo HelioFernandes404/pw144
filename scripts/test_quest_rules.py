@@ -761,6 +761,24 @@ class Play(Case):
         self.assertFalse(c.q.by_wings_only((0.0, 0.0)))  # under it, on the ground
         self.assertTrue(c.q.by_wings_only((600.0, 0.0)))
 
+    def test_a_flight_of_auto_quest_is_landed_before_going_on(self):
+        """581,764: 16 m over the NPC, "cannot be reached on foot"."""
+        self.w.quest(7, GIVER, step(8, 3, TAKER))
+        c = self.char(pos=(120.0, 0.0))
+        c.active[7] = {"at": 0, "killed": {}}
+        c.env = 2
+        landed, send = [], c.on_payload_cmd
+
+        def cmd(line):
+            if line.split("\t")[0] == "land":
+                landed.append(1)
+                c.env = 0
+            return send(line)
+
+        c.on_payload_cmd = cmd
+        self.took(lambda: c.q.at_npc(TAKER, lambda: 7 not in c.active, "taskreturn", 8, 0))
+        self.assertEqual((landed, 7 in c.finished), ([1], True))
+
     def test_still_falling_on_the_island_is_not_a_failed_flight(self):
         c = self.char(pos=(600.0, 0.0))
         c.q.SPAWNS[2259], c.q.GROUND[600.0, 0.0] = [(600.0, 0.0)], 470.0
@@ -1418,6 +1436,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("the Daemon's ladder within talking range", "math.dist(p, q) <= TALK_M and time.time() - closer > 2", "False", Npc, "test_talks_from_the_first_place_it_touches"),
     ("a giver in the sky is walked to", 'giver.get("way") == "unreachable"', 'giver.get("way") == "x"', Play, "test_a_giver_on_an_island_in_the_sky_is_not_walked_to"),
     ("the WBs fly everywhere", "return up != bool(aloft(p)) and wings()", "return wings()", Play, "test_flies_only_to_an_island_in_the_sky_and_down_from_it"),
+    ("goes on by land while in the air", 'if a.walk and state()["motion"]["env"] == 2:', "if False:", Play, "test_a_flight_of_auto_quest_is_landed_before_going_on"),
     ("under the island counts as on it", 'abs(s["position"][1] - GROUND[island]) < 40', "True", Play, "test_flies_only_to_an_island_in_the_sky_and_down_from_it"),
     ("orders wait for the search", "state()  # a stop, an order or a stall meanwhile", "pass", UserOrders, "test_skip_while_the_daemon_searches_for_a_way"),
     ("the jades have no limit", "if cost > CRAZY_GOLD:", "if False:", CrazyStone, "test_never_above_the_gold_the_user_allowed"),
