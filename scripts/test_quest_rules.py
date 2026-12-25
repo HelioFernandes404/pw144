@@ -761,6 +761,21 @@ class Play(Case):
         self.assertFalse(c.q.by_wings_only((0.0, 0.0)))  # under it, on the ground
         self.assertTrue(c.q.by_wings_only((600.0, 0.0)))
 
+    def test_still_falling_on_the_island_is_not_a_failed_flight(self):
+        c = self.char(pos=(600.0, 0.0))
+        c.q.SPAWNS[2259], c.q.GROUND[600.0, 0.0] = [(600.0, 0.0)], 470.0
+        looks, seen = [497.0, 485.0, 470.0], c.on_status
+
+        def falling():
+            c.y = looks.pop(0) if len(looks) > 1 else looks[0]
+            return seen()
+
+        def fly(p):
+            c.on_status = falling
+
+        c.q.fly = fly
+        self.assertTrue(c.q.soar((600.0, 0.0)))
+
     def test_timed_quests_are_offered_only_when_begun(self):
         self.w.quest(7, GIVER, step(8, 3, TAKER), windows=2)
         self.w.quest(6, GIVER, step(9, 3, TAKER))

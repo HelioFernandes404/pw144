@@ -1235,8 +1235,10 @@ def soar(p):
         fly(p)
     finally:
         a.walk = True
+    level = lambda s: s["motion"]["env"] != 2 and (not aloft(p) or abs(s["position"][1] - GROUND[aloft(p)]) < 12)
+    wait(level, 20)  # `land` returns while it still falls: looked at 25 m over the island, it called it a failure (2026-12-24)
     s = state()
-    ok = s["motion"]["env"] != 2 and math.dist(p, here(s)) < 15 and (not aloft(p) or abs(s["position"][1] - GROUND[aloft(p)]) < 12)
+    ok = level(s) and math.dist(p, here(s)) < 15
     log("landed" if ok else "flight NOT done:", spot(here(s)), "height", round(s["position"][1]))
     return ok
 

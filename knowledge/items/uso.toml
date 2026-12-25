@@ -51,9 +51,9 @@ date = 2026-12-22
 [voo-iniciante]
 names = ["Voo Iniciante", "asas"]
 tids = [63601]
-text = "Voo Iniciante (63601) veio na bolsa dos dois WBs. Pelo nome deve ser o voo de quem começa, mas nível, classe e efeito ainda não foram conferidos."
-source = "inferred"
-date = 2026-12-23
+text = "Voo Iniciante (63601), nível 30: usar abre a escolha entre cinco voos, um por raça; o dos WBs é o Espírito Celeste (63668, escolha 1). Vale 15 dias, espaço 12. O comando taskfinish 50416 1 do Payload faz a escolha. Usado um em cada WB em 2026-12-24; resta um em cada mochila."
+source = "live"
+date = 2026-12-24
 
 [caixa-perfeita-30]
 names = ["Caixa Perfeita", "baú"]
