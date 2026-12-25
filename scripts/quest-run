@@ -1961,7 +1961,7 @@ AREAS = {5367: ("Rio da Alegria, west bank (precinct.clt)", [(x * 10 - 4000, z *
 GROUND[(-1190, -1470)] = 223  # plant 6768 "Celestial", seen there on 2026-12-22
 # Step -> its own plant (elements.data, task fields at +0x1b8): each race of "O Equilíbrio Celestial" has another one; the WBs
 # were sent to the EP's (2026-12-23): 1935 EA/EP, 1936 humans, 1937 Selvagens (Praia dos Pardais). Places: coord_data.
-PLANTS = {1935: 6768, 1936: 6769, 1937: 6767, 20606: 25740}  # 20606: five crystals under the sea
+PLANTS = {1935: 6768, 1936: 6769, 1937: 6767, 20606: 25740, 27522: 35964}  # 20606: five crystals under the sea; 27522: ten herbs around Vila de Pedra
 COMMON = {int(line.split("\t")[0]) for line in (ROOT / "core/game/data/mines.tsv").read_text().splitlines() if line[:1].isdigit()}
 
 
