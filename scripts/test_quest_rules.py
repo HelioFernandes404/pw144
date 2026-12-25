@@ -737,6 +737,28 @@ class Play(Case):
         c.on_quest_why = lambda task: {"state": "not_for_us", "reasons": [], "steps": [], "giver": {"way": "needs_teleport", "npc": 2259}}
         self.assertTrue(c.q.barred(1345))
 
+    def test_with_wings_a_known_sky_giver_is_open(self):
+        c = self.char()
+        c.winged = True
+        c.on_quest_why = lambda task: {"state": "ok", "reasons": [], "steps": [], "giver": {"way": "needs_teleport", "npc": 2259}}
+        self.assertFalse(c.q.barred(1345))
+
+    def test_flies_only_to_an_island_in_the_sky_and_down_from_it(self):
+        c = self.char(pos=(0.0, 0.0))
+        c.winged = True
+        c.q.SPAWNS[2259], c.q.GROUND[600.0, 0.0] = [(600.0, 0.0)], 470.0
+        flights = lambda: [kw for _, what, kw in c.asked if what == "job.start" and kw.get("fly")]
+        self.took(lambda: c.q.reach((300.0, 0.0), 3))
+        self.assertEqual(flights(), [])  # the ground is for the horse
+        self.took(lambda: c.q.soar((600.0, 0.0)))
+        self.assertEqual(len(flights()), 1)
+        c.x, c.z, c.y = 600.0, 0.0, 470.0
+        self.assertTrue(c.q.by_wings_only((0.0, 0.0)))
+        self.assertFalse(c.q.by_wings_only((610.0, 0.0)))  # along the island itself
+        c.y = 200.0
+        self.assertFalse(c.q.by_wings_only((0.0, 0.0)))  # under it, on the ground
+        self.assertTrue(c.q.by_wings_only((600.0, 0.0)))
+
     def test_timed_quests_are_offered_only_when_begun(self):
         self.w.quest(7, GIVER, step(8, 3, TAKER), windows=2)
         self.w.quest(6, GIVER, step(9, 3, TAKER))
@@ -1378,6 +1400,8 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("round the NPC before asking it", "(4.5 if asked else TALK_M)", "4.5", Npc, "test_talks_from_the_first_place_it_touches"),
     ("the Daemon's ladder within talking range", "math.dist(p, q) <= TALK_M and time.time() - closer > 2", "False", Npc, "test_talks_from_the_first_place_it_touches"),
     ("a giver in the sky is walked to", 'giver.get("way") == "unreachable"', 'giver.get("way") == "x"', Play, "test_a_giver_on_an_island_in_the_sky_is_not_walked_to"),
+    ("the WBs fly everywhere", "return up != bool(aloft(p)) and wings()", "return wings()", Play, "test_flies_only_to_an_island_in_the_sky_and_down_from_it"),
+    ("under the island counts as on it", 'abs(s["position"][1] - GROUND[island]) < 40', "True", Play, "test_flies_only_to_an_island_in_the_sky_and_down_from_it"),
     ("orders wait for the search", "state()  # a stop, an order or a stall meanwhile", "pass", UserOrders, "test_skip_while_the_daemon_searches_for_a_way"),
     ("the jades have no limit", "if cost > CRAZY_GOLD:", "if False:", CrazyStone, "test_never_above_the_gold_the_user_allowed"),
     ("the stone is asked for every level", 'level < last["level"] + 6', "False", CrazyStone, "test_once_a_day_and_again_six_levels_on"),

@@ -241,6 +241,7 @@ class Char:
         self.level, self.exp, self.points = 19, 1000, 0  # 20: the runner goes for its horse
         self.stats = {"str": 70, "agi": 16, "int": 5, "vit": 30}
         self.dead_until, self.riding, self.challenge, self.stuck, self.moved_at = 0.0, False, False, False, 0.0
+        self.winged = False  # a flyer is worn
         self.sky, self.searching = set(), 0.0  # quests whose giver is on an island in the sky; until when no way is found
         self.fence, self.pressed, self.back = None, 0.0, 0.0  # (x, z, r): nothing gets nearer than r to that place
         self.detour = 0.0  # metres its trips go round before they come nearer
@@ -391,6 +392,9 @@ class Char:
         self.jobs += 1
         self.job, self.last_job = (x, z), {"id": self.jobs, "state": "running", "reason": ""}
         return {"job": dict(self.last_job)}
+
+    def on_char_state(self):
+        return {"equipment": [{"slot": 12, "item": 63668}] if self.winged else []}
 
     def on_job_status(self):
         return {"job": dict(self.last_job)}

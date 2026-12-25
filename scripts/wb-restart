@@ -9,6 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 PAIR, NEAR_M = (1, 3), 25
+if unknown := [w for w in sys.argv[1:] if w not in ("--runners", "--now")]:  # "--help" began a real restart (2026-12-24)
+    sys.exit(f"{__doc__}\nunknown: {' '.join(unknown)}" if unknown != ["--help"] else __doc__)
 only_runners, at_once = "--runners" in sys.argv, "--now" in sys.argv
 
 

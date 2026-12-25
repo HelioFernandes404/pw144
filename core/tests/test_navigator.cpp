@@ -436,6 +436,31 @@ TEST_CASE("navigator: the climb fails after the clears run out") {
   CHECK(r.bus.named("nav.fly_failed")[0].fields["reason"] == "climb_stalled");
 }
 
+TEST_CASE("navigator: standing still on an island in the sky is a landing, though the terrain is far below") {
+  Rig r;
+  features::NavConfig c = Rig::cfg(&r);
+  c.allowFly = true;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(2000, 0, "fly", r.v.position);
+  auto at = [&](platform::Vec3 p, int env) {
+    r.v.position = p;
+    r.v.motion = game::Motion{0, env, 0};
+    r.clock.advance(1000);
+    return nav.tick(r.v);
+  };
+  at({0, 0, 0}, 0);
+  at({0, 0, 0}, 2);
+  at({0, 0, 0}, 2);
+  at({0, 64, 0}, 2);
+  at({0, 64, 0}, 2);
+  at({1996, 64, 0}, 2);
+  REQUIRE(r.exec.last() == "land");
+  for (float y : {58.F, 52.F, 46.F, 40.F}) CHECK(at({2000, y, 0}, 0) == features::Navigator::Status::Moving);
+  for (int i = 0; i < 4; ++i) at({2000, 40, 0}, 0);
+  CHECK(nav.status() == features::Navigator::Status::Arrived);
+  CHECK(r.bus.named("nav.fly_failed").empty());
+}
+
 TEST_CASE("navigator: cancelling a flight lands instead of leaving the character in the air") {
   Rig r;
   features::NavConfig c = Rig::cfg(&r);

@@ -91,3 +91,10 @@ for a stuck trip. Events: `nav.fly_started`, `nav.fly_landed`, `nav.fly_failed`.
 With `move_env` 1 the takeoff is refused, at the surface too — runtime, account 4 (seen by
 `scripts/quest-run`, which swims ashore first). The Navigator goes to dry, even ground 1.5 to 12 m over the
 swimmer (`launchSpot`, core/features/flight_shape.cpp), and only without any in reach swims up and tries.
+
+## Landing on an island in the sky [runtime, 2026-12-24]
+
+- `motion.ground` is the terrain's height: standing on the island of NPC 2259 (map 468,568, floor 472) it says 228. The Daemon
+  waited for it, failed with `land_timeout` after 45 s, and both characters ended in the water below (208). A height that
+  stays the same for 3 s, not airborne, is now a landing (`FlightConfig::landStillMs`).
+- "Espírito Celeste" (63668) is worn in slot 12 and lasts 15 days: unix expiry at item +0x10 [live: exactly 15.0 days after use].

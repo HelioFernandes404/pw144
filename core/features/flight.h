@@ -43,6 +43,7 @@ struct FlightConfig {
   std::int64_t reissueMs = 3000;
   std::int64_t landTimeoutMs = 45'000;
   double landTolM = 2.0;
+  std::int64_t landStillMs = 3000;  // no longer falling this long, above the terrain: it stands on an island or a deck
 };
 
 struct FlightPlan {

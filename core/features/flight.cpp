@@ -225,6 +225,7 @@ FlightController::Result FlightController::arrive() {
     return Result::Arrived;
   }
   exec_.land();
+  issueMs_ = 0;
   enter(State::Land);
   return Result::Flying;
 }
@@ -232,7 +233,14 @@ FlightController::Result FlightController::arrive() {
 FlightController::Result FlightController::land(const NavView& v, bool airborne) {
   // land clears the flying bit and starts CECHPWorkFall immediately (env becomes 0 at once),
   // so wait until the character is actually back at ground height.
-  bool down = v.motion && !airborne && v.position.y <= v.motion->groundHeight + static_cast<float>(c_.landTolM);
+  // The ground height is the terrain's: on an island in the sky it never matches, and after the time limit
+  // the recovery took the character off it, into the water (map 468,568, 2026-12-24).
+  if (issueMs_ == 0 || std::abs(v.position.y - best_) > 0.5F) {
+    best_ = v.position.y;
+    issueMs_ = clock_.monoMs();
+  }
+  bool still = v.motion && !airborne && clock_.monoMs() - issueMs_ >= c_.landStillMs;
+  bool down = still || (v.motion && !airborne && v.position.y <= v.motion->groundHeight + static_cast<float>(c_.landTolM));
   if (down) {
     state_ = State::None;
     return Result::Arrived;
