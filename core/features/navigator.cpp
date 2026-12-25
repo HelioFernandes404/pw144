@@ -404,7 +404,11 @@ void Navigator::recover(const NavView& v, const std::string& signal) {
   auto len = static_cast<float>(std::max(1e-3, d2(p, tx, tz)));
   float dx = (tx - p.x) / len, dz = (tz - p.z) / len;
   if (!detour_) aheadX_ = dx, aheadZ_ = dz;
-  if (signal == "no_progress") addHazard({p.x + dx * c_.hazardAhead, p.z + dz * c_.hazardAhead, c_.hazardR}, "blocked");
+  // An obstacle learned beside a teleporter grew to 22 m over the NPC itself: every later trip failed (2202, 2026-12-25).
+  constexpr double kKeepClearM = 30;
+  bool atTeleporter = teleport_.active() && d2(p, teleport_.hop().x, teleport_.hop().z) < kKeepClearM;
+  if (signal == "no_progress" && !atTeleporter)
+    addHazard({p.x + dx * c_.hazardAhead, p.z + dz * c_.hazardAhead, c_.hazardR}, "blocked");
   constexpr int kRecallStep = 9;
   if (samePlaceTooLong(p)) step_ = std::max(step_, kRecallStep - 1);
   std::string name;

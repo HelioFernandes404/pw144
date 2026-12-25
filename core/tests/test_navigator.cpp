@@ -398,6 +398,20 @@ TEST_CASE("navigator: slid out of the teleporter's reach, it closes in before th
   CHECK(r.exec.count("transmit") == 2);
 }
 
+TEST_CASE("navigator: stuck beside a teleporter, it learns no obstacle over the NPC") {
+  Rig r;
+  auto net = teleNet();
+  features::NavConfig c = Rig::cfg(&r);
+  c.teleport.network = &net;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(5100, 0, "far", r.v.position);
+  nav.setTeleportContext(teleCtx(true));
+  r.v.position = {17, 0, 0};  // 7 m off, something in the way
+  for (int i = 0; i < 40; ++i) r.clock.advance(1000), nav.tick(r.v);
+  CHECK_FALSE(r.bus.named("nav.stuck").empty());
+  CHECK(nav.hazards().empty());
+}
+
 TEST_CASE("navigator: the teleporter's NPC never shows up: the far trip stops") {
   Rig r;
   auto net = teleNet();

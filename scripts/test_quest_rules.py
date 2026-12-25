@@ -827,6 +827,14 @@ class Play(Case):
         self.took(lambda: self.assertTrue(c.q.come_down((5, 3.0, 0.0), [])))
         self.assertEqual(went, [False, True, False])
 
+    def test_lands_where_the_deck_goes_on(self):
+        c = self.char(pos=(0.0, 0.0))
+        c.q.surface = lambda q, top: (208.0 if q[1] < 3 else 200.0, 1.0)  # the deck ends 3 m past the NPC
+        x, z = c.q.deck_middle((0.0, 0.0), 208.0)
+        self.assertLess(z, 3)
+        c.q.surface = lambda q, top: None
+        self.assertEqual(c.q.deck_middle((0.0, 0.0), 208.0), (0.0, 0.0))
+
     def test_flies_where_no_way_by_land_is_found(self):
         c = self.char(pos=(0.0, 0.0))
         c.searching = math.inf
