@@ -121,6 +121,19 @@ void Navigator::addHazard(const game::Hazard& h, const std::string& reason) {
   bus_.emit(ev::NavHazardAdded{now->x, now->z, now->r, reason});
 }
 
+// Beside a teleporter a pillar must be known, to be walked around, but it once grew to 22 m over the NPC itself and every
+// later trip failed (2202, 2026-12-25): not learned any wider than that leaves the NPC free.
+void Navigator::learnAhead(const game::Hazard& h) {
+  constexpr double kTalkRoomM = 2;
+  if (teleport_.active()) {
+    auto trial = hazards_;
+    const auto* grown = learnHazard(trial, h);
+    const auto& npc = teleport_.hop();
+    if (grown && std::hypot(grown->x - npc.x, grown->z - npc.z) < grown->r + kTalkRoomM) return;
+  }
+  addHazard(h, "blocked");
+}
+
 bool Navigator::takeHazardsChanged() {
   bool c = hazardsChanged_;
   hazardsChanged_ = false;
@@ -404,11 +417,7 @@ void Navigator::recover(const NavView& v, const std::string& signal) {
   auto len = static_cast<float>(std::max(1e-3, d2(p, tx, tz)));
   float dx = (tx - p.x) / len, dz = (tz - p.z) / len;
   if (!detour_) aheadX_ = dx, aheadZ_ = dz;
-  // An obstacle learned beside a teleporter grew to 22 m over the NPC itself: every later trip failed (2202, 2026-12-25).
-  constexpr double kKeepClearM = 30;
-  bool atTeleporter = teleport_.active() && d2(p, teleport_.hop().x, teleport_.hop().z) < kKeepClearM;
-  if (signal == "no_progress" && !atTeleporter)
-    addHazard({p.x + dx * c_.hazardAhead, p.z + dz * c_.hazardAhead, c_.hazardR}, "blocked");
+  if (signal == "no_progress") learnAhead({p.x + dx * c_.hazardAhead, p.z + dz * c_.hazardAhead, c_.hazardR});
   constexpr int kRecallStep = 9;
   if (samePlaceTooLong(p)) step_ = std::max(step_, kRecallStep - 1);
   std::string name;

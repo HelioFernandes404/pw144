@@ -147,6 +147,7 @@ class Navigator {
   // Learned hazards (shared per map; the Daemon persists them).
   const std::vector<game::Hazard>& hazards() const { return hazards_; }
   void addHazard(const game::Hazard& h, const std::string& reason);
+  void learnAhead(const game::Hazard& h);
   void setHazards(std::vector<game::Hazard> h) { hazards_ = std::move(h); }
   bool takeHazardsChanged();
   // Ways walked without a stuck (shared the same way).

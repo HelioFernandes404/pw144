@@ -398,7 +398,7 @@ TEST_CASE("navigator: slid out of the teleporter's reach, it closes in before th
   CHECK(r.exec.count("transmit") == 2);
 }
 
-TEST_CASE("navigator: stuck beside a teleporter, it learns no obstacle over the NPC") {
+TEST_CASE("navigator: stuck beside a teleporter, no obstacle it learns covers the NPC") {
   Rig r;
   auto net = teleNet();
   features::NavConfig c = Rig::cfg(&r);
@@ -409,7 +409,14 @@ TEST_CASE("navigator: stuck beside a teleporter, it learns no obstacle over the 
   r.v.position = {17, 0, 0};  // 7 m off, something in the way
   for (int i = 0; i < 40; ++i) r.clock.advance(1000), nav.tick(r.v);
   CHECK_FALSE(r.bus.named("nav.stuck").empty());
-  CHECK(nav.hazards().empty());
+  for (const auto& h : nav.hazards()) CHECK(std::hypot(h.x - 10, h.z) > h.r);
+
+  nav.go(5100, 0, "far", {30, 0, 0});
+  nav.setTeleportContext(teleCtx(true));
+  r.v.position = {30, 0, 0};  // 20 m off: a pillar half way is learned
+  for (int i = 0; i < 40; ++i) r.clock.advance(1000), nav.tick(r.v);
+  CHECK_FALSE(nav.hazards().empty());
+  for (const auto& h : nav.hazards()) CHECK(std::hypot(h.x - 10, h.z) > h.r);
 }
 
 TEST_CASE("navigator: the teleporter's NPC never shows up: the far trip stops") {
