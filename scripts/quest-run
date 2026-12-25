@@ -1131,6 +1131,35 @@ def close_window():
     payload("command", "Win_NPC", "IDCANCEL")
 
 
+NPC_FEE, NPC_NEAR_M = 10000, 250  # a teleporter instead of a stone: at most this fee and this far; out of stones, whatever it takes
+
+
+def by_teleporter(name, index, q):
+    """The city teleporters to a waypoint, paid in gold, so that the stones last (user, 2026-12-25). False: use a stone."""
+    poor = bag(STONE) <= STONES_KEPT
+    what = D.ask("job.start", kind="teleport", to=index, dry_run=True).get("what") or {}
+    hops = (what.get("route") or {}).get("hops") or []
+    if not hops:
+        return False
+    first = ((hops[0]["map"][0] - 400) * 10, (hops[0]["map"][1] - 550) * 10)
+    if not poor and (what["fee"] > NPC_FEE or math.dist(first, here(state())) > NPC_NEAR_M):
+        return False
+    alight()
+    clear_foes()
+    log("teleporter to", name, "-", len(hops), "hops,", what["fee"], "gold")
+    job = D.ask("job.start", kind="teleport", to=index).get("job") or {"state": "refused"}
+    until = time.time() + 120 + 90 * len(hops)
+    while job.get("state") in ("running", "paused") and time.time() < until and not STOP.exists():
+        nap(1.5, 0.3)
+        if math.dist(q, here(state())) < 60:
+            break
+        job = D.ask("job.status", "job").get("job") or {}
+    D.ask("job.stop", "ok")
+    ok = math.dist(q, here(state())) < 60
+    log("arrived by teleporter at" if ok else f"teleporter NOT done ({job.get('state')} {job.get('reason')}): at", spot(here(state())))
+    return ok
+
+
 def stone(p, stuck=False):
     """One Teleport stone to the activated waypoint nearest to p, when it shortens the trip enough."""
     at = here(state())
@@ -1157,8 +1186,13 @@ def stone(p, stuck=False):
     have, slot = bag(STONE), main_slot(STONE)
     if stuck and left > 60 and left > math.dist(at, p) - 20:
         return False
-    if (a.walk and not stuck and math.dist(at, p) - left < saves) or have <= STONES_KEPT or slot is None:
+    if a.walk and not stuck and math.dist(at, p) - left < saves:
         return False
+    if a.walk and not stuck and by_teleporter(name, index, q):
+        return True
+    if have <= STONES_KEPT or slot is None:
+        return False
+    at = here(state())  # a trip by teleporter given up half way
     if state()["motion"]["env"] == 2:
         land()
     clear_foes()
@@ -2422,7 +2456,6 @@ CATALOG = ROOT / "re/data/quest-catalog.json"
 # "Pedra Doida" of Alicia Moon: one quest for each level from 30, level -> (task, the jades it asks for)
 CRAZY = {q["lmin"]: (q["id"], [i for i, _ in q["steps"][0]["items"]]) for q in json.loads(CATALOG.read_text())
          if q.get("name") == "Pedra Doida" and q["lmin"] >= 30 and q["steps"]} if CATALOG.exists() else {}
-CRAZY_GOLD = 3500  # most for the jades of one quest (user, 2026-12-24)
 CRAZY_BOOK = RUN / "crazy-stone.json"  # day and level of the last one: it comes back at midnight, or 6 levels on
 
 
@@ -2450,7 +2483,7 @@ def crazy_over(task, level):
 
 
 def jades(task):
-    """Buys the jades a Pedra Doida asks for that are not in the bag, at the cheapest player shops, inside CRAZY_GOLD."""
+    """Buys the jades a Pedra Doida asks for that are not in the bag, at the cheapest player shops. No limit but its gold (user, 2026-12-25)."""
     lack = [i for t, items in CRAZY.values() if t == task for i in items if not bag(i)]
     if not lack:
         return
@@ -2467,8 +2500,10 @@ def jades(task):
         o = min(offers, key=lambda o: (o["price"], o["owner"]))
         cost += o["price"]
         shops.setdefault(o["owner"], []).append((i, o))
-    if cost > CRAZY_GOLD:
-        raise Skip(f"the jades cost {cost}, over {CRAZY_GOLD}")
+    gold = D.ask("char.state").get("gold", 0)
+    if cost > gold:  # some of them bought would help nobody
+        raise Skip(f"the jades cost {cost}, the bag has {gold}")
+    log("the jades cost", cost, "of", gold)
     for owner, wants in shops.items():
         log("jades: buying", [i for i, _ in wants], "for", sum(o["price"] for _, o in wants), "at", wants[0][1]["shop"])
         if not reach((wants[0][1]["x"], wants[0][1]["z"]), 2):

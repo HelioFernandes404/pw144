@@ -204,6 +204,23 @@ class Stone(Case):
         self.assertTrue(c.q.stone((280, 0)))  # 280 -> 120: 160 saved
         self.assertEqual((c.x, c.bag(STONE)), (400, 19))
 
+    def test_the_teleporter_near_by_saves_the_stone(self):
+        c = self.stones()
+        c.teleporter = (3000, 100)
+        self.assertTrue(c.q.stone((500, 0)))
+        self.assertEqual((c.x, c.bag(STONE), c.gold), (400, 20, 10**6 - 3000))
+
+    def test_a_dear_or_a_far_teleporter_is_for_when_the_stones_are_gone(self):
+        for offer in ((23000, 100), (3000, 400)):
+            c = self.stones()
+            c.teleporter = offer
+            self.assertTrue(c.q.stone((500, 0)))
+            self.assertEqual((c.bag(STONE), c.gold), (19, 10**6))
+            c.x = 0.0
+            c.take(STONE, 9)
+            self.assertTrue(c.q.stone((500, 0)))
+            self.assertEqual((c.bag(STONE), c.gold), (10, 10**6 - offer[0]))
+
     def test_not_when_the_waypoint_is_no_closer(self):
         c = self.stones()
         self.assertFalse(c.q.stone((-600, 0)))
@@ -1243,8 +1260,9 @@ class CrazyStone(Case):
         self.assertEqual(len(last), 1)
         self.assertGreater(last[0] - first, 600)
 
-    def test_never_above_the_gold_the_user_allowed(self):
+    def test_never_above_the_gold_it_has(self):
         c, = self.stones(19, price=1800)
+        c.gold = 3500
         self.mains(c, until=lambda: 6 in c.finished, limit=900)
         self.assertEqual((c.spent, 119 in c.finished), ([], False))
 
@@ -1453,7 +1471,8 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("a hunt flies too", "patience >= 40 and", "", Play, "test_flies_where_no_way_by_land_is_found"),
     ("under the island counts as on it", 'abs(s["position"][1] - GROUND[island]) < 40', "True", Play, "test_flies_only_to_an_island_in_the_sky_and_down_from_it"),
     ("orders wait for the search", "state()  # a stop, an order or a stall meanwhile", "pass", UserOrders, "test_skip_while_the_daemon_searches_for_a_way"),
-    ("the jades have no limit", "if cost > CRAZY_GOLD:", "if False:", CrazyStone, "test_never_above_the_gold_the_user_allowed"),
+    ("jades it cannot pay", "if cost > gold:", "if False:", CrazyStone, "test_never_above_the_gold_it_has"),
+    ("teleporters at any price", 'what["fee"] > NPC_FEE or', "", Stone, "test_a_dear_or_a_far_teleporter_is_for_when_the_stones_are_gone"),
     ("the stone is asked for every level", 'level < last["level"] + 6', "False", CrazyStone, "test_once_a_day_and_again_six_levels_on"),
     ("later uses up a try", "if not isinstance(e, PutOff):", "if True:", UserOrders, "test_later_comes_back_after_half_an_hour_with_its_tries"),
     ("next is only added to the queue", "x[0] not in ORDERS.first, ", "", UserOrders, "test_next_takes_the_place_of_one_begun"),

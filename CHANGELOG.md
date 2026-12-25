@@ -13,6 +13,8 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 - Added: `quest-run --walk` flies to an island in the sky and down from it when a flyer is worn; everywhere else it rides.
 - Fixed: a landing on an island in the sky counts as one; the Daemon waited for the terrain's height and lost the place.
 - Fixed: `wb-restart` refuses an option it does not know; `--help` began a real restart.
+- Added: `quest-run --walk` pays the city teleporters when near and cheap, and keeps the stones for the rest.
+- Changed: the jades of the Pedra Doida have no gold limit but what the character has.
 - Added: Payload verb `taskfinish`: finishes a task that needs no NPC, with the reward chosen.
 - Added: `quest-run` spends the wait of a waiting step (Pedra Doida: 10 minutes) on another quest.
 - Fixed: the Navigator marks a wall it goes to and fro before the second time it stops closing in, instead of re-planning for ever.

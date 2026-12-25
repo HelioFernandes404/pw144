@@ -241,6 +241,7 @@ class Char:
         self.level, self.exp, self.points = 19, 1000, 0  # 20: the runner goes for its horse
         self.stats = {"str": 70, "agi": 16, "int": 5, "vit": 30}
         self.dead_until, self.riding, self.challenge, self.stuck, self.moved_at = 0.0, False, False, False, 0.0
+        self.gold, self.teleporter = 10**6, None  # (fee, metres to the first teleporter)
         self.winged = False  # a flyer is worn
         self.sky, self.searching = set(), 0.0  # quests whose giver is on an island in the sky; until when no way is found
         self.fence, self.pressed, self.back = None, 0.0, 0.0  # (x, z, r): nothing gets nearer than r to that place
@@ -382,7 +383,17 @@ class Char:
             self.goal = (x, z)
         return {}
 
-    def on_job_start(self, kind, x, z, **how):
+    def on_job_start(self, kind, x=0.0, z=0.0, to=None, dry_run=False, **how):
+        if kind == "teleport":
+            if not self.teleporter:
+                return {"error": "no teleport route worth it"}
+            fee, far = self.teleporter
+            hop = {"map": ((self.x + far) / 10 + 400, self.z / 10 + 550)}
+            if dry_run:
+                return {"what": {"fee": fee, "route": {"hops": [hop]}}}
+            self.gold -= fee
+            _, self.x, self.z = self.w.waypoints[to]
+            return {"job": {"id": 0, "state": "running", "reason": ""}}
         if self.clock.now < self.searching:
             return {"error": "searching for a way there: ask again in some seconds"}
         if self.job:
@@ -394,7 +405,7 @@ class Char:
         return {"job": dict(self.last_job)}
 
     def on_char_state(self):
-        return {"equipment": [{"slot": 12, "item": 63668}] if self.winged else []}
+        return {"gold": self.gold, "equipment": [{"slot": 12, "item": 63668}] if self.winged else []}
 
     def on_job_status(self):
         return {"job": dict(self.last_job)}

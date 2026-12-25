@@ -2,7 +2,7 @@
 names = ["Pedra Doida"]
 quests = [7330]
 at = [[530.5, 641.8]]
-text = "Uma missão por nível, do 30 ao 99 (7320 no 30, 7327 no 35, 7330 no 36), com Alicia Moon na Cidade do Dragão. Pede 1 jade de nível 1 de cada cor: 5292, 5299, 5306, 5313, 5320 (620 de ouro cada nas lojas em 2026-12-24). No nível 36 dá 68.100 de exp. O runner compra as jades (até 3.500 de ouro, ok do usuário em 2026-12-24) e volta à Alicia no fim."
+text = "Uma missão por nível, do 30 ao 99 (7320 no 30, 7327 no 35, 7330 no 36), com Alicia Moon na Cidade do Dragão. Pede 1 jade de nível 1 de cada cor: 5292, 5299, 5306, 5313, 5320 (620 de ouro cada nas lojas em 2026-12-24). No nível 36 dá 68.100 de exp. O runner compra as jades sem limite de ouro (usuário, 2026-12-25; em 2026-12-24 eram 3.500). Do nível 41 ao 43 custavam 9.500 por personagem e volta à Alicia no fim."
 source = "live"
 date = 2026-12-24
 
