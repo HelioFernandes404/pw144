@@ -1879,7 +1879,9 @@ def hunt(root, step, until):
             held, idle = time.time(), None
             continue
         hp0 = s["vitals"]["hp"]
-        walking = a.walk and f["phase"] == "returning" and (s.get("nav") or {}).get("status") == 1  # the Daemon is on its way to the next one: leave it
+        # The Daemon is on its way to the next one: leave it. Not for ever: it went to and fro between two empty places, a General
+        # Minotauro 72 m off, until the stall (489,305, 2026-12-25).
+        walking = a.walk and f["phase"] == "returning" and (s.get("nav") or {}).get("status") == 1 and now - kill_at < 45
         if f.get("target") or walking or f["phase"] not in ("seeking", "returning", "stopped"):
             idle = None
             nap(1.2, 0.2)

@@ -930,6 +930,24 @@ class Play(Case):
         self.w.quest(6, GIVER, step(9, 3, TAKER), cls=(1, 4))
         self.assertEqual(self.char(offered=[7, 6]).q.offers(set()), [(6, False)])
 
+    def test_a_patrol_that_finds_nothing_is_not_left_alone_for_ever(self):
+        self.w.quest(7, GIVER, step(9, 1, GIVER, kill={WOLF: 4}))
+        self.w.npc(WOLF, 300, 0)
+        self.w.pack_of(WOLF, 8, 372, 0, respawn=60)  # out of the reach of Auto Farm, but in sight
+        c = self.char()
+        c.active[7] = {"at": 0, "killed": {}}
+        status = c.on_status
+
+        def patrols():
+            r = status()
+            if r["status"]["farm"]["phase"] == "seeking":
+                r["status"]["farm"]["phase"], r["status"]["nav"] = "returning", {"status": 1}
+            return r
+        c.on_status = patrols
+        c.q.npcs = lambda ids: [(m.id, *m.pos) for m in self.w.mobs if m.alive and m.tid in ids and c.near(m.pos)]
+        c.q.hunt(7, 9, self.w.clock.now + 400)
+        self.assertGreaterEqual(c.active[7]["killed"][WOLF], 4)
+
     def test_death_in_a_hunt(self):
         """It comes back, takes the hunt up again and the quest is not counted as failed."""
         self.w.quest(7, GIVER, step(9, 1, GIVER, kill={WOLF: 4}))
@@ -1592,6 +1610,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("next is only added to the queue", "x[0] not in ORDERS.first, ", "", UserOrders, "test_next_takes_the_place_of_one_begun"),
     ("a pause is silent", "time.time() - told > 300", "not told", UserOrders, "test_pause_between_two_quests_until_resume"),
     ("a place given up is never tried again", "a.partner and not old and given_up(p)", "a.partner and given_up(p)", Partner, "test_a_place_the_partner_gave_up_before_is_tried_again"),
+    ("a patrol goes on for ever", "== 1 and now - kill_at < 45", "== 1", Play, "test_a_patrol_that_finds_nothing_is_not_left_alone_for_ever"),
     ("hunts for any quest", "[FOCUS[0]] if on and FOCUS[0] else []", "[]", Play, "test_auto_quest_hunts_only_for_the_quest_of_the_hunt"),
     ("boxes with a full bag", '["free"] < 6', '["free"] < 1', Boxes, "test_needs_six_free_slots"),
     ("the rest to STR", 'payload("points", vit, 0, st, ag)', 'payload("points", 0, 0, st + vit, ag)', Gear, "test_points_to_what_the_gear_needs_and_the_rest_vit"),
