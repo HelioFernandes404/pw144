@@ -4,6 +4,7 @@
 #include "features/questing.h"
 
 #include <catch_amalgamated.hpp>
+#include <limits>
 
 using namespace tcg;
 using features::Closes;
@@ -400,6 +401,19 @@ TEST_CASE("active quests: a hunt tours the spawns within hunt_range_m of the fir
   CHECK(r.eng.hunt()->stops == std::vector<features::QuestPoint>{{403, 0, 0}, {603, 0, 0}});
   r.run(300);
   CHECK(r.bus.named("quest.hunting").size() == 1);  // the patrol moves, the hunt stays
+}
+
+TEST_CASE("active quests: a Task asked for by name is hunted though it was refused before") {
+  Rig r(Rig::cfg());
+  r.v.active = std::vector{kill(1, kMob, 0), kill(2, kMob, 0)};
+  r.eng.restoreSkips(
+      {{"2", {{"until", std::numeric_limits<std::int64_t>::max() / 4}, {"refusals", 1}, {"reason", "unreachable"}}}});
+  REQUIRE(r.eng.refusedLeftMs(2) > 0);
+  r.eng.setOnly({2});
+  CHECK(r.eng.refusedLeftMs(2) == 0);
+  r.run(30);
+  REQUIRE(r.eng.hunt());
+  CHECK(r.eng.hunt()->task == 2);
 }
 
 TEST_CASE("active quests: a trip worth a teleport is the user's to decide; only the chosen Tasks are done") {

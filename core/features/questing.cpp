@@ -83,6 +83,12 @@ void QuestEngine::refuse(std::uint32_t task, const std::string& reason) {
   if (errand_) closeErrand(ErrandReport::State::Failed, reason);
 }
 
+// A Task asked for by name is tried again, whatever refused it before.
+void QuestEngine::setOnly(std::set<std::uint32_t> only) {
+  for (auto task : only) refusals_.forget(task);
+  active_.setOnly(std::move(only));
+}
+
 void QuestEngine::cancelNav() {
   aside_.reset();
   if (c_.nav && navUsed_) c_.nav->cancel();

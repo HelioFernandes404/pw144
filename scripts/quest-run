@@ -124,6 +124,9 @@ def payload(*w):
 AFLOAT = [False]
 
 
+FOCUS = [0]  # quest of the hunt going on
+
+
 def quest_mode(on):
     """The Daemon's hunt for the active step. In water it finds no way to its targets ("searching" for ever, 2026-12-23):
     there Auto Farm around the character does the fighting."""
@@ -135,6 +138,8 @@ def quest_mode(on):
         AFLOAT[0] = True
         D.ask("farm.start", "ok", here=True)
         return
+    # Only the quest of this hunt: with 22413 refused for 6 hours the Daemon walked both WBs 400 m off, to the foxes of 22395 (2026-12-25).
+    D.ask("quest.only", "ok", tasks=[FOCUS[0]] if on and FOCUS[0] else [])
     D.ask("quest.start" if on else "quest.stop", "ok")
 
 
@@ -1803,6 +1808,7 @@ def common_ground(step, pts):
 
 
 def hunt(root, step, until):
+    FOCUS[0] = root
     visit, avoid, idle, last, near0 = {}, {}, None, None, True
     kill_at = held = time.time()
     spot0, exp0, hp0 = here(state()), None, 0

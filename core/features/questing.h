@@ -67,7 +67,7 @@ class QuestEngine {
   void look(const QuestView& v) {
     if (v.host && v.character && v.active) active_.survey(v, hunt_.request() ? hunt_.request()->task : 0);
   }
-  void setOnly(std::set<std::uint32_t> only) { active_.setOnly(std::move(only)); }
+  void setOnly(std::set<std::uint32_t> only);
   const std::set<std::uint32_t>& only() const { return active_.only(); }
   // The user (or a goto of theirs) has the character: no work until resumeDelayMs of calm.
   void yield(const std::string& reason);

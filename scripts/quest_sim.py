@@ -436,7 +436,12 @@ class Char:
         self.farm, self.foe = None, None
         return {}
 
+    def on_quest_only(self, tasks=()):
+        self.only = list(tasks)
+        return {}
+
     def on_quest_start(self):
+        self.hunted = getattr(self, "only", [])
         self.auto, self.farm = True, None
         return {}
 

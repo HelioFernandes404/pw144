@@ -871,6 +871,14 @@ class Play(Case):
         c.q.surface = lambda q, top: None
         self.assertEqual(c.q.deck_middle((0.0, 0.0), 208.0), (0.0, 0.0))
 
+    def test_auto_quest_hunts_only_for_the_quest_of_the_hunt(self):
+        c = self.char()
+        c.q.FOCUS[0] = 7
+        c.q.quest_mode(True)
+        self.assertEqual(c.hunted, [7])
+        c.q.quest_mode(False)
+        self.assertEqual(c.only, [])
+
     def test_flies_where_no_way_by_land_is_found(self):
         c = self.char(pos=(0.0, 0.0))
         c.searching = math.inf
@@ -1584,6 +1592,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("next is only added to the queue", "x[0] not in ORDERS.first, ", "", UserOrders, "test_next_takes_the_place_of_one_begun"),
     ("a pause is silent", "time.time() - told > 300", "not told", UserOrders, "test_pause_between_two_quests_until_resume"),
     ("a place given up is never tried again", "a.partner and not old and given_up(p)", "a.partner and given_up(p)", Partner, "test_a_place_the_partner_gave_up_before_is_tried_again"),
+    ("hunts for any quest", "[FOCUS[0]] if on and FOCUS[0] else []", "[]", Play, "test_auto_quest_hunts_only_for_the_quest_of_the_hunt"),
     ("boxes with a full bag", '["free"] < 6', '["free"] < 1', Boxes, "test_needs_six_free_slots"),
     ("the rest to STR", 'payload("points", vit, 0, st, ag)', 'payload("points", 0, 0, st + vit, ag)', Gear, "test_points_to_what_the_gear_needs_and_the_rest_vit"),
 )
