@@ -48,6 +48,7 @@ bool transmit(std::uint32_t index, std::string& error);
 // The greeted banker's bank: open it (no password), swap one of its slots with a main pack slot.
 bool bankOpen(std::string& error);
 bool bankSwap(int where, int bankSlot, int packSlot, std::string& error);
+bool bagMove(int from, int to, int count, std::string& error);  // part of a pile to another slot of the main bag
 bool marketSearch(int mode, const std::vector<std::uint32_t>& tids,
                   std::string& error);  // C2S 0x04, only while dead  // meditate (C2S 0x2e) / stand (0x2f)
 bool setStatusPoints(int vit, int intel, int str, int agi, std::string& error);

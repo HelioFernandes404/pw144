@@ -73,6 +73,12 @@ inline std::array<unsigned char, 14> buildTransmit(std::uint32_t index) { return
 // Open the bank of the greeted NPC, with no password: service 15 {u32 length, password} (0x681b80; re/notes/bank.md).
 inline std::array<unsigned char, 14> buildBankOpen() { return buildNpcService<1>(15, {0}); }
 
+// Move `count` of a pile to another main pack slot, onto a pile of the same item too: C2S 0x0d {u8 from, u8 to, u32 count}
+// (0x8c8d90)
+inline std::array<unsigned char, 8> buildBagMove(std::uint8_t from, std::uint8_t to, std::uint8_t count) {
+  return {0x0d, 0, from, to, count, 0, 0, 0};
+}
+
 // Swap a bank slot with a main pack slot: C2S 0x3a {u8 where, u8 bank slot, u8 pack slot} (0x8c9390); where 3 =
 // the first bank (Win_Storage), 4 = Win_Storage1...
 inline std::array<unsigned char, 5> buildBankSwap(std::uint8_t where, std::uint8_t bankSlot, std::uint8_t packSlot) {

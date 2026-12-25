@@ -120,3 +120,8 @@ TEST_CASE("C2S 0x2b: stones into the flyer worn") {
   CHECK(buildCancelAction() == std::array<unsigned char, 2>{0x2a, 0});
   CHECK(buildFlyFuel(17, 1) == std::array<unsigned char, 7>{0x2b, 0, 17, 1, 0, 0, 0});
 }
+
+TEST_CASE("Bag: part of a pile to another slot (0x0d) as 0x8c8d90") {
+  const std::array<unsigned char, 8> move{0x0d, 0, 7, 4, 2, 0, 0, 0};
+  CHECK(tcg::payload::buildBagMove(7, 4, 2) == move);
+}

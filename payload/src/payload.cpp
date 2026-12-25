@@ -201,6 +201,8 @@ void runOne() {
     ok = tcg::payload::bankOpen(error);
   else if (verb == "bankswap" && f.size() >= 5)
     ok = tcg::payload::bankSwap(std::atoi(arg(2)), std::atoi(arg(3)), std::atoi(arg(4)), error);
+  else if (verb == "bagmove" && f.size() >= 5)
+    ok = tcg::payload::bagMove(std::atoi(arg(2)), std::atoi(arg(3)), std::atoi(arg(4)), error);
   else if (verb == "revive")
     ok = tcg::payload::reviveInTown(error);
   else if (verb == "jump")

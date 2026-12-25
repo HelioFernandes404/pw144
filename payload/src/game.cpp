@@ -433,6 +433,13 @@ bool bankSwap(int where, int bankSlot, int packSlot, std::string& error) {
   return sendRaw(p.data(), static_cast<int>(p.size()), error);
 }
 
+bool bagMove(int from, int to, int count, std::string& error) {
+  if (from < 0 || from > 255 || to < 0 || to > 255 || from == to || count < 1 || count > 255)
+    return (error = "bad bagmove args"), false;
+  auto p = buildBagMove(static_cast<std::uint8_t>(from), static_cast<std::uint8_t>(to), static_cast<std::uint8_t>(count));
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
 bool stopMove(std::string& error) { return dialogCommand("Win_AutoMove", "Stop", error); }
 
 bool setItemText(const char* dialog, const char* item, const char* utf8Text, std::string& error) {
