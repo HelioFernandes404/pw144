@@ -109,3 +109,9 @@ names = ["Leão-rei Encouraçado", "1633"]
 text = "O alvo da 1633 é um chefe: Leão-rei Encouraçado (4284, nível 62), em 414,504. Matou os dois WBs em 24 a 32 s no nível 67, com amuleto de vida e poção 8614: tira 2.000 a 2.900 em 5 s (2026-12-25). Só com mais gente ou bem mais nível."
 source = "live"
 date = 2026-12-25
+
+[olho-venenoso]
+names = ["Olho Venenoso", "20810", "2516"]
+text = "Olho Venenoso (20810, nível 65) é chefe agressivo de 2.149.922 de vida em 547,466, no caminho entre os Fantasma-Líder das Chamas e a Vila de Pedra. Seguiu o heliowb 500 m até o NPC em 538,417 e o matou em 15 s quando ele parou para lutar (2026-12-25). Montado, o amuleto segura. Não lutar: seguir viagem ou usar pedra."
+source = "live"
+date = 2026-12-25

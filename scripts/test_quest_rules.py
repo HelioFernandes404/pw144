@@ -183,6 +183,19 @@ class ClearFoes(Case):
         c.q.clear_foes()
         self.assertFalse(any(m.alive for m in foes))
 
+    def test_a_boss_that_follows_is_not_fought(self):
+        c = self.char()
+        c.q.cli = lambda *w, **kw: {"monsters": [{"monster": BEAR, "full_hp": 2149922}, {"monster": WOLF, "full_hp": 18333}]}
+        big = self.attack(c, tid=BEAR)
+        self.assertFalse(c.q.clear_foes())
+        self.assertEqual(c.orders("farm.start"), [])
+        self.assertTrue(big[0].alive)
+        self.setUp()
+        c = self.char()
+        c.q.cli = lambda *w, **kw: {"monsters": [{"monster": WOLF, "full_hp": 18333}]}
+        self.attack(c)
+        self.assertTrue(c.q.clear_foes())  # the usual ones still are
+
     def test_gives_up_after_its_time(self):
         c = self.char()
         self.attack(c, respawn=0.1)
@@ -1609,6 +1622,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("the nearest NPC, whatever the stones", "p = easiest(SPAWNS[tid])", "pass", Wings, "test_hands_in_to_the_npc_beside_a_waypoint"),
     ("HP not told yet is dead", 'if u32(obj + off("npc", "max_hp")) else UNKNOWN_HP', "", Wings, "test_a_monster_never_selected_is_alive"),
     ("landed only below 2 m", 's["motion"]["env"] == 0 or s["position"][1] < s["motion"]["ground"] + 2', 's["position"][1] < s["motion"]["ground"] + 2', Land, "test_on_top_of_an_npc_it_has_landed"),
+    ("stands to fight a boss", "    if too_strong(on_us()):", "    if False:", ClearFoes, "test_a_boss_that_follows_is_not_fought"),
     ("clear_foes hunts the attackers' own kind", "here=True, monsters=NOTHING)", "here=True, monsters=sorted(foes))", ClearFoes, "test_kills_the_attacker_and_leaves_its_quiet_kin"),
     ("the same, in the whole quest", "here=True, monsters=NOTHING)", "here=True, monsters=sorted(foes))", Together, "test_count_done_quiet_kin_near_stone_wanted_partner_at_the_npc"),
     ("a stone must save 300 m", "STONE_SAVES = 150", "STONE_SAVES = 300", Stone, "test_only_when_it_saves_150_m"),

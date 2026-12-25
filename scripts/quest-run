@@ -919,9 +919,24 @@ NOTHING = [1]  # a kind that does not exist: the farm only hits back at what att
 # pulled two quiet wolves after the first and the stone was refused for a minute (heliowb, 2026-12-23 17:05)
 
 
+BOSS_HP = 300_000  # the elites of level 65 have under 100,000
+LIFE = {}  # full HP of the kinds seen on it
+
+
+def too_strong(kinds):
+    """One of these kinds near it cannot be killed by two: Olho Venenoso (20810, 2,149,922 HP) followed the horse 500 m into Vila de
+    Pedra doing no harm the amulet did not mend, and killed heliowb in 15 s once it stood to fight (2026-12-25)."""
+    if any(t not in LIFE for t in kinds):
+        LIFE.update({m["monster"]: m.get("full_hp") or 0 for m in cli("mobs").get("monsters") or []})
+    return any(LIFE.get(t, 0) > BOSS_HP for t in kinds)
+
+
 def clear_foes(seconds=45):
     """Kills what is still on the character: with it no mount and no stone, and it follows along (user, 2026-12-23). True: it fought."""
     if raw_state().get("motion", {}).get("env") not in ((0,) if a.walk else (0, 1)) or not on_us():  # LP fights in the water too (688,953)
+        return False
+    if too_strong(on_us()):
+        log("a boss is on it: leaving without a fight")
         return False
     foes, until, clear = set(), time.time() + seconds, 0
     log("still attacked: fighting it before leaving")
@@ -930,6 +945,9 @@ def clear_foes(seconds=45):
             now = on_us()
             clear = 0 if now else clear + 1
             if now - foes:
+                if too_strong(now):
+                    log("a boss joined: leaving without a fight")
+                    return True
                 foes |= now
                 D.ask("quest.stop", "ok")
                 D.ask("farm.stop", "ok")
