@@ -750,8 +750,10 @@ class Play(Case):
         flights = lambda: [kw for _, what, kw in c.asked if what == "job.start" and kw.get("fly")]
         self.took(lambda: c.q.reach((300.0, 0.0), 3))
         self.assertEqual(flights(), [])  # the ground is for the horse
+        flown = []
+        c.q.fly = lambda p: flown.append((p, c.q.a.walk))
         self.took(lambda: c.q.soar((600.0, 0.0)))
-        self.assertEqual(len(flights()), 1)
+        self.assertEqual((flown, c.q.a.walk), ([((600.0, 0.0), False)], True))  # with the LP's rules, and back to its own
         c.x, c.z, c.y = 600.0, 0.0, 470.0
         self.assertTrue(c.q.by_wings_only((0.0, 0.0)))
         self.assertFalse(c.q.by_wings_only((610.0, 0.0)))  # along the island itself

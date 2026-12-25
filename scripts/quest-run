@@ -759,7 +759,8 @@ def ashore(p):
     """Out of the water: the Daemon swims up and takes off from the surface in 10 s (542,657, 2026-12-23, after 2.5 minutes of
     swimming against walls); else to the nearest dry ground on the way to p."""
     s = state()
-    if not a.walk and D.ask("job.start", "job", kind="go", x=p[0], z=p[1], fly=True).get("job"):
+    q = p if math.dist(p, here(s)) > 30 else (p[0] + 60, p[1])  # right under the goal the Daemon has nowhere to go
+    if not a.walk and D.ask("job.start", "job", kind="go", x=q[0], z=q[1], fly=True).get("job"):
         up = wait(lambda s: s["motion"]["env"] != 1, 25)
         D.ask("job.stop", "ok")
         if up:
@@ -1225,35 +1226,19 @@ def by_wings_only(p):
 
 
 def soar(p):
-    """One flight by the Daemon, takeoff and landing included."""
+    """`fly`, as the LP does it: up to the NPC's height, over to it, and down on the island. Not the Daemon's flight: it does
+    not know the goal's height, and took being under the island for being there (2026-12-24)."""
     clear_foes()
-    dismount()
-    d = math.dist(p, here(state()))
-    log("on wings,", round(d), "m to", spot(p))
-    until = time.time() + 180 + d / 3
-    while True:
-        got = D.ask("job.start", "job", kind="go", x=p[0], z=p[1], fly=True)
-        if got.get("job") or "searching" not in str(got.get("error")) or time.time() > until:
-            break
-        nap(2, 1)
-        state()
-    job = got.get("job") or {"state": "refused", "reason": got.get("error")}
-    while job.get("state") in ("running", "paused") and time.time() < until and not STOP.exists():
-        nap(1.5, 0.3)
-        s = state()  # raises on death, and obeys the user
-        # Standing on the island: a Daemon that waits for the terrain's height gives up and takes it off again.
-        if p in GROUND and s["motion"]["env"] == 0 and math.dist(p, here(s)) < 12 and abs(s["position"][1] - GROUND[p]) < 6:
-            D.ask("job.stop", "ok")
-            log("landed at", spot(here(s)), "height", round(s["position"][1]))
-            return True
-        job = D.ask("job.status", "job").get("job") or {}
-    if job.get("state") == "done":
-        return True
-    D.ask("job.stop", "ok")
-    log("flight NOT done:", job.get("state"), job.get("reason"))
-    if state()["motion"]["env"] == 2:
-        land()
-    return False
+    log("on wings,", round(math.dist(p, here(state()))), "m to", spot(p))
+    a.walk = False
+    try:
+        fly(p)
+    finally:
+        a.walk = True
+    s = state()
+    ok = s["motion"]["env"] != 2 and math.dist(p, here(s)) < 15 and (not aloft(p) or abs(s["position"][1] - GROUND[aloft(p)]) < 12)
+    log("landed" if ok else "flight NOT done:", spot(here(s)), "height", round(s["position"][1]))
+    return ok
 
 
 def reach(p, near):
