@@ -919,7 +919,9 @@ NOTHING = [1]  # a kind that does not exist: the farm only hits back at what att
 # pulled two quiet wolves after the first and the stone was refused for a minute (heliowb, 2026-12-23 17:05)
 
 
-BOSS_HP = 300_000  # the elites of level 65 have under 100,000
+BOSS_HP = 120_000  # Líder Infernal, 101,190, was beaten by one; Touro Assassino, 153,342, killed three times (2026-12-25)
+STRONG = {int(line.split("\t")[0]) for line in (ROOT / "re/data/strong-monsters.tsv").read_text().splitlines() if line[:1].isdigit()} if a.cls == 4 and (
+    ROOT / "re/data/strong-monsters.tsv").exists() else set()  # bosses of the map, for the WBs: the LP kills some of them from the air
 LIFE = {}  # full HP of the kinds seen on it
 
 
@@ -928,7 +930,27 @@ def too_strong(kinds):
     Pedra doing no harm the amulet did not mend, and killed heliowb in 15 s once it stood to fight (2026-12-25)."""
     if any(t not in LIFE for t in kinds):
         LIFE.update({m["monster"]: m.get("full_hp") or 0 for m in cli("mobs").get("monsters") or []})
-    return any(LIFE.get(t, 0) > BOSS_HP for t in kinds)
+    return any(t in STRONG or LIFE.get(t, 0) > BOSS_HP for t in kinds)
+
+
+def boss_near(p):
+    """A boss lives within 80 m: it comes to the fight. Three places of the Touro Assassino among the wolves of 27259 and 2525."""
+    return any(math.dist(p, b) < 80 for t in STRONG for b in SPAWNS.get(t, []))
+
+
+def flee(home):
+    """Off the ground and away from a boss: it loses a flyer after some 90 m (Dilacerador Perigoso, 2026-12-25). On foot it follows for 500 m."""
+    at = here(state())
+    if math.dist(home, at) < 150:
+        home = (at[0] + 250, at[1])
+    log("a boss joined the hunt at", spot(at), "- away by air")
+    if not wings() or not D.ask("job.start", "job", kind="go", x=home[0], z=home[1], fly=True).get("job"):
+        return False
+    HOLD[0] = time.time() + 40
+    clear = wait(lambda s: s["motion"]["env"] == 2 and not s.get("attackers"), 40)
+    D.ask("job.stop", "ok")
+    alight()
+    return clear
 
 
 def clear_foes(seconds=45):
@@ -1802,7 +1824,7 @@ def no_way(p):
             known.append(((u, v), r))
         except ValueError:  # a comment, an empty line or one half written: never a reason to end the run
             continue
-    return any(math.dist((p[0] / 10 + 400, p[1] / 10 + 550), k) <= r for k, r in known) or given_up(p)
+    return any(math.dist((p[0] / 10 + 400, p[1] / 10 + 550), k) <= r for k, r in known) or boss_near(p) or given_up(p)
 
 
 LOST = []  # where a trip of this run ended to and fro or blocked; the partner reads it from the pair file
@@ -1837,6 +1859,7 @@ def hunt(root, step, until):
     visit, avoid, idle, last, near0 = {}, {}, None, None, True
     kill_at = held = time.time()
     spot0, exp0, hp0 = here(state()), None, 0
+    home = spot0
     while True:
         if time.time() > until:
             raise Skip("took too long")
@@ -1856,6 +1879,15 @@ def hunt(root, step, until):
             return air_hunt(root, step, until)
         if near0 and all(flies(t) for t in left):
             raise Skip(f"flying monsters {list(left)}")
+        if STRONG & set(left):  # 1633: both dead in 32 s (2026-12-25)
+            raise Skip(f"the target is a boss {sorted(STRONG & set(left))}")
+        if STRONG and too_strong({m["tid"] for m in s.get("attackers") or [] if m["distance_m"] < 30}):
+            quest_mode(False)
+            lose(here(s))
+            if not flee(home):
+                raise Skip("a boss at the hunting ground")
+            near0 = True
+            continue
         pts = [p for t in left for p in SPAWNS.get(t, [])]
         pts = [p for p in pts if all(math.dist(p, d) > 60 for d in DEADLY)] or pts  # a group that killed it: other spots first
         if near0:
@@ -1863,6 +1895,7 @@ def hunt(root, step, until):
             if pts and not open_:
                 raise Skip("no way to any place of these monsters")
             pts = open_
+        pts = [p for p in pts if not no_way(p)] or pts  # "held at" flew to a barred one, and both died there (2525, 2026-12-25)
         if not pts:
             raise Skip(f"no known place of monsters {list(left)}")
         if near0:  # first trip to the ground

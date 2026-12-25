@@ -540,6 +540,28 @@ class NoWay(Case):
         c.q.no_way = lambda p: True
         self.assertRaises(c.q.Skip, c.q.hunt, 7, 9, self.w.clock.now + 900)
 
+    def test_a_boss_is_no_target_and_no_neighbour(self):
+        c = self.char(partner=0)
+        c.q.STRONG = {BEAR}
+        c.q.SPAWNS[BEAR] = [(300.0, 0.0)]
+        self.assertTrue(c.q.no_way((370.0, 0.0)))
+        self.assertFalse(c.q.no_way((390.0, 0.0)))
+        c.active[7] = {"at": 0, "killed": {}}
+        self.w.quest(7, GIVER, step(9, 1, GIVER, kill={BEAR: 1}))
+        with self.assertRaisesRegex(c.q.Skip, "the target is a boss"):
+            c.q.hunt(7, 9, self.w.clock.now + 900)
+
+    def test_a_boss_that_joins_the_hunt_is_fled_from_by_air(self):
+        for worn in (True, False):
+            self.setUp()
+            c = self.char(pos=(0.0, 0.0))
+            c.winged, c.q.STRONG = worn, {BEAR}
+            asked = len(c.asked)
+            self.attack(c, tid=BEAR)
+            c.fight = lambda now: None
+            self.took(lambda: c.q.flee((600.0, 0.0)))
+            self.assertEqual(bool([1 for _, what, kw in c.asked[asked:] if what == "job.start" and kw.get("fly")]), worn)
+
     def test_a_late_to_and_fro_is_still_noticed(self):
         c = self.char(args=("--ride", "--walk"), detour=1500.0)
         x0 = []
@@ -1622,6 +1644,8 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("the nearest NPC, whatever the stones", "p = easiest(SPAWNS[tid])", "pass", Wings, "test_hands_in_to_the_npc_beside_a_waypoint"),
     ("HP not told yet is dead", 'if u32(obj + off("npc", "max_hp")) else UNKNOWN_HP', "", Wings, "test_a_monster_never_selected_is_alive"),
     ("landed only below 2 m", 's["motion"]["env"] == 0 or s["position"][1] < s["motion"]["ground"] + 2', 's["position"][1] < s["motion"]["ground"] + 2', Land, "test_on_top_of_an_npc_it_has_landed"),
+    ("a boss is a target", 'raise Skip(f"the target is a boss {sorted(STRONG & set(left))}")', "pass", NoWay, "test_a_boss_is_no_target_and_no_neighbour"),
+    ("hunts beside a boss", " or boss_near(p)", "", NoWay, "test_a_boss_is_no_target_and_no_neighbour"),
     ("stands to fight a boss", "    if too_strong(on_us()):", "    if False:", ClearFoes, "test_a_boss_that_follows_is_not_fought"),
     ("clear_foes hunts the attackers' own kind", "here=True, monsters=NOTHING)", "here=True, monsters=sorted(foes))", ClearFoes, "test_kills_the_attacker_and_leaves_its_quiet_kin"),
     ("the same, in the whole quest", "here=True, monsters=NOTHING)", "here=True, monsters=sorted(foes))", Together, "test_count_done_quiet_kin_near_stone_wanted_partner_at_the_npc"),
