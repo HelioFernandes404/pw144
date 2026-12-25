@@ -948,6 +948,18 @@ class Play(Case):
         c.q.hunt(7, 9, self.w.clock.now + 400)
         self.assertGreaterEqual(c.active[7]["killed"][WOLF], 4)
 
+    def test_two_together_go_to_a_monster_far_from_both(self):
+        self.w.quest(7, GIVER, step(9, 1, GIVER, kill={WOLF: 4}))
+        self.w.npc(WOLF, 300, 0)
+        self.w.pack_of(WOLF, 8, 385, 0, respawn=60)
+        c = self.char(partner=3)
+        c.active[7] = {"at": 0, "killed": {}}
+        c.q.PAIR["rank"] = 1
+        self.w.keep_pair(3, quest=7, rank=1, pos=[300, 0])
+        c.q.npcs = lambda ids: [(m.id, *m.pos) for m in self.w.mobs if m.alive and m.tid in ids and c.near(m.pos)]
+        c.q.hunt(7, 9, self.w.clock.now + 400)
+        self.assertGreaterEqual(c.active[7]["killed"][WOLF], 4)
+
     def test_death_in_a_hunt(self):
         """It comes back, takes the hunt up again and the quest is not counted as failed."""
         self.w.quest(7, GIVER, step(9, 1, GIVER, kill={WOLF: 4}))
@@ -1610,6 +1622,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("next is only added to the queue", "x[0] not in ORDERS.first, ", "", UserOrders, "test_next_takes_the_place_of_one_begun"),
     ("a pause is silent", "time.time() - told > 300", "not told", UserOrders, "test_pause_between_two_quests_until_resume"),
     ("a place given up is never tried again", "a.partner and not old and given_up(p)", "a.partner and given_up(p)", Partner, "test_a_place_the_partner_gave_up_before_is_tried_again"),
+    ("two wait beside each other", " or (live if math.dist(mate, at) < 40 else [])", "", Play, "test_two_together_go_to_a_monster_far_from_both"),
     ("a patrol goes on for ever", "== 1 and now - kill_at < 45", "== 1", Play, "test_a_patrol_that_finds_nothing_is_not_left_alone_for_ever"),
     ("hunts for any quest", "[FOCUS[0]] if on and FOCUS[0] else []", "[]", Play, "test_auto_quest_hunts_only_for_the_quest_of_the_hunt"),
     ("boxes with a full bag", '["free"] < 6', '["free"] < 1', Boxes, "test_needs_six_free_slots"),

@@ -1901,8 +1901,8 @@ def hunt(root, step, until):
             go(mate, 15, hunting=set(left))
             at = here(state())
         live = [n for n in npcs(set(left)) if avoid.get(n[0], 0) < now and math.dist(n[1:], at) < 150]
-        if mate:
-            live = [n for n in live if math.dist(n[1:], mate) < 60]
+        if mate:  # together and nothing near: both go to the same one farther off (four Generals 72 m away, nobody went, 2026-12-25)
+            live = [n for n in live if math.dist(n[1:], mate) < 60] or (live if math.dist(mate, at) < 40 else [])
         if live:  # one alive in sight beats any spawn point
             n = min(live, key=lambda n: math.dist(n[1:], at))
             avoid[n[0]] = now + 60
