@@ -1,5 +1,6 @@
 #include "features/teleport_trip.h"
 
+#include "features/npc_service.h"
 #include "observability/events.h"  // generated
 
 #include <cmath>
@@ -105,6 +106,8 @@ TeleportTrip::Result TeleportTrip::greet(const platform::Vec3& p) {
 TeleportTrip::Result TeleportTrip::awaitJump(const platform::Vec3& p) {
   if (d2(p, from_.x, from_.z) > c_.jumpM) {
     bus_.emit(ev::NavTeleported{static_cast<int>(hop().tid), static_cast<int>(hop().waypoint), p.x, p.z});
+    // The teleporter's window outlives the jump and holds the character where it lands (529,664, 2026-12-25).
+    exec_.dialogCommand(kNpcDialog, "IDCANCEL");
     if (++hop_ < route_.size()) {
       startHop();
       return Result::Jumped;

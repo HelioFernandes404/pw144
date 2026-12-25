@@ -342,6 +342,7 @@ TEST_CASE("navigator: a far goal walks to the teleporter, greets, transmits, jum
   r.clock.advance(1000);
   nav.tick(r.v);
   CHECK(r.bus.named("nav.teleported").size() == 1);
+  CHECK(r.exec.count("command Win_NPC IDCANCEL") == 1);  // left open, it holds the character where it landed
   r.clock.advance(3000);
   nav.tick(r.v);
   CHECK(r.exec.last() == "moveto 2550 10");  // re-planned from the landing to the goal
