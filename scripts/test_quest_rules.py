@@ -194,7 +194,7 @@ class Stone(Case):
     def stones(self, **has):
         self.w.waypoints = [("Vila", 400, 0)]
         c = self.char(**has)
-        c.give(STONE, 20)
+        c.give(STONE, 40)
         return c
 
     def test_only_when_it_saves_150_m(self):
@@ -202,24 +202,32 @@ class Stone(Case):
         self.assertFalse(c.q.stone((270, 0)))  # 270 -> 130: 140 saved
         self.assertEqual(c.verbs("stone"), [])
         self.assertTrue(c.q.stone((280, 0)))  # 280 -> 120: 160 saved
-        self.assertEqual((c.x, c.bag(STONE)), (400, 19))
+        self.assertEqual((c.x, c.bag(STONE)), (400, 39))
 
     def test_the_teleporter_near_by_saves_the_stone(self):
         c = self.stones()
         c.teleporter = (3000, 100)
         self.assertTrue(c.q.stone((500, 0)))
-        self.assertEqual((c.x, c.bag(STONE), c.gold), (400, 20, 10**6 - 3000))
+        self.assertEqual((c.x, c.bag(STONE), c.gold), (400, 40, 10**6 - 3000))
 
     def test_a_dear_or_a_far_teleporter_is_for_when_the_stones_are_gone(self):
         for offer in ((23000, 100), (3000, 400)):
             c = self.stones()
+            self.w.waypoints = [("Longe", 900, 0)]
             c.teleporter = offer
-            self.assertTrue(c.q.stone((500, 0)))
-            self.assertEqual((c.bag(STONE), c.gold), (19, 10**6))
+            self.assertTrue(c.q.stone((1000, 0)))
+            self.assertEqual((c.bag(STONE), c.gold), (39, 10**6))
             c.x = 0.0
-            c.take(STONE, 9)
-            self.assertTrue(c.q.stone((500, 0)))
+            c.take(STONE, 29)
+            self.assertTrue(c.q.stone((1000, 0)))
             self.assertEqual((c.bag(STONE), c.gold), (10, 10**6 - offer[0]))
+
+    def test_few_stones_are_kept_for_long_trips(self):
+        c = self.stones()
+        c.take(STONE, 15)
+        self.assertFalse(c.q.stone((500, 0)))  # 400 saved
+        self.w.waypoints = [("Longe", 900, 0)]
+        self.assertTrue(c.q.stone((1000, 0)))
 
     def test_not_when_the_waypoint_is_no_closer(self):
         c = self.stones()
@@ -228,10 +236,11 @@ class Stone(Case):
 
     def test_ten_are_kept(self):
         c = self.stones()
-        c.take(STONE, 10)
-        self.assertFalse(c.q.stone((500, 0)))
+        self.w.waypoints = [("Longe", 900, 0)]
+        c.take(STONE, 30)
+        self.assertFalse(c.q.stone((1000, 0)))
         c.give(STONE)
-        self.assertTrue(c.q.stone((500, 0)))
+        self.assertTrue(c.q.stone((1000, 0)))
         self.assertEqual(c.bag(STONE), 10)
 
     def test_dismounts_first(self):
@@ -263,7 +272,7 @@ class Stone(Case):
     def test_easiest_counts_the_stone(self):
         c = self.stones()
         self.assertEqual(c.q.easiest([(-300, 0), (420, 0)]), (420, 0))
-        c.take(STONE, 10)
+        c.take(STONE, 30)
         self.assertEqual(c.q.easiest([(-300, 0), (420, 0)]), (-300, 0))
 
 
@@ -1471,6 +1480,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("a hunt flies too", "patience >= 40 and", "", Play, "test_flies_where_no_way_by_land_is_found"),
     ("under the island counts as on it", 'abs(s["position"][1] - GROUND[island]) < 40', "True", Play, "test_flies_only_to_an_island_in_the_sky_and_down_from_it"),
     ("orders wait for the search", "state()  # a stop, an order or a stall meanwhile", "pass", UserOrders, "test_skip_while_the_daemon_searches_for_a_way"),
+    ("the last stones on short trips", "if bag(STONE) >= FEW_STONES else 600", "", Stone, "test_few_stones_are_kept_for_long_trips"),
     ("jades it cannot pay", "if cost > gold:", "if False:", CrazyStone, "test_never_above_the_gold_it_has"),
     ("teleporters at any price", 'what["fee"] > NPC_FEE or', "", Stone, "test_a_dear_or_a_far_teleporter_is_for_when_the_stones_are_gone"),
     ("the stone is asked for every level", 'level < last["level"] + 6', "False", CrazyStone, "test_once_a_day_and_again_six_levels_on"),

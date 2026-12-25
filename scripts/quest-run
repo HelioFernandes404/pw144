@@ -1039,6 +1039,7 @@ def ride(p, again=False, patience=40):
 STONE, STONE_SAVES, STONES_KEPT = 33916, 500, 10  # item; metres of flight one must save (about 95 s); left in the bag
 if a.walk:
     STONE_SAVES = 150  # 31 s of riding at 4.8 m/s, against 6-20 s for the stone and about 5 to mount again (user, 2026-12-23)
+FEW_STONES = 30  # below it the WBs keep them for the long trips
 STONE_FAILS = [0]
 # With wings trips are compared in seconds. Measured on 129 trips of helioep (2026-12-22 and 23): flying or by the Daemon 20 s + 1 s
 # for each 5 m; up to a plateau 250 m higher 45 s more; a stone 6 s and as much to land, stop and load. At least 30 s must be saved.
@@ -1110,6 +1111,11 @@ def ways():
     return [(w["name"], w["index"], ((w["map"][0] - 400) * 10, (w["map"][1] - 550) * 10)) for w in D.ask("teleport.list", "teleport.list").get("waypoints", [])]
 
 
+def must_save():
+    """Metres one stone must save the WBs: with few left, 285 m that became 18 m are a minute on the horse (2026-12-25)."""
+    return STONE_SAVES if bag(STONE) >= FEW_STONES else 600
+
+
 def easiest(pts):
     """The point with the shortest trip from here, by stone or not."""
     at = here(state())
@@ -1118,12 +1124,12 @@ def easiest(pts):
         known = ways() if a.stones and STONE_FAILS[0] < 4 and bag(STONE) > STONES_KEPT else []
         y = state()["position"][1]
         return min(pts, key=lambda p: by_wings(p, at, known, y)[0])
-    if not a.stones or STONE_FAILS[0] >= 4 or math.dist(n, at) < STONE_SAVES or bag(STONE) <= STONES_KEPT:
+    if not a.stones or STONE_FAILS[0] >= 4 or math.dist(n, at) < must_save() or bag(STONE) <= STONES_KEPT:
         return n
     to = [w[2] for w in ways()]
     m = min(pts, key=lambda p: min((math.dist(w, p) for w in to), default=math.inf))
     left = min((math.dist(w, m) for w in to), default=math.inf)
-    return m if left + STONE_SAVES < math.dist(n, at) else n
+    return m if left + must_save() < math.dist(n, at) else n
 
 
 def close_window():
@@ -1163,7 +1169,7 @@ def by_teleporter(name, index, q):
 def stone(p, stuck=False):
     """One Teleport stone to the activated waypoint nearest to p, when it shortens the trip enough."""
     at = here(state())
-    saves = 0 if stuck or not a.walk else STONE_SAVES
+    saves = 0 if stuck or not a.walk else must_save()
     if not a.stones or STONE_FAILS[0] >= 4 or math.dist(at, p) < saves:
         return False
     y = state()["position"][1]
