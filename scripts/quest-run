@@ -1998,8 +1998,8 @@ PLANTS = {1935: 6768, 1936: 6769, 1937: 6767, 20606: 25740, 27522: 35964}  # 206
 COMMON = {int(line.split("\t")[0]) for line in (ROOT / "core/game/data/mines.tsv").read_text().splitlines() if line[:1].isdigit()}
 
 
-def plants():
-    """Gatherable things loaded that are not ordinary Mines: (id, tid, x, y, z)."""
+def plants(wanted_tid=None):
+    """Gatherable things loaded that are not ordinary Mines, or are the one asked for: (id, tid, x, y, z)."""
     man = u32(raw_state()["pointers"]["world"] + off("world", "matter_manager"))
     n, out, seen = u32(man + 0x28), [], set()
     if not 0 < n <= 4096:
@@ -2011,7 +2011,7 @@ def plants():
             if not obj or u32(obj + 0xB4) != 8 or u32(obj + 0x110) != key or read(obj + 0x150, 1)[0] != 2:
                 continue
             tid = u32(obj + 0x114)
-            if tid not in COMMON:
+            if tid == wanted_tid or tid not in COMMON:  # mines.tsv lists the herb of 2422 too: "seen {}" beside it (2026-12-25)
                 out.append((key, tid, *struct.unpack("<3f", read(obj + 0x3C, 12))))
     return out
 
@@ -2069,7 +2069,7 @@ def collect(root, step, until):
         if a.walk:
             stone(q)  # 2.6 km were ridden for 978 (2026-12-23); it goes only when it saves enough
         fly(q)
-        for thing in sorted(plants(), key=lambda m: math.dist((m[2], m[4]), here(state()))):
+        for thing in sorted(plants(plant), key=lambda m: math.dist((m[2], m[4]), here(state()))):
             key, tid, x, y, z = thing
             if (not plant and tried.get(tid, 0) >= 3) or (plant and tid != plant):
                 continue

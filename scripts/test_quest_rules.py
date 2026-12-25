@@ -1239,6 +1239,13 @@ class Collect(Case):
         self.collect(c)
         self.assertEqual((c.x, c.verbs("gather")), (have, []))
 
+    def test_an_ordinary_mine_is_gathered_only_when_it_is_the_one_asked_for(self):
+        c = self.gatherer((6768, 30, 0), (6769, 60, 0))
+        c.q.COMMON = {6768, 6769}
+        self.assertEqual([h[1] for h in c.q.plants(6769)], [6769])
+        self.collect(c)
+        self.assertEqual(c.bag(5367), 1)
+
     def test_a_plant_under_the_sea_is_swum_to(self):
         c = self.gatherer((6769, 60, 0))
         c.env, c.q.a.walk = 1, False

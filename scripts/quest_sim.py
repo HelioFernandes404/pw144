@@ -348,8 +348,8 @@ class Char:
             self.q.HEIGHT[n[0]] = 200.0
         return out
 
-    def loaded_plants(self):
-        return [(k, tid, x, 200.0, z) for k, (tid, x, z) in enumerate(self.w.herbs) if self.near((x, z))]
+    def loaded_plants(self, wanted=None):
+        return [h for h in [(k, tid, x, 200.0, z) for k, (tid, x, z) in enumerate(self.w.herbs) if self.near((x, z))] if h[1] == wanted or h[1] not in self.q.COMMON]
 
     # ---- the Daemon
     @property
