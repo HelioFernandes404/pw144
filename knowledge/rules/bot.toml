@@ -1,0 +1,6 @@
+[mochila-cheia-entrega]
+names = ["mochila cheia"]
+quests = [1471]
+text = "Com a mochila principal em 32 de 32, o NPC recusa a entrega de missão que dá item (1471 com o heliowbgod, 2026-12-25), mesmo que o item já tenha pilha na mochila. O runner mostra só 'taskreturn not confirmed'. Sempre deixar ao menos 1 espaço livre."
+source = "live"
+date = 2026-12-25
