@@ -2263,7 +2263,8 @@ OLD = {12839: "Martelo Duplo da Chama Férrea", 12835: "Machado Crescente", 1249
        12528: "Braceletes de Ferro Pesado", 12593: "Anel de Ferro Refinado", 12587: "Colar de Ouro Vermelho", 12590: "Cinturão de Ouro Vermelho",
        # freed on 2026-12-25; the gear is sold only once something better is worn (what is worn is not in the bag)
        36092: "Alto-Falante", 8039: "Hier. 1 da Lâmina do Trovão", 1222: "Amuleto Bom da Lâmina Quebrada", 24387: "Marreta Dupla do Guarda",
-       12531: "Manta de Treinamento", 12515: "Elmo do Rio de Montanha", 12532: "Braceletes Pesados Alma Férrea"}
+       12531: "Manta de Treinamento", 12515: "Elmo do Rio de Montanha", 12532: "Braceletes Pesados Alma Férrea",
+       12517: "Armadura de Ferro Pesado", 12520: "Perneiras de Ferro Pesado", 12523: "Botas de Ferro Pesado"}
 if a.cls == 7:  # helioep only: "itens fracos" (user, 2026-12-23); the ring is a second one of what it wears
     OLD = {12602: "Cinto da Seita de Su Muer", 12600: "Anel de Aparição"}
 sell_after = 0.0
