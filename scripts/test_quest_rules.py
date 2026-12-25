@@ -820,6 +820,9 @@ class Play(Case):
         c.searching, c.unreachable, c.x = 0.0, True, 0.0  # 239,647, 2026-12-25: refused at once, it took off and landed until the stall
         self.took(lambda: self.assertTrue(c.q.ride((300.0, 0.0))))
         self.assertEqual(len(flown), 2)
+        c.unreachable, c.x, c.boxed = False, 0.0, True  # sets out and is blocked, with no stone to spare
+        self.took(lambda: self.assertTrue(c.q.ride((300.0, 0.0), patience=12)))
+        self.assertEqual(len(flown), 3)
 
     def test_still_falling_on_the_island_is_not_a_failed_flight(self):
         c = self.char(pos=(600.0, 0.0))

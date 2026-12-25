@@ -244,6 +244,7 @@ class Char:
         self.gold, self.teleporter = 10**6, None  # (fee, metres to the first teleporter)
         self.winged = False  # a flyer is worn
         self.sky, self.searching = set(), 0.0  # quests whose giver is on an island in the sky; until when no way is found
+        self.boxed = False  # every trip by land ends blocked where it began
         self.unreachable = False  # the search ended: no way by land
         self.fence, self.pressed, self.back = None, 0.0, 0.0  # (x, z, r): nothing gets nearer than r to that place
         self.detour = 0.0  # metres its trips go round before they come nearer
@@ -407,6 +408,9 @@ class Char:
         if self.farm is not None:
             return {"error": "Auto Farm is running: tcg stop ends it"}
         self.jobs += 1
+        if self.boxed:
+            self.last_job = {"id": self.jobs, "state": "failed", "reason": "blocked"}
+            return {"job": dict(self.last_job)}
         self.job, self.last_job = (x, z), {"id": self.jobs, "state": "running", "reason": ""}
         return {"job": dict(self.last_job)}
 
