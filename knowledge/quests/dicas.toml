@@ -103,3 +103,9 @@ names = ["Touro Assassino", "27259"]
 text = "Touro Assassino (20803) vive em 572,376, 561,382 e 554,389, no meio dos lobos 7042 da 27259. O heliowb, nível 67, foi da vida cheia à morte em 4 s em 570,374; um golpe dele tirou 904 (2026-12-25). Caçar os lobos perto de 562,369."
 source = "live"
 date = 2026-12-25
+
+[leao-rei-1633]
+names = ["Leão-rei Encouraçado", "1633"]
+text = "O alvo da 1633 é um chefe: Leão-rei Encouraçado (4284, nível 62), em 414,504. Matou os dois WBs em 24 a 32 s no nível 67, com amuleto de vida e poção 8614: tira 2.000 a 2.900 em 5 s (2026-12-25). Só com mais gente ou bem mais nível."
+source = "live"
+date = 2026-12-25
