@@ -827,6 +827,14 @@ class Play(Case):
         self.took(lambda: self.assertTrue(c.q.come_down((5, 3.0, 0.0), [])))
         self.assertEqual(went, [False, True, False])
 
+    def test_talks_hovering_beside_an_npc(self):
+        """3894 at 671,964, 30 m over the ground: both WBs hovered 1 m from it and gave its quest up."""
+        c = self.char(pos=(0.0, 0.0))
+        c.env, c.y, c.q.HEIGHT[5] = 2, 202.0, 200.0
+        self.assertTrue(c.q.level_with((5, 1.0, 0.0)))
+        c.y = 209.0
+        self.assertFalse(c.q.level_with((5, 1.0, 0.0)))
+
     def test_lands_where_the_deck_goes_on(self):
         c = self.char(pos=(0.0, 0.0))
         c.q.surface = lambda q, top: (208.0 if q[1] < 3 else 200.0, 1.0)  # the deck ends 3 m past the NPC
