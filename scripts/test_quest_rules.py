@@ -1253,6 +1253,13 @@ class CrazyStone(Case):
         self.assertEqual(c.spent, [(51, 620), (52, 620)])
         self.assertLess(c.finished.index(119), c.finished.index(6))
 
+    def test_no_jade_is_bought_without_room_for_all(self):
+        c, = self.stones(19)
+        c.bags.update({50 + k: [9000 + k, 1] for k in range(39 - len(c.bags))})
+        self.mains(c, until=lambda: 6 in c.finished, limit=900)
+        self.assertEqual(c.spent, [])
+        self.assertTrue(c.said("no room in the bag"))
+
     def test_a_refused_deal_is_asked_again_but_not_one_that_was_paid(self):
         c, = self.stones(19)
         c.refusals = 2

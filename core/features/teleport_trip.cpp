@@ -117,7 +117,7 @@ TeleportTrip::Result TeleportTrip::awaitJump(const platform::Vec3& p) {
   }
   if (clock_.monoMs() - stateMs_ <= c_.jumpWaitMs) return Result::Busy;
   if (tries_ >= c_.transmitAttempts) return fail("no_jump");
-  enter(State::Settle);  // greet again and send it once more
+  enter(State::Walk);  // it may have slid out of reach (6.3 m from 2202, 2026-12-25): close in, greet again, send once more
   return Result::Busy;
 }
 

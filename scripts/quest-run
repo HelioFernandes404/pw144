@@ -2498,6 +2498,9 @@ def jades(task):
     lack = [i for t, items in CRAZY.values() if t == task for i in items if not bag(i)]
     if not lack:
         return
+    free = raw_state()["inventory"]["free"]
+    if free < len(lack):  # the shop took no gold for the fourth, and three jades filled the bag (7378, 2026-12-25)
+        raise Skip(f"no room in the bag for {len(lack)} jades, only {free}")
     shops, cost, sale = {}, 0, []
     for _ in range(3):  # one search for all: of five in a row, one came back empty (7333, 2026-12-24)
         sale = cli("market", "--item", ",".join(map(str, lack)), "--top", 40).get("offers") or []

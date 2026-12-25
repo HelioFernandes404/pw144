@@ -375,6 +375,29 @@ TEST_CASE("navigator: near goals walk; a transmit without a jump is sent twice, 
   CHECK(r.named("nav.failed", "reason") == std::vector<std::string>{"teleport_failed"});
 }
 
+TEST_CASE("navigator: slid out of the teleporter's reach, it closes in before the second try") {
+  Rig r;
+  auto net = teleNet();
+  features::NavConfig c = Rig::cfg(&r);
+  c.teleport.network = &net;
+  features::Navigator nav(c, r.exec, r.bus, r.clock);
+  nav.go(5100, 0, "far", r.v.position);
+  nav.setTeleportContext(teleCtx(true));
+  r.v.position = {8, 0, 0};
+  auto ticks = [&](int n) {
+    for (int i = 0; i < n; ++i) r.clock.advance(1000), nav.tick(r.v);
+  };
+  for (int i = 0; i < 20 && r.exec.count("transmit") == 0; ++i) ticks(1);
+  REQUIRE(r.exec.count("transmit") == 1);
+  r.v.position = {17, 0, 0};  // 7 m off, no jump
+  ticks(18);
+  CHECK(r.exec.count("hello") == 1);
+  r.v.position = {8, 0, 0};
+  ticks(6);
+  CHECK(r.exec.count("hello") == 2);
+  CHECK(r.exec.count("transmit") == 2);
+}
+
 TEST_CASE("navigator: the teleporter's NPC never shows up: the far trip stops") {
   Rig r;
   auto net = teleNet();
