@@ -805,6 +805,28 @@ class Play(Case):
         self.took(lambda: c.q.at_npc(TAKER, lambda: 7 not in c.active, "taskreturn", 8, 0))
         self.assertEqual((landed, 7 in c.finished), ([1], True))
 
+    def test_flies_up_to_an_npc_on_a_deck(self):
+        """2584 at 665,969 stands 8 m up with no way on foot: both WBs skipped its quest."""
+        c = self.char(pos=(0.0, 0.0))
+        went, send = [], c.on_payload_cmd
+
+        def cmd(line):
+            if line.split("\t")[0] == "fly":
+                c.env = 2
+            return send(line)
+
+        def land():
+            c.env, c.y = 0, 208.0
+
+        c.on_payload_cmd, c.q.land = cmd, land
+        c.q.go = lambda p, near, flying=False: went.append(flying) or True
+        c.q.HEIGHT[5] = 208.0
+        self.took(lambda: self.assertFalse(c.q.come_down((5, 3.0, 0.0), [])))
+        self.assertEqual(went, [False])  # no flyer worn
+        c.winged, c.q.WINGS[0] = True, 0.0
+        self.took(lambda: self.assertTrue(c.q.come_down((5, 3.0, 0.0), [])))
+        self.assertEqual(went, [False, True, False])
+
     def test_flies_where_no_way_by_land_is_found(self):
         c = self.char(pos=(0.0, 0.0))
         c.searching = math.inf
