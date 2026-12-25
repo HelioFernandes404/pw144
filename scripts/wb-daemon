@@ -1,5 +1,5 @@
 #!/bin/bash
-# scripts/wb-daemon N: opens Account N (1 heliowb, 3 heliowbgod) on build/keep/pvp; stops its running Daemon and Client first.
+# scripts/wb-daemon N: opens Account N (1 heliowb, 3 heliowbgod) on build/keep/nav; stops its running Daemon and Client first.
 n=$1; [[ $n =~ ^[13]$ ]] || { echo "usage: scripts/wb-daemon 1|3"; exit 2; }
 cd "$(dirname "$0")/.." || exit 1
 say() { echo "$(date +%T) $*"; }
@@ -16,5 +16,5 @@ for d in /proc/[0-9]*; do
   [ "$(readlink "$d/cwd" 2>/dev/null)" = "$copy" ] || continue
   p=${d#/proc/}; say "closing Client process $p"; kill -TERM "$p"; gone "$p" 8 || kill -KILL "$p"
 done
-cp build/keep/pvp/version.dll "$copy/version.dll.new" && mv "$copy/version.dll.new" "$copy/version.dll"
-exec scripts/keep-daemon "$n" "$PWD/build/keep/pvp/tcgd" "$PWD/config/accounts/$n.toml"
+cp build/keep/nav/version.dll "$copy/version.dll.new" && mv "$copy/version.dll.new" "$copy/version.dll"
+exec scripts/keep-daemon "$n" "$PWD/build/keep/nav/tcgd" "$PWD/config/accounts/$n.toml"

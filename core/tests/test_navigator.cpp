@@ -275,6 +275,20 @@ TEST_CASE("navigator: walking around something without closing in re-plans, with
   CHECK(r.avoidSizes.size() >= 2);  // re-planned
 }
 
+TEST_CASE("navigator: to and fro before a wall is a stuck the second time, though each new plan has a leg reached at once") {
+  // 346,241, both WBs on 2026-12-24: 3 m up and down a slope for a minute, every re-plan starting under their feet.
+  Rig r;
+  r.v.position = {48, 0, 10};
+  r.nav.go(100, 0, "test", r.v.position);
+  int s = 0;
+  for (; s < 60 && r.bus.named("nav.stuck").empty(); ++s) {
+    r.v.position = {s % 4 < 2 ? 48.0F : 52.5F, 0, 10};
+    r.tick(1000);
+  }
+  CHECK(s <= 20);
+  CHECK(r.nav.hazards().size() == 1);
+}
+
 TEST_CASE("navigator: a short slide is ridden out; a long one climbs the ladder one step at a time") {
   Rig r;
   r.nav.go(100, 0, "test", r.v.position);

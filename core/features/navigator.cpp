@@ -43,6 +43,7 @@ void Navigator::go(float x, float z, const std::string& purpose, const platform:
   startMs_ = clock_.monoMs();
   status_ = Status::Moving;
   orders_.clear();
+  replannedAt_.clear();
   goal_ = dest_;
   teleport_.reset();
   flight_.reset();
@@ -530,9 +531,13 @@ bool Navigator::watchProgress(const NavView& v) {
     best_ = d;
     progressMs_ = now;
   } else if (now - progressMs_ > (detour_ ? c_.stepMs : c_.progressMs)) {
-    if (windowFarM_ > c_.movingM && !detour_ && detours_ < c_.maxDetours) {
+    // Back where it was already not closing in: it goes to and fro before a wall, that is no detour.
+    bool toAndFro =
+        std::any_of(replannedAt_.begin(), replannedAt_.end(), [&](const auto& q) { return d2(p, q.x, q.z) < c_.sameTurnM; });
+    if (windowFarM_ > c_.movingM && !detour_ && !toAndFro && detours_ < c_.maxDetours) {
       // Walking, just not closer to this leg (the Client paths around something): re-plan, no hazard.
       ++detours_;
+      replannedAt_.push_back(p);
       replan(p);
     } else {
       recover(v, "no_progress");

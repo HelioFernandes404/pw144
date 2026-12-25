@@ -9,6 +9,8 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
   `next` (`docs/protocol/runner.md`).
 - Fixed: `quest-run` on foot talks to an NPC from the first place it touches within 5.5 m, and goes round it only when refused; it spent about
   100 s walking round one that answered from there all along.
+- Added: `quest-run` does the Pedra Doida of the level (Alicia Moon), buying its five jades at the player shops for at most 3,500 gold.
+- Fixed: the Navigator marks a wall it goes to and fro before the second time it stops closing in, instead of re-planning for ever.
 - Fixed: on foot `quest-run` leaves out quests whose giver is on an island in the sky, and obeys `tcg run` while the Daemon searches for a way.
 - Fixed: `knowledge.cpp` took the system's toml++ instead of the project's; with 3.5 installed, reading any TOML aborted.
 - `tcg refuel` (stones into the flyer worn); Payload verb `flyfuel`.

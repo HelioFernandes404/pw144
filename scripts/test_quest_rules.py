@@ -1101,6 +1101,61 @@ class Together(Case):
         self.assertEqual(b.said("SKIPPED 7"), [])
 
 
+class CrazyStone(Case):
+    """Pedra Doida: one quest for each level, five jades to buy, the last step goes back to its giver."""
+    JADES = [51, 52]
+
+    def stones(self, *levels, price=620, partner=False, level=19, book=None):
+        self.w.npc(27, 200, 0)
+        self.w.npc(26, 100, 100)
+        self.w.quest(6, GIVER, step(60, 3, 26))
+        for n in levels:
+            self.w.quest(100 + n, GIVER, step(1000 + n, 2, 27, item=(51, 1)), step(2000 + n, 5, GIVER), level=(n, n))
+        out = []
+        for i in (1, 3) if partner else (1,):
+            c = self.char(account=i, partner=(4 - i) * partner, args=(6,), finished=[19000], level=level)
+            c.q.CRAZY.update({n: (100 + n, self.JADES) for n in levels})
+            if book:
+                c.q.CRAZY_BOOK.write_text(json.dumps(book))
+            c.spent, real = [], c.q.cli
+
+            def cli(*w, c=c, real=real, **kw):
+                if w[0] == "market":
+                    return {"offers": [{"price": price, "owner": 9, "shop": "x", "x": 60.0, "z": 0.0}]}
+                if w[0] == "booth-buy":
+                    c.spent.append((w[4], w[6]))
+                    c.give(w[4], 1)
+                    return {"sent": True}
+                return real(*w, **kw)
+            c.q.cli = cli
+            out.append(c)
+        return out
+
+    def test_buys_the_jades_first_and_does_it_before_the_queue(self):
+        c, = self.stones(19)
+        self.mains(c, until=lambda: 6 in c.finished, limit=900)
+        self.assertEqual(c.spent, [(51, 620), (52, 620)])
+        self.assertLess(c.finished.index(119), c.finished.index(6))
+
+    def test_never_above_the_gold_the_user_allowed(self):
+        c, = self.stones(19, price=1800)
+        self.mains(c, until=lambda: 6 in c.finished, limit=900)
+        self.assertEqual((c.spent, 119 in c.finished), ([], False))
+
+    def test_once_a_day_and_again_six_levels_on(self):
+        today = time.strftime("%Y-%m-%d", time.localtime(self.w.clock.now))
+        for level, day, due in ((14, today, False), (13, today, True), (18, "2020-01-01", True)):
+            c, = self.stones(19, book={"day": day, "level": level})
+            self.assertEqual(c.q.crazy(19, set()), 119 if due else 0)
+
+    def test_a_pair_waits_until_both_are_due_the_same_one(self):
+        a, b = self.stones(19, partner=True)
+        self.w.pair(3, crazy=0)
+        self.assertEqual(a.q.crazy(19, set()), 0)
+        self.assertEqual(b.q.crazy(19, set()), 119)
+        self.assertEqual(a.q.crazy(19, set()), 119)
+
+
 class UserOrders(Case):
     """`tcg run`: what the user asks of a runner while it plays."""
 
@@ -1288,6 +1343,8 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("the Daemon's ladder within talking range", "math.dist(p, q) <= TALK_M and time.time() - closer > 2", "False", Npc, "test_talks_from_the_first_place_it_touches"),
     ("a giver in the sky is walked to", 'get("way") == "unreachable"', 'get("way") == "x"', Play, "test_a_giver_on_an_island_in_the_sky_is_not_walked_to"),
     ("orders wait for the search", "state()  # a stop, an order or a stall meanwhile", "pass", UserOrders, "test_skip_while_the_daemon_searches_for_a_way"),
+    ("the jades have no limit", "if cost > CRAZY_GOLD:", "if False:", CrazyStone, "test_never_above_the_gold_the_user_allowed"),
+    ("the stone is asked for every level", 'level < last["level"] + 6', "False", CrazyStone, "test_once_a_day_and_again_six_levels_on"),
     ("later uses up a try", "if not isinstance(e, PutOff):", "if True:", UserOrders, "test_later_comes_back_after_half_an_hour_with_its_tries"),
     ("next is only added to the queue", "x[0] not in ORDERS.first, ", "", UserOrders, "test_next_takes_the_place_of_one_begun"),
     ("a pause is silent", "time.time() - told > 300", "not told", UserOrders, "test_pause_between_two_quests_until_resume"),

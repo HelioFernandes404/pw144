@@ -13,7 +13,7 @@ Class 4 (WB), always played together. Rules: `tcg know wb`, `tcg know dupla`. Re
 
 ## Start
 
-In `/home/helio/pw144-b`, where their logs, queue and builds are (`build/keep/pvp`, outside git):
+In `/home/helio/pw144-b`, where their logs, queue and builds are (`build/keep/nav`, outside git):
 
     systemd-run --user --collect --quiet --working-directory="$PWD" bash -c 'exec scripts/wb-restart > runs/shared/wb-restart.out 2>&1'
 

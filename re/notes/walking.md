@@ -45,3 +45,10 @@ for 2 s, asks from there, and goes round only after a refusal.
 - `trails-world.json`: ways of 30 m and more walked without a stuck, a point every 8 m, at most 300.
   Followed (either way) after a stuck, or at once when a hazard lies on the straight way.
 - Each Daemon re-reads both within 5 s of a change by another.
+
+## To and fro before a wall (346,241, 2026-12-24)
+
+Runtime: both WBs, mounted, spent a minute at world (-541,-3090) with no `nav.stuck`. The track shows one going 3 m up and
+down a slope every 5 s, the other 45 m back and forth every 17 s. Asm not needed, it was ours: more than `movingM` moved without closing in counts
+as "walking round something", which only re-plans, and the new plan's first leg lies under the feet, so reaching
+it set the counter of re-plans back to 0. Now a second such stop within `sameTurnM` (8 m) of an earlier one on the trip is a stuck: hazard, back off, new plan.

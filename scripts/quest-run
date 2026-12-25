@@ -7,7 +7,7 @@ TASK[:CHOICE] in order; CHOICE is the 0-based reward. The queue file (same words
 before each Task, so it can grow during the run; with it, the first Task that fits the level is played and an
 empty queue waits for more. Handles kill, drop and talk steps; anything else is
 skipped and reported. Talks straight to the Daemon's socket, so rebuilding tcg or editing the profile does
-not break a run. It never spends gold, teleports only with --stones, and spends attribute points only with --points; it flies long trips.
+not break a run. It spends gold only as the user ordered (jades of the Pedra Doida, lessons, a horse), teleports only with --stones, and spends attribute points only with --points; it flies long trips.
 Orders while it plays: `tcg run` (docs/protocol/runner.md). Stop: touch runs/account-N/quest-run.stop    Log: runs/account-N/quest-run.log (also stdout)
 """
 import subprocess, argparse, functools, json, math, socket, struct, sys, time, tomllib
@@ -2352,6 +2352,60 @@ def buy_weapon(tid, limit, sellers):
     return got
 
 
+CATALOG = ROOT / "re/data/quest-catalog.json"
+# "Pedra Doida" of Alicia Moon: one quest for each level from 30, level -> (task, the jades it asks for)
+CRAZY = {q["lmin"]: (q["id"], [i for i, _ in q["steps"][0]["items"]]) for q in json.loads(CATALOG.read_text())
+         if q.get("name") == "Pedra Doida" and q["lmin"] >= 30 and q["steps"]} if CATALOG.exists() else {}
+CRAZY_GOLD = 3500  # most for the jades of one quest (user, 2026-12-24)
+CRAZY_BOOK = RUN / "crazy-stone.json"  # day and level of the last one: it comes back at midnight, or 6 levels on
+
+
+def crazy(level, running):
+    """The Pedra Doida to do now, 0: none. A pair does it together, so only while both are due the same one."""
+    begun = next((t for t, _ in CRAZY.values() if t in running), 0)
+    task = CRAZY.get(level, (0,))[0] if a.cls == 4 else 0
+    if task and CRAZY_BOOK.exists():
+        last = json.loads(CRAZY_BOOK.read_text())
+        if last["day"] == time.strftime("%Y-%m-%d") and level < last["level"] + 6:
+            task = 0
+    if a.partner:
+        pair_put(crazy=task)
+        if partner().get("crazy") != task:
+            task = 0
+    return begun or task
+
+
+def crazy_over(task, level):
+    if any(task == t for t, _ in CRAZY.values()):
+        CRAZY_BOOK.write_text(json.dumps({"day": time.strftime("%Y-%m-%d"), "level": level}))
+
+
+def jades(task):
+    """Buys the jades a Pedra Doida asks for that are not in the bag, at the cheapest player shops, inside CRAZY_GOLD."""
+    lack = [i for t, items in CRAZY.values() if t == task for i in items if not bag(i)]
+    shops, cost = {}, 0
+    for i in lack:
+        offers = [o for o in cli("market", "--item", i, "--top", 3).get("offers") or [] if o["price"] > 0]
+        if not offers:
+            raise Skip(f"jade {i} is not on sale")
+        o = min(offers, key=lambda o: (o["price"], o["owner"]))
+        cost += o["price"]
+        shops.setdefault(o["owner"], []).append((i, o))
+    if cost > CRAZY_GOLD:
+        raise Skip(f"the jades cost {cost}, over {CRAZY_GOLD}")
+    for owner, wants in shops.items():
+        log("jades: buying", [i for i, _ in wants], "for", sum(o["price"] for _, o in wants), "at", wants[0][1]["shop"])
+        if not reach((wants[0][1]["x"], wants[0][1]["z"]), 2):
+            raise Skip("jade shop not reached")
+        dismount()
+        for i, o in wants:
+            got = cli("booth-buy", "--owner", owner, "--item", i, "--max", o["price"], "--count", 1)
+            payload("command", "Win_PShop2", "IDCANCEL")  # an open shop holds the character still
+            if not wait(lambda _: bag(i) > 0, 8):  # never asked twice: a late answer would buy two
+                raise Skip(f"jade {i} NOT bought: {json.dumps(got)[:200]}")
+            log("JADE bought", i, "for", o["price"])
+
+
 def arms():
     """Buys the next ordered weapon once it can be worn and paid, then wears it."""
     host = lambda: raw_state()["pointers"]["host"]
@@ -2458,6 +2512,8 @@ def play(root, choice, d):
             blocks = [r for r in why.get("reasons") or [] if r.get("blocks_accept")]
             if why.get("state") == "blocked" and blocks:  # known before the trip, not after it
                 raise Skip("blocked: " + ", ".join(f"{r['reason']} {[m.get('task') for m in r.get('missing') or [] if isinstance(m, dict)] or ''}" for r in blocks))
+            if any(root == t for t, _ in CRAZY.values()):
+                jades(root)
             at_npc(d["giver"], lambda: leaf(root) is not None, "taskaccept", root)
             log("accepted", root, d["name"])
             accepted = True
@@ -2476,7 +2532,7 @@ def play(root, choice, d):
             abreast(root, rank, 1, "both have the count", near=prey)
         elif q["method"] == 2 and wanted(root, step):
             collect(root, step, until)
-        elif q["method"] in (0, 1, 2, 3) and q["deliver_npc"]:  # 0: 2161 is only "go and tell" (2026-12-23)
+        elif q["method"] in (0, 1, 2, 3, 5) and q["deliver_npc"]:  # 0: 2161 is only "go and tell" (2026-12-23)
             at_npc(q["deliver_npc"], gone, "taskreturn", step, choice, gate=lambda: abreast(root, rank, 2, "both at the NPC"))
             log("returned step", step)
             nap(1.5, 0.3)
@@ -2750,7 +2806,9 @@ def main():
             lists = D.ask("quest.list")
             finished, running = set(lists.get("finished") or []), {e["id"] for e in lists.get("active") or [] if e["parent"] < 0}
             out = ORDERS.out()
-            left = [(t, c) for t, c in queue() if (t not in finished or t in running or t in FORCED) and (t in running or t not in REDONE) and t not in out]
+            stone_quest = crazy(s["level"], running)
+            todo = ([(stone_quest, 0)] if stone_quest else []) + [w for w in queue() if w[0] != stone_quest]
+            left = [(t, c) for t, c in todo if (t not in finished or t in running or t in FORCED) and (t in running or t not in REDONE) and t not in out]
             plan = {t: info(t) for t, _ in left}
             left = [(t, c) for t, c in left if mine(plan[t])]
             fits = [(t, c) for t, c in left if t in running or (plan[t]["min"] <= s["level"] and (not plan[t]["max"] or s["level"] <= plan[t]["max"]))]
@@ -2764,7 +2822,7 @@ def main():
                 fits = [(t, best_reward(t) if a.cls == 4 else 0)]
             if a.partner:
                 pair_put(gave=sorted(out))
-                first = min(fits, key=lambda x: (x[0] not in ORDERS.first, last.get(x[0], 0), x[0] not in running))[0] if fits else 0
+                first = min(fits, key=lambda x: (x[0] not in ORDERS.first, last.get(x[0], 0), x[0] != stone_quest, x[0] not in running))[0] if fits else 0
                 t = together(
                     pick=first,
                     queued=queued,
@@ -2792,7 +2850,7 @@ def main():
                 continue
             idle = False
             # with wings the order of the queue is the route (scripts/quest-plan): what is begun does not jump it
-            t, c = min(fits, key=lambda x: (x[0] not in ORDERS.first, last.get(x[0], 0), a.walk and x[0] not in running))
+            t, c = min(fits, key=lambda x: (x[0] not in ORDERS.first, last.get(x[0], 0), x[0] != stone_quest, a.walk and x[0] not in running))
         except Died:
             drop_all()  # the trip to a lesson may still run
             continue
@@ -2806,6 +2864,7 @@ def main():
             J.begin(t, plan[t]["name"], n["level"], n["exp"])
             play(t, c, plan[t])
             REDONE.add(t)
+            crazy_over(t, plan[t]["min"])
             ORDERS.ended(t)
             n = state()["character"]
             log("DONE", t, plan[t]["name"], f"level {s['level']} exp {s['exp']} -> level {n['level']} exp {n['exp']}")
@@ -2822,6 +2881,8 @@ def main():
         except Skip as e:
             drop_all()
             if not isinstance(e, PutOff):
+                if isinstance(e, Refused):
+                    crazy_over(t, plan[t]["min"])  # not back yet: not asked again at each level
                 tries[t] = 2 if isinstance(e, Refused) else tries.get(t, 0) + 1
             last[t] = time.time()
             ORDERS.ended(t)
