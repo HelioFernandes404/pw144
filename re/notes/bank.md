@@ -17,4 +17,5 @@ Client build 2457, 2026-12-22.
 
 - [asm] `0x8c8d90(from, to, count)` sends C2S `{u16 0x0d, u8 from, u8 to, u32 count}` for two slots of the main bag;
   `0x8c8e50(a, b)` beside it swaps them: `{u16 0x0c, u8 a, u8 b}`.
-- Payload verb `bagmove <from> <to> <count>`. That it joins two piles of one item is `hypothesis` until seen live.
+- Payload verb `bagmove <from> <to> <count>`. It joins two piles of one item and frees the slot [runtime, accounts 1 and
+  3, 2026-12-25: Dublê de Corpo 7 + 2 and 8 + 2].
