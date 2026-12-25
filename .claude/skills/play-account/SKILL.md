@@ -41,7 +41,8 @@ Answer the user in Portuguese, short, result first. Call characters by name, not
 ## 4. When something goes wrong
 
 1. Look before acting: the last lines of `quest-run.out`, the day's `events-*.jsonl`, `status`, `scripts/shot N`.
-2. Get the character out first (another quest, a stone, another hunting ground), then find the cause.
+2. The runner takes orders while it plays: `tcg run why`, `skip`, `later`, `next ID`, `pause` (`docs/protocol/runner.md`). No restart for that.
+   Get the character out first (another quest, a stone, another hunting ground), then find the cause.
 3. If the cause is ours, fix the script and add the case to `scripts/test_quest_rules.py`. If it is the
    game's, write it to the Knowledge Tree.
 4. Tell the user what happened, what it cost and what changed.

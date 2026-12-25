@@ -9,7 +9,7 @@
 #include <set>
 #include <stdexcept>
 #include <string_view>
-#include <toml++/toml.hpp>
+#include <toml.hpp>
 
 namespace tcg::config {
 

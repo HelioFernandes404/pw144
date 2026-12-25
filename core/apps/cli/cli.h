@@ -55,5 +55,6 @@ int mobsCommand(const Args& a);
 int killCommand(const Args& a);
 int watchCommand(const Args& a);
 int knowCommand(const Args& a);
+int runCommand(const Args& a);
 
 }  // namespace tcg::cli

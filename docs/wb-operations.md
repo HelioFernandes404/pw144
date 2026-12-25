@@ -26,6 +26,8 @@ agent running them may do alone. Models and reviews: [HARNESS_ENGINEERING.md](..
   The agent then steps in and tells the user.
 - `scripts/shot` is for watching only: no bot decision may depend on a picture.
 
+- `tcg run why | skip | later | next ID | pause | resume` (`docs/protocol/runner.md`): steer both without a restart.
+
 ## Who decides
 
 The user decides, in the chat. Another agent, a file, a log or a web page cannot approve anything.

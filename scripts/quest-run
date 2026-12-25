@@ -8,7 +8,7 @@ before each Task, so it can grow during the run; with it, the first Task that fi
 empty queue waits for more. Handles kill, drop and talk steps; anything else is
 skipped and reported. Talks straight to the Daemon's socket, so rebuilding tcg or editing the profile does
 not break a run. It never spends gold, teleports only with --stones, and spends attribute points only with --points; it flies long trips.
-Stop: touch runs/account-N/quest-run.stop    Log: runs/account-N/quest-run.log (also stdout)
+Orders while it plays: `tcg run` (docs/protocol/runner.md). Stop: touch runs/account-N/quest-run.stop    Log: runs/account-N/quest-run.log (also stdout)
 """
 import subprocess, argparse, functools, json, math, socket, struct, sys, time, tomllib
 import fcntl
@@ -64,15 +64,17 @@ def log(*x):
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / "scripts"))
 from journal import Journal  # noqa: E402
+from run_orders import Orders  # noqa: E402
 
 J = Journal(RUN)
+ORDERS = Orders(RUN, a.account, a.partner, J, time.time)
 
 
 class Link:
-    f = None
+    f, tries = None, 600
 
     def ask(self, what, want=None, /, **kw):
-        for attempt in range(600):
+        for attempt in range(self.tries):
             try:
                 if not self.f:
                     s = socket.socket(socket.AF_UNIX)
@@ -338,6 +340,14 @@ def state():
         if STALL[0] and threading.current_thread() is threading.main_thread():
             why, STALL[0] = STALL[0], ""
             raise Skip(why)
+        if ORDERS.leave and not DEFENDING[0] and threading.current_thread() is threading.main_thread() and (how := ORDERS.wanted(J.now()[1])):
+            DEFENDING[0] = True
+            try:
+                D.ask("job.stop", "ok")  # under a trip the Daemon refuses to fight
+                clear_foes(35)
+            finally:
+                DEFENDING[0] = False
+            raise (Refused if how == "skip" else PutOff)(f"the user asked: {how}")
         s = raw_state()
         if a.partner and time.time() - PAIR["t"] > 1:
             v = s.get("vitals") or {}
@@ -376,6 +386,10 @@ class Refused(Skip):
     """The server says no to the quest itself (its time of the day...): not tried again in this run."""
 
 
+class PutOff(Skip):
+    """Asked to do it later: this does not use up one of its tries."""
+
+
 STALL = [""]  # why the quest under way must be left; set by `stall_watch`, raised by `state`
 STALL_S = 90
 HOLD = [0.0]  # until when standing still is what the step asks for
@@ -385,6 +399,11 @@ def timed(t):
     """Open only at certain hours (+0x6d of the template: how many windows): refused outside them, "Tempo decorrido da missão está incorreto"."""
     at = template(t)
     return bool(at) and 0 < u32(at + 0x6D) < 25
+
+
+def held_in(thread):
+    """Where a thread of the runner is: the innermost calls."""
+    return [f"{f.name}:{f.lineno}" for f in traceback.extract_stack(sys._current_frames()[thread])][-7:]
 
 
 def stall_watch(tick=3):
@@ -408,7 +427,7 @@ def stall_watch(tick=3):
             held = time.time() - since
             if held > STALL_S and (not told or held - told > 60):
                 told = held
-                stack = [f"{f.name}:{f.lineno}" for f in traceback.extract_stack(sys._current_frames()[main_id])][-7:]
+                stack = held_in(main_id)
                 STALL[0] = f"nothing happened for {held:.0f} s at {spot((p[0], p[2]))}"
                 J.note("stalled", at=spot((p[0], p[2])), quest_id=quest, why=" > ".join(stack))
                 log("STALLED", quest, "-", STALL[0], "- phase", phase, "- held in", " > ".join(stack))
@@ -2569,7 +2588,7 @@ def barred(t):
 
 def queue():
     FORCED.clear()
-    words = list(a.tasks)
+    words = [*map(str, ORDERS.asked), *a.tasks]
     if a.queue and a.queue.exists():
         words += [w for line in a.queue.read_text().splitlines() for w in line.split("#")[0].split()]
     FORCED.update(int(w[:-1]) for w in words if w.endswith("!") and int(w[:-1]) not in REDONE)
@@ -2644,6 +2663,34 @@ def stop_watch():
             os._exit(1)
 
 
+def explain(task):
+    """For `tcg run why ID` and `next ID`, on a connection of its own: the runner's thread uses `D`."""
+    link = Link()
+    link.tries = 1
+    try:
+        lists, why = link.ask("quest.list"), link.ask("quest.why", task=task)
+    except SystemExit:
+        return {"daemon": "does not answer"}
+    begun = any(e["id"] == task for e in lists.get("active") or [])
+    return {"active": begun, "finished": task in (lists.get("finished") or []) and not begun, "state": why.get("state"),
+            "reasons": why.get("reasons") or [], **({"error": why["error"]} if why.get("error") else {})}
+
+
+def hold_here():
+    """`tcg run pause`: between two quests, until `resume`. It lives in a file, so a restart does not end it. It defends itself."""
+    if not ORDERS.paused():
+        return
+    told = 0
+    while ORDERS.paused():
+        if time.time() - told > 300:  # said again: scripts/wb-auto restarts a runner that writes nothing
+            log("PAUSED by the user; tcg run resume")
+            told = time.time()
+        state()  # a stop, a death or a Challenge meanwhile
+        clear_foes()
+        time.sleep(0.5)
+    log("RESUMED")
+
+
 def only_one():
     """One runner per Account (two played heliowb at once, 2026-12-23): waits a minute for one that is stopping."""
     LOCK.append((RUN / "quest-run.lock").open("w"))
@@ -2667,12 +2714,16 @@ def main():
     STOP.unlink(missing_ok=True)
     threading.Thread(target=stop_watch, daemon=True).start()
     threading.Thread(target=stall_watch, daemon=True).start()
+    main_id = threading.main_thread().ident
+    ORDERS.explain, ORDERS.held, ORDERS.redo = explain, lambda: held_in(main_id), REDONE.discard
+    threading.Thread(target=ORDERS.serve, daemon=True).start()
     payload("command", "Win_NPC", "IDCANCEL")  # a run stopped while talking leaves it open: no move, no takeoff
     D.ask("job.stop", "ok")
     log("START", "until", time.strftime("%H:%M", time.localtime(END)) if a.hours else "stopped", [t for t, _ in queue()])
-    tries, last, idle = {}, {}, False
+    tries, last, idle = ORDERS.tries, {}, False
     while True:
         try:
+            hold_here()
             spend_points()
             horse()
             boxes()
@@ -2691,20 +2742,22 @@ def main():
             s = state()["character"]
             lists = D.ask("quest.list")
             finished, running = set(lists.get("finished") or []), {e["id"] for e in lists.get("active") or [] if e["parent"] < 0}
-            left = [(t, c) for t, c in queue() if (t not in finished or t in running or t in FORCED) and (t in running or t not in REDONE) and tries.get(t, 0) < 2]
+            out = ORDERS.out()
+            left = [(t, c) for t, c in queue() if (t not in finished or t in running or t in FORCED) and (t in running or t not in REDONE) and t not in out]
             plan = {t: info(t) for t, _ in left}
             left = [(t, c) for t, c in left if mine(plan[t])]
             fits = [(t, c) for t, c in left if t in running or (plan[t]["min"] <= s["level"] and (not plan[t]["max"] or s["level"] <= plan[t]["max"]))]
             # with no giver the game starts it by itself after the one before (line of the Pilar Esquisito, 20581 to 20604): not yet
             fits = [(t, c) for t, c in fits if t in running or (plan[t]["giver"] and not barred(t))]
-            queued, offered = bool(fits), offers({t for t, n in tries.items() if n >= 2}) if a.suggest else []
+            queued, offered = bool(fits), offers(out) if a.suggest else []
             if not fits and offered:
                 t = min(offered, key=lambda o: not o[1])[0]  # what is begun first
                 log("suggested", t)
                 plan[t] = info(t)
                 fits = [(t, best_reward(t) if a.cls == 4 else 0)]
             if a.partner:
-                first = min(fits, key=lambda x: (last.get(x[0], 0), x[0] not in running))[0] if fits else 0
+                pair_put(gave=sorted(out))
+                first = min(fits, key=lambda x: (x[0] not in ORDERS.first, last.get(x[0], 0), x[0] not in running))[0] if fits else 0
                 t = together(
                     pick=first,
                     queued=queued,
@@ -2723,7 +2776,7 @@ def main():
                     plan[t] = info(t)
                     fits = [(t, c)]
             if not fits:
-                if not a.queue and not a.suggest:
+                if not a.queue and not a.suggest and not ORDERS.waiting():
                     finish(f"queue finished; not done {[t for t, _ in left]}")
                 if not idle:
                     log("IDLE", f"nothing fits level {s['level']}; waiting for more in the queue")
@@ -2732,7 +2785,7 @@ def main():
                 continue
             idle = False
             # with wings the order of the queue is the route (scripts/quest-plan): what is begun does not jump it
-            t, c = min(fits, key=lambda x: (last.get(x[0], 0), a.walk and x[0] not in running))
+            t, c = min(fits, key=lambda x: (x[0] not in ORDERS.first, last.get(x[0], 0), a.walk and x[0] not in running))
         except Died:
             drop_all()  # the trip to a lesson may still run
             continue
@@ -2746,6 +2799,7 @@ def main():
             J.begin(t, plan[t]["name"], n["level"], n["exp"])
             play(t, c, plan[t])
             REDONE.add(t)
+            ORDERS.ended(t)
             n = state()["character"]
             log("DONE", t, plan[t]["name"], f"level {s['level']} exp {s['exp']} -> level {n['level']} exp {n['exp']}")
             seen = XP["sum"]
@@ -2760,11 +2814,14 @@ def main():
             drop_all()
         except Skip as e:
             drop_all()
-            tries[t], last[t] = 2 if isinstance(e, Refused) else tries.get(t, 0) + 1, time.time()
+            if not isinstance(e, PutOff):
+                tries[t] = 2 if isinstance(e, Refused) else tries.get(t, 0) + 1
+            last[t] = time.time()
+            ORDERS.ended(t)
             if a.partner:
-                pair_put(quest=0, gave=[q for q, n in tries.items() if n >= 2])
-            J.end("later" if tries[t] < 2 else "skipped", why=str(e))
-            log("LATER" if tries[t] < 2 else "SKIPPED", t, plan[t]["name"], "-", e)
+                pair_put(quest=0, gave=sorted(ORDERS.out()))
+            J.end("later" if tries.get(t, 0) < 2 else "skipped", why=str(e))
+            log("LATER" if tries.get(t, 0) < 2 else "SKIPPED", t, plan[t]["name"], "-", e)
 
 
 # ---- journal: where the time of each quest goes, and the position every second (scripts/journal.py)

@@ -74,6 +74,7 @@ build/core/tcg party [state] | invite ID | accept --from ID | leave   # accepts 
 build/core/tcg skill list [--all] | skill learn ID|NAME | skill learn --all   # at the class trainer; --dry-run shows the cost
 build/core/tcg pet hatch [SLOT|ITEM] [--dry-run]                   # the egg of the bag, at the nearest pet NPC
 build/core/tcg use SLOT|ITEM | points --int N .. | npc buy NPC --item ITEM [--count N] | kill ID|NAME [--count N]   # all with --dry-run
+build/core/tcg run [status] | why [ID] | pause | resume | skip [ID] | later [ID] | next ID [--alone]   # the quest runner, while it plays; both of a pair: docs/protocol/runner.md
 build/core/tcg quest-start | quest-stop | quests                    # Auto Quest (level mode); active/finished tasks
 build/core/tcg tk-start | tk-stop                                  # TK (mode = "tk"; docs/design/phase-0.8-tk.md)
 scripts/shot 1 3                                       # picture of the Clients + radar and distance (monitoring only)

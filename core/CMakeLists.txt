@@ -79,7 +79,7 @@ target_link_libraries(tcg_daemon PUBLIC tcg_features)
 add_executable(tcgd apps/daemon/main.cpp)
 target_link_libraries(tcgd PRIVATE tcg_daemon)
 
-add_executable(tcg apps/cli/main.cpp apps/cli/shop_commands.cpp apps/cli/stats_command.cpp apps/cli/route_commands.cpp apps/cli/client_commands.cpp apps/cli/quest_commands.cpp apps/cli/know_command.cpp apps/cli/travel_commands.cpp)
+add_executable(tcg apps/cli/main.cpp apps/cli/shop_commands.cpp apps/cli/stats_command.cpp apps/cli/route_commands.cpp apps/cli/client_commands.cpp apps/cli/quest_commands.cpp apps/cli/know_command.cpp apps/cli/run_command.cpp apps/cli/travel_commands.cpp)
 target_link_libraries(tcg PRIVATE tcg_daemon)
 
 # ------------------------------------------------------------------ tests

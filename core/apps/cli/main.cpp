@@ -24,6 +24,7 @@
 //   tcg pet hatch [SLOT|ITEM] [--dry-run]    the egg of the bag, at the nearest pet NPC
 //   tcg use SLOT|ITEM | points --int N .. | npc list | npc shop NPC | npc buy NPC --item ITEM [--count N] (--dry-run)
 //   tcg know [WORDS...] [--json] | know add BRANCH/FILE/ENTRY --text T --source S ...   knowledge tree, offline
+//   tcg run [status] | why [ID] | pause | resume | skip [ID] | later [ID] | next ID [--alone]   the quest runner, while it plays
 //   common: --root DIR (repository root, default cwd), --config FILE
 #include "apps/cli/cli.h"
 #include "platform/unix_socket.h"
@@ -74,7 +75,7 @@ Args parse(int argc, char** argv) {
     if (s.rfind("--", 0) == 0) {
       std::string k = s.substr(2);
       static const std::set<std::string> alone{"fly",     "walk", "teleport", "clear",
-                                               "dry-run", "all",  "json"};  // never take a value
+                                               "dry-run", "all",  "json",     "alone"};  // never take a value
       if (!alone.contains(k) && i + 1 < argc && std::string(argv[i + 1]).rfind("--", 0) != 0)
         a.flags[k] = argv[++i];
       else
@@ -186,6 +187,7 @@ const std::map<std::string, Handler>& handlers() {
       {"kill", killCommand},
       {"watch", watchCommand},
       {"know", knowCommand},
+      {"run", runCommand},
   };
   return table;
 }

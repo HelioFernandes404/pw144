@@ -2,8 +2,12 @@
 Mark a bug found and not fixed yet with `expectedFailure`. `Mutants` breaks a rule in the source
 and checks that its test notices."""
 import fcntl
+import json
 import math
+import socket
 import sys
+import threading
+import time
 import unittest
 
 sys.dont_write_bytecode = True
@@ -1064,6 +1068,158 @@ class Together(Case):
         self.assertEqual(b.said("SKIPPED 7"), [])
 
 
+class UserOrders(Case):
+    """`tcg run`: what the user asks of a runner while it plays."""
+
+    def talks(self, *ids, far=()):
+        for t in ids:
+            self.w.npc(20 + t, 4000 if t in far else 200, 0)
+            self.w.quest(t, GIVER, step(10 * t, 3, 20 + t))
+
+    def ask(self, *chars, what, task=None):
+        return [c.q.ORDERS.handle({"type": f"run.{what}", **({"task": task} if task else {})}) for c in chars]
+
+    def when(self, cond, do):
+        """`do` once, at the first moment `cond` holds."""
+        done = []
+        self.w.clock.hooks.append(lambda dt: not done and cond() and done.append(do()))
+        return done
+
+    def test_skip_leaves_the_quest_at_once_and_for_good(self):
+        self.talks(7, 6, far=(7,))
+        c = self.char(args=(7, 6), finished=[19000])
+        self.when(lambda: 7 in c.active and c.x > 300, lambda: self.ask(c, what="skip"))
+        self.mains(c, until=lambda: 6 in c.finished, limit=600)
+        self.assertEqual((len(c.said("SKIPPED 7")), c.said("LATER 7")), (1, []))
+        self.assertNotIn(7, c.finished)
+
+    def test_skip_finishes_the_fight_first(self):
+        self.talks(7, 6, far=(7,))
+        c, foes = self.char(args=(7, 6), finished=[19000]), []
+
+        def order():
+            foes.extend(self.attack(c))
+            self.ask(c, what="skip")
+
+        self.when(lambda: 7 in c.active and c.x > 300, order)
+        self.mains(c, until=lambda: c.said("SKIPPED 7"), limit=600)
+        self.assertFalse(foes[0].alive)
+
+    def test_skip_of_one_that_waits_in_the_queue(self):
+        self.talks(7, 6, 5)
+        c = self.char(args=(7, 6, 5), finished=[19000])
+        self.when(lambda: 7 in c.active, lambda: self.ask(c, what="skip", task=6))
+        self.mains(c, until=lambda: 5 in c.finished, limit=600)
+        self.assertEqual(c.finished, [19000, 7, 5])
+
+    def test_later_comes_back_after_half_an_hour_with_its_tries(self):
+        self.talks(7, 6, far=(7,))
+        c = self.char(args=(7, 6), finished=[19000])
+        t0 = self.when(lambda: 7 in c.active and c.x > 300, lambda: (self.ask(c, what="later"), self.w.clock.now)[1])
+        self.mains(c, until=lambda: 7 in c.finished, limit=6000)
+        self.assertEqual(c.finished, [19000, 6, 7])
+        self.assertGreater(self.w.clock.now - t0[0], 1800)
+        self.assertEqual((len(c.said("LATER 7")), c.q.ORDERS.tries), (1, {}))
+
+    def test_next_goes_before_the_queue_and_need_not_be_in_it(self):
+        self.talks(7, 6, 5)
+        c = self.char(args=(7, 6), finished=[19000])
+        self.when(lambda: 7 in c.active, lambda: self.ask(c, what="next", task=5))
+        self.mains(c, until=lambda: 6 in c.finished, limit=600)
+        self.assertEqual(c.finished, [19000, 7, 5, 6])
+        self.assertEqual(c.q.ORDERS.first, [])
+
+    def test_next_takes_the_place_of_one_begun(self):
+        """On foot what is begun goes first; what the user asks for goes before it."""
+        self.talks(7, 6, 5)
+        c = self.char(args=(7, 6), finished=[19000])
+        c.active[6] = {"at": 0, "killed": {}}
+        self.ask(c, what="next", task=5)
+        self.mains(c, until=lambda: 7 in c.finished, limit=600)
+        self.assertEqual(c.finished, [19000, 5, 6, 7])
+
+    def test_next_takes_back_a_skip(self):
+        self.talks(7)
+        c = self.char(args=(7, "--suggest", 900), finished=[19000])
+        self.ask(c, what="skip", task=7)
+        self.when(lambda: c.said("IDLE"), lambda: self.ask(c, what="next", task=7))
+        self.mains(c, until=lambda: 7 in c.finished, limit=600)
+
+    def test_pause_between_two_quests_until_resume(self):
+        self.talks(7, 6)
+        c = self.char(args=(7, 6), finished=[19000])
+        self.when(lambda: 7 in c.active, lambda: self.ask(c, what="pause"))
+        self.when(lambda: 7 in c.finished and self.w.clock.now > 1_800_000_000 + 1500, lambda: self.ask(c, what="resume"))
+        early = []
+        self.w.clock.hooks.append(lambda dt: c.q.ORDERS.paused() and 6 in c.active and early.append(1))
+        self.mains(c, until=lambda: 6 in c.finished, limit=3000)
+        self.assertEqual(early, [])
+        self.assertGreater(len(c.said("PAUSED")), 3)  # wb-auto restarts a silent runner after 10 minutes
+
+    def test_hit_while_paused_it_fights_back(self):
+        c, foes = self.char(args=(7,), finished=[19000]), []
+        self.talks(7)
+        self.ask(c, what="pause")
+        self.when(lambda: c.said("PAUSED"), lambda: foes.extend(self.attack(c)))
+        self.mains(c, until=lambda: foes and not foes[0].alive, limit=300)
+
+    def pair(self, *ids, **kw):
+        self.talks(*ids, **kw)
+        a, b = self.two("--suggest", 9000)
+        a.offered = b.offered = list(ids)
+        return a, b
+
+    def test_a_pair_skips_together(self):
+        a, b = self.pair(7, 6, far=(7,))
+        self.when(lambda: 7 in a.active and 7 in b.active and a.x > 300, lambda: self.ask(a, b, what="skip", task=7))
+        self.mains(a, b, until=lambda: 6 in a.finished and 6 in b.finished, limit=900)
+        self.assertLess(max(self.waits(a) + self.waits(b) + [0]), 60)
+
+    def test_a_pair_puts_off_together_when_one_hears_it_later(self):
+        a, b = self.pair(7, 6, far=(7,))
+        both = lambda: 7 in a.active and 7 in b.active and a.x > 300
+        t0 = self.when(both, lambda: (self.ask(a, what="later", task=7), self.w.clock.now)[1])
+        self.when(lambda: t0 and self.w.clock.now > t0[0] + 8, lambda: self.ask(b, what="later", task=7))
+        self.mains(a, b, until=lambda: 6 in a.finished and 6 in b.finished, limit=900)
+        self.assertLess(max(self.waits(a) + self.waits(b) + [0]), 60)
+
+    def test_a_pair_takes_the_next_one_together(self):
+        a, b = self.pair(7, 6, 5)
+        self.when(lambda: 7 in a.active and 7 in b.active, lambda: self.ask(a, b, what="next", task=5))
+        self.mains(a, b, until=lambda: 6 in a.finished and 6 in b.finished, limit=900)
+        self.assertEqual((a.finished, b.finished), ([19000, 7, 5, 6], [19000, 7, 5, 6]))
+
+    def test_wrong_orders_are_refused(self):
+        c = self.char()
+        for order in ({"type": "run.skip"}, {"type": "run.next"}, {"type": "run.dance"}, {"type": "run.next", "task": "7"}, {"type": "run.skip", "task": True}):
+            self.assertIn("error", c.q.ORDERS.handle(order))
+        c.q.ORDERS.explain = lambda t: {"finished": True}
+        self.assertIn("finished", self.ask(c, what="next", task=7)[0]["error"])
+        self.assertEqual((c.q.ORDERS.tries, c.q.ORDERS.first), ({}, []))
+
+    def test_over_the_real_socket(self):
+        c = self.char()
+        orders = c.q.ORDERS
+        orders.sock.touch()  # left by a runner that was killed
+        threading.Thread(target=orders.serve, daemon=True).start()
+        s = socket.socket(socket.AF_UNIX)
+        self.addCleanup(s.close)
+        s.settimeout(5)
+        for _ in range(200):
+            try:
+                s.connect(str(orders.sock))
+                break
+            except OSError:
+                time.sleep(0.01)
+        with s.makefile("rw") as f:
+            for line, want in (('{"type":"run.status"}', "run.status"), ("not json", "error"), ('{"type":"run.pause"}', "run.status")):
+                f.write(line + "\n")
+                f.flush()
+                self.assertEqual(json.loads(f.readline())["type"], want)
+        self.assertTrue(orders.paused())
+        self.assertEqual(orders.sock.stat().st_mode & 0o777, 0o600)
+
+
 MUTANTS = (  # what breaks, where in the source, by what, the test that must fail
     ("the climb is forgotten", "CLIMB_S * climb", "0", Wings, "test_the_climb_counts"),
     ("the nearest NPC, whatever the stones", "p = easiest(SPAWNS[tid])", "pass", Wings, "test_hands_in_to_the_npc_beside_a_waypoint"),
@@ -1087,6 +1243,10 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("the wrong race's plant", "PLANTS = {1935: 6768, 1936: 6769", "PLANTS = {1935: 6768, 1936: 6768", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
     ("the gather is left after 25 s", "bag(item) > had, 45)", "bag(item) > had, 25)", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
     ("one round over the places", "for q in places * 2:", "for q in places:", Collect, "test_a_second_round"),
+    ("an order to leave waits for the end", 'if ORDERS.leave and not', "if False and not", UserOrders, "test_skip_leaves_the_quest_at_once_and_for_good"),
+    ("later uses up a try", "if not isinstance(e, PutOff):", "if True:", UserOrders, "test_later_comes_back_after_half_an_hour_with_its_tries"),
+    ("next is only added to the queue", "x[0] not in ORDERS.first, ", "", UserOrders, "test_next_takes_the_place_of_one_begun"),
+    ("a pause is silent", "time.time() - told > 300", "not told", UserOrders, "test_pause_between_two_quests_until_resume"),
     ("boxes with a full bag", '["free"] < 6', '["free"] < 1', Boxes, "test_needs_six_free_slots"),
     ("the rest to STR", 'payload("points", vit, 0, st, ag)', 'payload("points", 0, 0, st + vit, ag)', Gear, "test_points_to_what_the_gear_needs_and_the_rest_vit"),
 )
