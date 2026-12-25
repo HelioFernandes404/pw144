@@ -356,6 +356,8 @@ class Char:
 
     def ask(self, what, want=None, /, **kw):
         self.clock.sleep(LATENCY)
+        if what in ("job.start", "job.status"):  # the real one waits for ever for an answer of another type (both WBs, 2026-12-25)
+            assert want == ("dry_run" if kw.get("dry_run") else "job"), f"{what} answers another type than {want}"
         if what not in ("status", "quest.list", "job.status"):
             self.asked.append((self.clock.now, what, kw))
         return getattr(self, "on_" + what.replace(".", "_"))(**kw)

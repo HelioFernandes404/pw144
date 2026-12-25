@@ -1137,7 +1137,7 @@ NPC_FEE, NPC_NEAR_M = 10000, 250  # a teleporter instead of a stone: at most thi
 def by_teleporter(name, index, q):
     """The city teleporters to a waypoint, paid in gold, so that the stones last (user, 2026-12-25). False: use a stone."""
     poor = bag(STONE) <= STONES_KEPT
-    what = D.ask("job.start", kind="teleport", to=index, dry_run=True).get("what") or {}
+    what = D.ask("job.start", "dry_run", kind="teleport", to=index, dry_run=True).get("what") or {}
     hops = (what.get("route") or {}).get("hops") or []
     if not hops:
         return False
@@ -1147,7 +1147,7 @@ def by_teleporter(name, index, q):
     alight()
     clear_foes()
     log("teleporter to", name, "-", len(hops), "hops,", what["fee"], "gold")
-    job = D.ask("job.start", kind="teleport", to=index).get("job") or {"state": "refused"}
+    job = D.ask("job.start", "job", kind="teleport", to=index).get("job") or {"state": "refused"}
     until = time.time() + 120 + 90 * len(hops)
     while job.get("state") in ("running", "paused") and time.time() < until and not STOP.exists():
         nap(1.5, 0.3)
