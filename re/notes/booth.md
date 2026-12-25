@@ -31,6 +31,7 @@ across both lists (sale 0-2, wanted 3-6). Another booth opened before it showed 
 
 The open booth is dialog `Win_PShop2` [runtime]: while it is open the character does not move
 (`moveto` is ignored); `OnCommand(Win_PShop2, IDCANCEL)` closes it and the character walks again.
+It also stops `useitem`: a mace bought there was not worn until the window was closed (runtime, 2026-12-25).
 Closing does not clear `0xff4`/`0xff8`, and a hello from too far opens nothing: the packs then
 still hold the previous booth (live: a hello on Matizin 11 m away read C/V MAT3's lists). The
 reader cannot tell which owner the packs belong to yet; stand next to the booth (2 m worked).

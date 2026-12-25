@@ -24,3 +24,9 @@ names = ["Dublê de Corpo"]
 text = "Dublê de Corpo (36309) fica sempre na mochila: com ele o personagem não perde experiência quando morre. Nunca guardar no banco nem vender."
 source = "user"
 date = 2026-12-24
+
+[venda-wbs-liberada]
+names = ["venda WBs"]
+text = "Liberado para vender nos dois WBs em 2026-12-25: Alto-Falante (36092), Hier. 1 da Lâmina do Trovão (8039), Amuleto Bom da Lâmina Quebrada (1222) e o equipamento trocado (24387, 12531, 12515, 12532). Dublê de Corpo, Medalhas 25722 e Caixa 24398 ficam. O NPC 12960 não compra; o comerciante 4445 (525,655) compra. Loja de jogador aberta (Win_PShop2) prende o personagem: fechar antes de equipar."
+source = "user"
+date = 2026-12-25
