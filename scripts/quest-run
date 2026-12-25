@@ -2267,7 +2267,7 @@ def buyers():
     at, size = 0x175AED2, 0x370
     n = struct.unpack_from("<I", b, at)[0]
     rec = (at + 4 + i * size for i in range(n))
-    return {struct.unpack_from("<I", b, r)[0] for r in rec if struct.unpack_from("<I", b, r + 0x2E8)[0] and not struct.unpack_from("<I", b, r + 0x2DC)[0]} - {12960, 3132}  # they took nothing from either WB (530,660 and 231,559, 2026-12-25); merchant 4445 did
+    return {struct.unpack_from("<I", b, r)[0] for r in rec if struct.unpack_from("<I", b, r + 0x2E8)[0] and not struct.unpack_from("<I", b, r + 0x2DC)[0]} - {12960}  # it took nothing from either WB (530,660, 2026-12-25); 4445 did, and 3132 did once the login was 2 minutes old
 
 
 def old_items():
