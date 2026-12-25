@@ -37,3 +37,9 @@ names = ["NPC de teleporte", "teleporte pago", "pedra de teleporte"]
 text = "Os WBs podem usar o NPC de teleporte (usuário, 2026-12-25), para poupar as pedras. O runner usa o NPC quando ele está a até 250 m e a viagem custa até 10.000 de ouro; senão usa a pedra. Com só 10 pedras na mochila, usa o NPC a qualquer preço."
 source = "user"
 date = 2026-12-25
+
+[pocoes-wbs]
+names = ["8614"]
+text = "Usuário liberou até 50.000 de ouro em poções de cura para cada WB (2026-12-25). Melhor no nível 60-69: Poção Grande da Recuperação 8614, cura 1.000, 720 de ouro no NPC 4443 (546,623) e 4442 (523,660). A 1801 cura 410."
+source = "user"
+date = 2026-12-25
