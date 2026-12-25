@@ -97,3 +97,9 @@ at = [[696, 972]]
 text = "A 1491 matou a LP no nível 52, com 8 de 20 tubarões mortos: as Sereias nível 54 ao redor tiram mais de 1.000 de HP em 7 s, mesmo com amuleto e poção 1801. Voltar só com nível maior."
 source = "live"
 date = 2026-12-23
+
+[touro-assassino-27259]
+names = ["Touro Assassino", "27259"]
+text = "Touro Assassino (20803) vive em 572,376, 561,382 e 554,389, no meio dos lobos 7042 da 27259. O heliowb, nível 67, foi da vida cheia à morte em 4 s em 570,374; um golpe dele tirou 904 (2026-12-25). Caçar os lobos perto de 562,369."
+source = "live"
+date = 2026-12-25
