@@ -2360,6 +2360,9 @@ CRAZY_GOLD = 3500  # most for the jades of one quest (user, 2026-12-24)
 CRAZY_BOOK = RUN / "crazy-stone.json"  # day and level of the last one: it comes back at midnight, or 6 levels on
 
 
+NO_DEAL = set()  # (owner, jade) a shop did not sell
+
+
 def crazy(level, running):
     """The Pedra Doida to do now, 0: none. A pair does it together, so only while both are due the same one."""
     begun = next((t for t, _ in CRAZY.values() if t in running), 0)
@@ -2392,7 +2395,7 @@ def jades(task):
             break
         time.sleep(3)
     for i in lack:
-        offers = [o for o in sale if o["tid"] == i and o["price"] > 0]
+        offers = [o for o in sale if o["tid"] == i and o["price"] > 0 and (o["owner"], i) not in NO_DEAL]
         if not offers:
             raise Skip(f"jade {i} is not on sale")
         o = min(offers, key=lambda o: (o["price"], o["owner"]))
@@ -2406,10 +2409,19 @@ def jades(task):
             raise Skip("jade shop not reached")
         dismount()
         for i, o in wants:
-            got = cli("booth-buy", "--owner", owner, "--item", i, "--max", o["price"], "--count", 1)
-            payload("command", "Win_PShop2", "IDCANCEL")  # an open shop holds the character still
-            if not wait(lambda _: bag(i) > 0, 8):  # never asked twice: a late answer would buy two
-                raise Skip(f"jade {i} NOT bought: {json.dumps(got)[:200]}")
+            for go in range(3):  # the fourth deal in 12 s was refused to both, gold untouched (2026-12-24)
+                got = cli("booth-buy", "--owner", owner, "--item", i, "--max", o["price"], "--count", 1)
+                payload("command", "Win_PShop2", "IDCANCEL")  # an open shop holds the character still
+                if wait(lambda _: bag(i) > 0, 8):
+                    break
+                paid = got.get("money_before") != got.get("money_after")
+                log("jade", i, "refused" if not paid else "paid but not in the bag", json.dumps(got)[:200])
+                if paid or go == 2:  # paid: asking again would buy two
+                    NO_DEAL.add((owner, i))
+                    raise Skip(f"jade {i} NOT bought")
+                HOLD[0] = time.time() + 60
+                if wait(lambda _: bag(i) > 0, 15):  # a late answer
+                    break
             log("JADE bought", i, "for", o["price"])
 
 

@@ -1117,7 +1117,7 @@ class CrazyStone(Case):
             c.q.CRAZY.update({n: (100 + n, self.JADES) for n in levels})
             if book:
                 c.q.CRAZY_BOOK.write_text(json.dumps(book))
-            c.spent, c.searched, real = [], 0, c.q.cli
+            c.spent, c.searched, c.refusals, c.takes_gold, real = [], 0, 0, 0, c.q.cli
 
             def cli(*w, c=c, real=real, **kw):
                 if w[0] == "market":
@@ -1126,6 +1126,9 @@ class CrazyStone(Case):
                     c.searched = self.w.clock.now
                     return {"offers": [{"tid": int(i), "price": price, "owner": 9, "shop": "x", "x": 60.0, "z": 0.0} for i in str(w[2]).split(",")]}
                 if w[0] == "booth-buy":
+                    if c.refusals:
+                        c.refusals -= 1
+                        return {"sent": True, "money_before": 9000, "money_after": 9000 - c.takes_gold}
                     c.spent.append((w[4], w[6]))
                     c.give(w[4], 1)
                     return {"sent": True}
@@ -1139,6 +1142,17 @@ class CrazyStone(Case):
         self.mains(c, until=lambda: 6 in c.finished, limit=900)
         self.assertEqual(c.spent, [(51, 620), (52, 620)])
         self.assertLess(c.finished.index(119), c.finished.index(6))
+
+    def test_a_refused_deal_is_asked_again_but_not_one_that_was_paid(self):
+        c, = self.stones(19)
+        c.refusals = 2
+        self.mains(c, until=lambda: 119 in c.finished, limit=900)
+        self.assertEqual(c.spent, [(51, 620), (52, 620)])
+        self.setUp()
+        c, = self.stones(19)
+        c.refusals, c.takes_gold = 1, 620
+        self.mains(c, until=lambda: 6 in c.finished, limit=900)
+        self.assertEqual(c.spent, [])
 
     def test_never_above_the_gold_the_user_allowed(self):
         c, = self.stones(19, price=1800)
