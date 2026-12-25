@@ -1159,6 +1159,20 @@ class CrazyStone(Case):
         self.mains(c, until=lambda: 6 in c.finished, limit=900)
         self.assertEqual(c.spent, [])
 
+    def test_the_wait_of_its_last_step_is_spent_on_another_quest(self):
+        c, = self.stones(19)
+        at = self.w.template(2019) + c.q.off("task_template", "wait_seconds")
+        self.w.poke(at, (600).to_bytes(4, "little"))
+        asked = []
+        ask = c.q.at_npc
+        c.q.at_npc = lambda npc, done, *verb, **kw: (asked.append((self.w.clock.now, verb)), ask(npc, done, *verb, **kw))[1]
+        self.mains(c, until=lambda: 119 in c.finished, limit=1500)
+        self.assertLess(c.finished.index(6), c.finished.index(119))
+        first = next(t for t, v in asked if v[:2] == ("taskreturn", 1019))
+        last = [t for t, v in asked if v[:2] == ("taskreturn", 2019)]
+        self.assertEqual(len(last), 1)
+        self.assertGreater(last[0] - first, 600)
+
     def test_never_above_the_gold_the_user_allowed(self):
         c, = self.stones(19, price=1800)
         self.mains(c, until=lambda: 6 in c.finished, limit=900)

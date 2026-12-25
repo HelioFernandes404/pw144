@@ -2544,6 +2544,13 @@ def play(root, choice, d):
         rank = order.get(step, 0)
         if a.partner and (PAIR["rank"], PAIR["stage"]) < (rank, 0):
             pair_put(quest=root, rank=rank, stage=0)
+        if q["method"] == 5 and (left := wait_left(root, step)) > 0:
+            if left > 60:  # another quest meanwhile; both stood 80 s asking Alicia Moon for it (7335 asks for 600 s, 2026-12-24)
+                ORDERS.off[root] = time.time() + left
+                raise PutOff(f"step {step} asks to wait {left:.0f} s more")
+            HOLD[0] = time.time() + left + 5
+            wait(lambda _: False, left)
+            continue
         if q["method"] == 1 and missing(q):
             log("hunting for step", step)
             prey = {m["tid"] for m in q["monsters"]}
@@ -2595,6 +2602,16 @@ def play(root, choice, d):
         else:
             raise Skip(f"step {step} has unsupported method {q['method']}")
     raise Skip("took too long")
+
+
+def wait_left(root, step):
+    """Seconds a waiting step still asks for, from when it was first seen here; kept in a file, for a restart."""
+    book = RUN / "waits.json"
+    seen = json.loads(book.read_text()) if book.exists() else {}
+    seen = {k: t for k, t in seen.items() if time.time() - t < 86400}
+    seen.setdefault(str(step), time.time())
+    book.write_text(json.dumps(seen))
+    return seen[str(step)] + u32(step_template(root, step) + off("task_template", "wait_seconds")) + 3 - time.time()
 
 
 def site(root, step):
@@ -2843,7 +2860,7 @@ def main():
                 fits = [(t, best_reward(t) if a.cls == 4 else 0)]
             if a.partner:
                 pair_put(gave=sorted(out))
-                first = min(fits, key=lambda x: (x[0] not in ORDERS.first, last.get(x[0], 0), x[0] != stone_quest, x[0] not in running))[0] if fits else 0
+                first = min(fits, key=lambda x: (x[0] not in ORDERS.first, x[0] != stone_quest, last.get(x[0], 0), x[0] not in running))[0] if fits else 0
                 t = together(
                     pick=first,
                     queued=queued,
@@ -2871,7 +2888,7 @@ def main():
                 continue
             idle = False
             # with wings the order of the queue is the route (scripts/quest-plan): what is begun does not jump it
-            t, c = min(fits, key=lambda x: (x[0] not in ORDERS.first, last.get(x[0], 0), x[0] != stone_quest, a.walk and x[0] not in running))
+            t, c = min(fits, key=lambda x: (x[0] not in ORDERS.first, x[0] != stone_quest, last.get(x[0], 0), a.walk and x[0] not in running))
         except Died:
             drop_all()  # the trip to a lesson may still run
             continue

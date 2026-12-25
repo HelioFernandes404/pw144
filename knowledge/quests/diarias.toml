@@ -29,3 +29,10 @@ names = ["TK", "Token", "caixa de brocado"]
 text = "Cada TK tem 3 partes: esperar 20 minutos, matar um número de monstros que muda com o nível, e entregar uma caixa de brocado ao NPC indicado. Dá a exp e o item da loja de tokens."
 source = "user"
 date = 2026-12-24
+
+[pedra-doida-espera]
+names = ["Pedra Doida"]
+quests = [7333]
+text = "Depois de entregar as 5 jades ao Comerciante, a Alicia Moon só recebe a missão 10 minutos depois. Fazer outra missão nesse tempo."
+source = "live"
+date = 2026-12-24
