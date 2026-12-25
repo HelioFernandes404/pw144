@@ -55,6 +55,11 @@ After `npchello` at a trainer: learns the skill, or its next level. Error `canno
 Client's own check refuses (1 spirit, 2 level, 4 class, 6 gold, 7 cultivation, 8 book, 9 another skill
 first, 11 top level). The server's answer shows in the host's skills. [skills.md](../../re/notes/skills.md).
 
+## `eventbuy <tid> <record> <price slot>`
+
+Buys one item of the event shop with Gold Evento (host `event_gold`, hundredths). `record` is its place in
+`data/gshop1.data`, from 0. No answer of its own: the bag and `event_gold` show it. [event-shop.md](../../re/notes/event-shop.md).
+
 ## `hatch <pack slot> <egg tid>`
 
 After `npchello` at an NPC that hatches pets: C2S 0x25 service 0x1c, as the hatch dialog sends it. The Payload checks

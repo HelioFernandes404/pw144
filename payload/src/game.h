@@ -39,6 +39,7 @@ bool taskAccept(std::uint32_t task, std::string& error);
 // Learn a skill, or its next level, at the trainer greeted with npcHello. Asks the Client's own check
 // first: the error then is "cannot learn: <reason>".
 bool learnSkill(std::uint32_t skill, std::string& error);
+bool eventBuy(std::uint32_t tid, std::uint32_t record, std::uint32_t priceSlot, std::string& error);
 bool taskReturn(std::uint32_t task, std::uint32_t choice, std::string& error);
 // Finishes a task that needs no NPC (an item started it), taking the 0-based reward `choice`.
 bool taskFinish(std::uint32_t task, std::uint32_t choice, std::string& error);

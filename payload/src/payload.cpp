@@ -186,6 +186,10 @@ void runOne() {
                                   static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)), error);
   else if (verb == "learnskill" && f.size() >= 3)
     ok = tcg::payload::learnSkill(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
+  else if (verb == "eventbuy" && f.size() >= 5)  // <tid> <record of gshop1.data> <price slot>: spends Gold Evento
+    ok = tcg::payload::eventBuy(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)),
+                                static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)),
+                                static_cast<std::uint32_t>(std::strtoul(arg(4), nullptr, 0)), error);
   else if (verb == "hatch" && f.size() >= 4)  // <pack slot> <egg tid>
     ok = tcg::payload::petHatch(std::atoi(arg(2)), static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)), error);
   else if (verb == "transmit" && f.size() >= 3)

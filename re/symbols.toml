@@ -188,6 +188,8 @@ skill_count    = { offset = 0x1428, type = "i32",   status = "confirmed" }
 passive_skills = { offset = 0x143c, type = "ptr",   status = "confirmed", note = "CECSkill* array of the types 5, 7 and 9 (0x508600, picked by 0x508dc0); live: 190 lv1, account 4" }
 passive_skill_count = { offset = 0x1440, type = "i32", status = "confirmed" }
 money          = { offset = 0x5a0,  type = "i32",   status = "confirmed", note = "live 12352 -> 12152 after a 200 fee transmit; cap at +0x5a4 = 2e9; re/notes/quests.md" }
+cash           = { offset = 0x14d8, type = "i32",   status = "hypothesis", note = "asm: CECQShop::GetCash 0x58d400; hundredths; live 0. re/notes/event-shop.md" }
+event_gold     = { offset = 0x14e4, type = "i32",   status = "confirmed", note = "Gold Evento in hundredths: CECBackShop 0x58d6e0; live 1800 and 2000. re/notes/event-shop.md" }
 waypoints      = { offset = 0x1480, type = "ptr",   status = "confirmed", note = "u16 ids of activated waypoints (list at +0x147c, data here); filled by msg 0xb4/0xb3; live 73 on account 3" }
 waypoint_count = { offset = 0x1484, type = "i32",   status = "confirmed" }
 task_interface = { offset = 0x1400, type = "ptr",   status = "confirmed", note = "CECTaskInterface; live vtable 0xe2db50; re/notes/quests.md" }

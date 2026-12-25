@@ -409,6 +409,13 @@ bool learnSkill(std::uint32_t skill, std::string& error) {
   return sendRaw(p.data(), static_cast<int>(p.size()), error);
 }
 
+bool eventBuy(std::uint32_t tid, std::uint32_t record, std::uint32_t priceSlot, std::string& error) {
+  if (!verified || !host()) return (error = "not in world"), false;
+  if (!tid || priceSlot > 3) return (error = "bad eventbuy args"), false;
+  auto p = buildEventBuy(tid, record, priceSlot);
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
 bool petHatch(int slot, std::uint32_t tid, std::string& error) {
   if (slot < 0 || slot > 255 || !tid) return (error = "bad hatch args"), false;
   auto p = buildPetHatch(static_cast<std::uint32_t>(slot), tid);

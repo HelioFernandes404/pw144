@@ -62,6 +62,15 @@ inline std::array<unsigned char, 10> buildTaskFinish(std::uint16_t task, std::ui
 // Learn skill `skill` or its next level: service 9 {skill id} (0x7c54b0; re/notes/skills.md).
 inline std::array<unsigned char, 14> buildLearnSkill(std::uint32_t skill) { return buildNpcService<1>(9, {skill}); }
 
+// Buy one item of the event shop, paid with Gold Evento: C2S 0x7a {u16 op, u32 count 1, u32 tid, u32 record of gshop1.data,
+// u32 price slot} (0x58d700; re/notes/event-shop.md).
+inline std::array<unsigned char, 18> buildEventBuy(std::uint32_t tid, std::uint32_t record, std::uint32_t priceSlot) {
+  std::array<unsigned char, 18> b{0x7a, 0, 1};
+  const std::uint32_t v[3] = {tid, record, priceSlot};
+  std::memcpy(b.data() + 6, v, 12);
+  return b;
+}
+
 // Hatch the pet egg `tid` of main pack slot `slot`: service 0x1c {u32 slot, u32 tid} (0x69fda0; re/notes/pet.md).
 inline std::array<unsigned char, 18> buildPetHatch(std::uint32_t slot, std::uint32_t tid) {
   return buildNpcService<2>(0x1c, {slot, tid});

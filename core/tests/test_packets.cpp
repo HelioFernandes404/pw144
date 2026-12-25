@@ -47,7 +47,9 @@ TEST_CASE("C2S NPC hello / task accept / task return layouts") {
   const std::array<unsigned char, 14> learn{0x25, 0, 9, 0, 0, 0, 4, 0, 0, 0, 125, 0, 0, 0};
   std::array<unsigned char, 18> hatch{0x25, 0, 0x1c, 0, 0, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0x93, 0xe6, 0, 0};
   CHECK(tcg::payload::buildPetHatch(2, 59027) == hatch);  // as 0x69feb2 builds it
-  CHECK(buildLearnSkill(125) == learn);                   // as 0x7c54b0 builds it
+  const std::array<unsigned char, 18> amulet{0x7a, 0, 1, 0, 0, 0, 0x15, 0x68, 0, 0, 0x43, 2, 0, 0, 0, 0, 0, 0};
+  CHECK(tcg::payload::buildEventBuy(26645, 579, 0) == amulet);  // as 0x58d700 builds it
+  CHECK(buildLearnSkill(125) == learn);                         // as 0x7c54b0 builds it
 }
 
 TEST_CASE("C2S finish a task without an NPC, taking a reward, as 0x5aae60 and 0x91e620 build it") {
