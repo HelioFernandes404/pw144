@@ -242,6 +242,7 @@ class Char:
         self.stats = {"str": 70, "agi": 16, "int": 5, "vit": 30}
         self.dead_until, self.riding, self.challenge, self.stuck, self.moved_at = 0.0, False, False, False, 0.0
         self.gold, self.teleporter = 10**6, None  # (fee, metres to the first teleporter)
+        self.halfway, self.window = [], False  # where the hops before the last one land; the NPC's window, open after a hop
         self.winged = False  # a flyer is worn
         self.sky, self.searching = set(), 0.0  # quests whose giver is on an island in the sky; until when no way is found
         self.fence, self.pressed, self.back = None, 0.0, 0.0  # (x, z, r): nothing gets nearer than r to that place
@@ -393,8 +394,15 @@ class Char:
             hop = {"map": ((self.x + far) / 10 + 400, self.z / 10 + 550)}
             if dry_run:
                 return {"what": {"fee": fee, "route": {"hops": [hop]}}}
+            if self.window:
+                return {"error": "held by the teleporter's window"}
             self.gold -= fee
-            _, self.x, self.z = self.w.waypoints[to]
+            self.window = bool(self.halfway)
+            if self.halfway:
+                self.x, self.z = self.halfway.pop(0)
+            else:
+                _, self.x, self.z = self.w.waypoints[to]
+            self.last_job = {"id": 0, "state": "running", "reason": ""}
             return {"job": {"id": 0, "state": "running", "reason": ""}}
         if self.clock.now < self.searching:
             return {"error": "searching for a way there: ask again in some seconds"}
@@ -465,6 +473,8 @@ class Char:
     # ---- the Payload
     def on_payload_cmd(self, line):
         verb, *w = line.split("\t")
+        if verb == "command" and w[:1] == ["Win_NPC"] and not self.busy:
+            self.window = False
         if self.busy:
             self.dropped.append((verb, *w))
             return {}

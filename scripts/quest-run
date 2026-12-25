@@ -1153,14 +1153,23 @@ def by_teleporter(name, index, q):
     alight()
     clear_foes()
     log("teleporter to", name, "-", len(hops), "hops,", what["fee"], "gold")
+    at = here(state())
     job = D.ask("job.start", "job", kind="teleport", to=index).get("job") or {"state": "refused"}
     until = time.time() + 120 + 90 * len(hops)
     while job.get("state") in ("running", "paused") and time.time() < until and not STOP.exists():
         nap(1.5, 0.3)
-        if math.dist(q, here(state())) < 60:
+        now = here(state())
+        if math.dist(q, now) < 60:
             break
         job = D.ask("job.status", "job").get("job") or {}
+        if math.dist(now, at) > 200:  # a hop: the teleporter's window stays open and held both at 529,664 (2026-12-25)
+            D.ask("job.stop", "ok")
+            close_window()
+            nap(1.5, 0.3)
+            job = D.ask("job.start", "job", kind="teleport", to=index).get("job") or {"state": "refused"}
+        at = now
     D.ask("job.stop", "ok")
+    close_window()
     ok = math.dist(q, here(state())) < 60
     log("arrived by teleporter at" if ok else f"teleporter NOT done ({job.get('state')} {job.get('reason')}): at", spot(here(state())))
     return ok

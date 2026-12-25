@@ -210,6 +210,13 @@ class Stone(Case):
         self.assertTrue(c.q.stone((500, 0)))
         self.assertEqual((c.x, c.bag(STONE), c.gold), (400, 40, 10**6 - 3000))
 
+    def test_a_hop_leaves_a_window_open_to_be_closed(self):
+        c = self.stones()
+        self.w.waypoints = [("Longe", 3000, 0)]
+        c.teleporter, c.halfway = (1000, 100), [(1500.0, 0.0)]
+        self.assertTrue(c.q.stone((3100, 0)))
+        self.assertEqual((c.x, c.bag(STONE), c.gold, c.window), (3000, 40, 10**6 - 2000, False))
+
     def test_a_dear_or_a_far_teleporter_is_for_when_the_stones_are_gone(self):
         for offer in ((23000, 100), (3000, 400)):
             c = self.stones()
