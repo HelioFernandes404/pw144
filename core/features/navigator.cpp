@@ -121,16 +121,14 @@ void Navigator::addHazard(const game::Hazard& h, const std::string& reason) {
   bus_.emit(ev::NavHazardAdded{now->x, now->z, now->r, reason});
 }
 
-// Beside a teleporter a pillar must be known, to be walked around, but it once grew to 22 m over the NPC itself and every
-// later trip failed (2202, 2026-12-25): not learned any wider than that leaves the NPC free.
+// A pillar beside an NPC must be known, to be walked around, but one grew to 22 m over the NPC itself and every later trip
+// failed or went 700 m the wrong way (2202 and 285,567, 2026-12-25): not learned any wider than leaves the goal free.
 void Navigator::learnAhead(const game::Hazard& h) {
-  constexpr double kTalkRoomM = 2;
-  if (teleport_.active()) {
-    auto trial = hazards_;
-    const auto* grown = learnHazard(trial, h);
-    const auto& npc = teleport_.hop();
-    if (grown && std::hypot(grown->x - npc.x, grown->z - npc.z) < grown->r + kTalkRoomM) return;
-  }
+  constexpr double kRoomM = 2;
+  auto trial = hazards_;
+  const auto* grown = learnHazard(trial, h);
+  auto covers = [&](double x, double z) { return std::hypot(grown->x - x, grown->z - z) < grown->r + kRoomM; };
+  if (grown && (covers(goal_.x, goal_.z) || (teleport_.active() && covers(teleport_.hop().x, teleport_.hop().z)))) return;
   addHazard(h, "blocked");
 }
 

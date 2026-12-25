@@ -419,6 +419,14 @@ TEST_CASE("navigator: stuck beside a teleporter, no obstacle it learns covers th
   for (const auto& h : nav.hazards()) CHECK(std::hypot(h.x - 10, h.z) > h.r);
 }
 
+TEST_CASE("navigator: held a few metres from its goal, no obstacle it learns covers the goal") {
+  Rig r;
+  r.nav.go(7, 0, "go", r.v.position);
+  for (int i = 0; i < 60; ++i) r.tick(1000);
+  CHECK_FALSE(r.bus.named("nav.stuck").empty());
+  for (const auto& h : r.nav.hazards()) CHECK(std::hypot(h.x - 7, h.z) > h.r);
+}
+
 TEST_CASE("navigator: the teleporter's NPC never shows up: the far trip stops") {
   Rig r;
   auto net = teleNet();
