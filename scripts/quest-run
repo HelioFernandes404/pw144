@@ -2572,6 +2572,10 @@ def jades(task):
                 payload("command", "Win_PShop2", "IDCANCEL")  # an open shop holds the character still
                 if wait(lambda _: bag(i) > 0, 8):
                     break
+                if got.get("sent") is False and got.get("error"):  # sold out since the search, nothing paid (7413, 2026-12-25)
+                    log("jades: shop", owner, "has none at that price - the next one")
+                    NO_DEAL.update((owner, j) for j in lack)
+                    return jades(task)
                 paid = got.get("money_before") != got.get("money_after")
                 log("jade", i, "refused" if not paid else "paid but not in the bag", json.dumps(got)[:200])
                 if paid or go == 2:  # paid: asking again would buy two

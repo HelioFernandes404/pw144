@@ -1352,8 +1352,11 @@ class CrazyStone(Case):
                     if self.w.clock.now - c.searched < 2:  # what the server does to a search right after another
                         return {}
                     c.searched = self.w.clock.now
-                    return {"offers": [{"tid": int(i), "price": price, "owner": 9, "shop": "x", "x": 60.0, "z": 0.0} for i in str(w[2]).split(",")]}
+                    return {"offers": [{"tid": int(i), "price": price + o - 9, "owner": o, "shop": "x", "x": 60.0, "z": 0.0}
+                                       for i in str(w[2]).split(",") for o in ((9, 10) if getattr(c, "sold_out", ()) else (9,))]}
                 if w[0] == "booth-buy":
+                    if w[2] in getattr(c, "sold_out", ()):
+                        return {"error": "not on sale at that price, or no money", "money_before": 9000, "sent": False}
                     if c.refusals:
                         c.refusals -= 1
                         return {"sent": True, "money_before": 9000, "money_after": 9000 - c.takes_gold}
@@ -1388,6 +1391,13 @@ class CrazyStone(Case):
         c.refusals, c.takes_gold = 1, 620
         self.mains(c, until=lambda: 6 in c.finished, limit=900)
         self.assertEqual(c.spent, [])
+
+    def test_a_shop_that_sold_out_is_left_for_the_next(self):
+        c, = self.stones(19)
+        c.sold_out = [9]
+        self.mains(c, until=lambda: 119 in c.finished, limit=900)
+        self.assertEqual(c.spent, [(51, 621), (52, 621)])
+        self.assertFalse(c.said("LATER"))
 
     def test_the_wait_of_its_last_step_is_spent_on_another_quest(self):
         c, = self.stones(19)
@@ -1622,6 +1632,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("next is only added to the queue", "x[0] not in ORDERS.first, ", "", UserOrders, "test_next_takes_the_place_of_one_begun"),
     ("a pause is silent", "time.time() - told > 300", "not told", UserOrders, "test_pause_between_two_quests_until_resume"),
     ("a place given up is never tried again", "a.partner and not old and given_up(p)", "a.partner and given_up(p)", Partner, "test_a_place_the_partner_gave_up_before_is_tried_again"),
+    ("a sold out shop was paid", 'if got.get("sent") is False and got.get("error"):', "if False:", CrazyStone, "test_a_shop_that_sold_out_is_left_for_the_next"),
     ("two wait beside each other", " or (live if math.dist(mate, at) < 40 else [])", "", Play, "test_two_together_go_to_a_monster_far_from_both"),
     ("a patrol goes on for ever", "== 1 and now - kill_at < 45", "== 1", Play, "test_a_patrol_that_finds_nothing_is_not_left_alone_for_ever"),
     ("hunts for any quest", "[FOCUS[0]] if on and FOCUS[0] else []", "[]", Play, "test_auto_quest_hunts_only_for_the_quest_of_the_hunt"),
