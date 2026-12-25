@@ -823,6 +823,9 @@ class Play(Case):
         c.unreachable, c.x, c.boxed = False, 0.0, True  # sets out and is blocked, with no stone to spare
         self.took(lambda: self.assertTrue(c.q.ride((300.0, 0.0), patience=12)))
         self.assertEqual(len(flown), 3)
+        c.x = 272.0  # outside the palisade, 28 m from the NPC
+        self.took(lambda: self.assertTrue(c.q.ride((300.0, 0.0))))
+        self.assertEqual(len(flown), 4)
 
     def test_still_falling_on_the_island_is_not_a_failed_flight(self):
         c = self.char(pos=(600.0, 0.0))

@@ -1034,7 +1034,8 @@ def ride(p, again=False, patience=40):
     log("trip NOT done:", job.get("state"), job.get("reason"))
     if a.walk and not again and math.dist(p, here(state())) > 6.5 and stone(p, stuck=True):  # boxed in: only a stone gets out
         return ride(p, again=True)
-    if a.walk and job.get("reason") == "blocked" and math.dist(p, here(state())) > 60 and wings():
+    if a.walk and job.get("reason") == "blocked" and math.dist(p, here(state())) > 12 and wings():
+        # 28 m from 127,589 it was the palisade: 5 minutes until it flew over (2026-12-25)
         return soar(p)  # with 10 stones left none is used: heliowb tried six places for 6 minutes in the valley of 93,611 (2026-12-25)
     return False
 
