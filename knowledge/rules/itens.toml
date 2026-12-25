@@ -11,3 +11,10 @@ classes = [4]
 text = "O usuário liberou vender os 8 equipamentos iniciais antigos dos WBs, já vendidos. Vender ou descartar qualquer outro item pede novo ok. Item de missão vale 0 no NPC."
 source = "user"
 date = 2026-12-23
+
+[banco-wbs]
+names = ["banco", "banqueiro", "mochila cheia"]
+at = [[446, 568]]
+text = "Mochila cheia dos WBs: guardar no banqueiro, sem vender (usuário, 2026-12-24). Pedras de refino e o que não usam no dia a dia. O banco de cada um tem 16 espaços e 15 estão ocupados. Com a mochila cheia, compra em loja e entrega de missão com prêmio são recusadas sem aviso no log."
+source = "user"
+date = 2026-12-24

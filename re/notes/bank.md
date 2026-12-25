@@ -9,5 +9,6 @@ Client build 2457, 2026-12-22.
   `{u16 0x3a, u8 where, u8 bank slot, u8 pack slot}`. `where` = 3 + the number in the dialog's name
   (`Win_Storage` 3, `Win_Storage1` 4, `Win_Storage2` 5...) [decomp, `0x6f6e80`]. Moving part of a pile is `0x8c9510`.
 - **Contents**: the packs after `host + 0xfa0` are all empty until the bank is opened [runtime, account 2]; which one
-  is `where` 3 is a [hypothesis] until seen filled.
+  is `where` 3 was not known then. It is the inventory at `host + 0xfd4` (16 slots) [runtime, accounts 1 and 3, 2026-12-24]:
+  15 stacks swapped with `where` 3 showed up there one by one, each in the bank slot asked for.
 - Payload verbs `bankopen`, `bankswap <where> <bank slot> <pack slot>`.

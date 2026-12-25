@@ -2657,13 +2657,15 @@ def offers(skip):
     ]
 
 
+SKY = {2259}  # givers on an island in the sky; from far away the Daemon only says "needs_teleport" (1345 was begun twice, 2026-12-24)
 FORCED, REDONE = set(), set()  # "945!": take it even if the finished list has it (failed before)
 
 
 def barred(t):
     """Not acceptable yet (a quest before it, an item): it stays in the queue without using up its tries."""
     why = D.ask("quest.why", task=t)
-    if a.walk and (why.get("giver") or {}).get("way") == "unreachable":
+    giver = why.get("giver") or {}
+    if a.walk and (giver.get("way") == "unreachable" or giver.get("npc") in SKY):
         return True  # on an island in the sky: both stood under 468,568 for a minute and a half (2026-12-24)
     return why.get("state") == "blocked" and any(r.get("blocks_accept") for r in why.get("reasons") or [])
 

@@ -65,3 +65,11 @@ text = "Na praça da Cidade das Feras, entre os pilares de 251,648, o personagem
 source = "live"
 date = 2026-12-23
 ref = "re/notes/walking.md"
+
+[encosta-346-241]
+names = ["Floresta Decadente"]
+quests = [23188]
+at = [[346, 241]]
+text = "Da Cidade de Tellus para a 23188 (355,257) a pé, os dois WBs param na encosta de 346,241 e não passam: três vezes em 2026-12-24. Deixar a 23188 para quando tiverem asas."
+source = "live"
+date = 2026-12-24

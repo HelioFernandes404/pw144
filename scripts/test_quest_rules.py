@@ -732,6 +732,11 @@ class Play(Case):
         self.mains(c, until=lambda: 6 in c.finished, limit=900)
         self.assertEqual(c.said("accepted 7"), [])
 
+    def test_a_known_sky_giver_is_left_out_from_far_away_too(self):
+        c = self.char()
+        c.on_quest_why = lambda task: {"state": "not_for_us", "reasons": [], "steps": [], "giver": {"way": "needs_teleport", "npc": 2259}}
+        self.assertTrue(c.q.barred(1345))
+
     def test_timed_quests_are_offered_only_when_begun(self):
         self.w.quest(7, GIVER, step(8, 3, TAKER), windows=2)
         self.w.quest(6, GIVER, step(9, 3, TAKER))
@@ -1358,7 +1363,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("an order to leave waits for the end", 'if ORDERS.leave and not', "if False and not", UserOrders, "test_skip_leaves_the_quest_at_once_and_for_good"),
     ("round the NPC before asking it", "(4.5 if asked else TALK_M)", "4.5", Npc, "test_talks_from_the_first_place_it_touches"),
     ("the Daemon's ladder within talking range", "math.dist(p, q) <= TALK_M and time.time() - closer > 2", "False", Npc, "test_talks_from_the_first_place_it_touches"),
-    ("a giver in the sky is walked to", 'get("way") == "unreachable"', 'get("way") == "x"', Play, "test_a_giver_on_an_island_in_the_sky_is_not_walked_to"),
+    ("a giver in the sky is walked to", 'giver.get("way") == "unreachable"', 'giver.get("way") == "x"', Play, "test_a_giver_on_an_island_in_the_sky_is_not_walked_to"),
     ("orders wait for the search", "state()  # a stop, an order or a stall meanwhile", "pass", UserOrders, "test_skip_while_the_daemon_searches_for_a_way"),
     ("the jades have no limit", "if cost > CRAZY_GOLD:", "if False:", CrazyStone, "test_never_above_the_gold_the_user_allowed"),
     ("the stone is asked for every level", 'level < last["level"] + 6', "False", CrazyStone, "test_once_a_day_and_again_six_levels_on"),
