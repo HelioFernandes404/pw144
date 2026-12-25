@@ -1270,11 +1270,18 @@ def aloft(p):
     return next((q for t in SKY for q in SPAWNS.get(t, []) if math.dist(p, q) < 100), None)
 
 
+# (x, z, metres): places left by air. Vila de Pedra: from the NPC at 536,415 the way by land goes in under a wooden tower at 541,415,
+# and the horse is held between its posts: 3 minutes each time (2517, 2498, 2026-12-25)
+TANGLES = [(1370.0, -1350.0, 60)]
+
+
 def by_wings_only(p):
-    """The WBs ride everywhere; they fly only to an island in the sky and down from it."""
+    """The WBs ride everywhere; they fly only to an island in the sky and down from it, and out of a place in TANGLES."""
     if not a.walk:
         return False
     s = state()
+    if s["motion"]["env"] == 0 and math.dist(p, here(s)) > 120 and any(math.dist(here(s), t[:2]) < t[2] for t in TANGLES):
+        return wings()
     island = aloft(here(s))
     up = bool(island) and s["motion"]["env"] != 1 and abs(s["position"][1] - GROUND[island]) < 40
     return up != bool(aloft(p)) and wings()

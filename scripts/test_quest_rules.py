@@ -815,6 +815,18 @@ class Play(Case):
         self.assertFalse(c.q.by_wings_only((0.0, 0.0)))  # under it, on the ground
         self.assertTrue(c.q.by_wings_only((600.0, 0.0)))
 
+    def test_a_place_that_holds_the_horse_is_left_by_air(self):
+        c = self.char(args=("--walk", "6"))
+        c.q.wings = lambda: True
+        c.q.GROUND.clear()
+        c.x, c.z, c.env = 0.0, 0.0, 0
+        self.assertFalse(c.q.by_wings_only((300.0, 0.0)))
+        c.q.TANGLES[:] = [(10.0, 0.0, 60)]
+        self.assertTrue(c.q.by_wings_only((300.0, 0.0)))
+        self.assertFalse(c.q.by_wings_only((50.0, 0.0)))  # to an NPC beside it: on foot
+        c.x = 200.0
+        self.assertFalse(c.q.by_wings_only((500.0, 0.0)))
+
     def test_a_flight_of_auto_quest_is_landed_before_going_on(self):
         """581,764: 16 m over the NPC, "cannot be reached on foot"."""
         self.w.quest(7, GIVER, step(8, 3, TAKER))
