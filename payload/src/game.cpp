@@ -390,6 +390,12 @@ bool taskReturn(std::uint32_t task, std::uint32_t choice, std::string& error) {
   return sendRaw(p.data(), static_cast<int>(p.size()), error);
 }
 
+bool taskFinish(std::uint32_t task, std::uint32_t choice, std::string& error) {
+  if (!task || task > 0xffff || choice > 0xff) return (error = "bad taskfinish args"), false;
+  auto p = buildTaskFinish(static_cast<std::uint16_t>(task), static_cast<std::uint8_t>(choice));
+  return sendRaw(p.data(), static_cast<int>(p.size()), error);
+}
+
 bool learnSkill(std::uint32_t skill, std::string& error) {
   void* h = host();
   if (!verified || !h) return (error = "not in world"), false;

@@ -181,6 +181,9 @@ void runOne() {
   else if (verb == "taskreturn" && f.size() >= 4)
     ok = tcg::payload::taskReturn(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)),
                                   static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)), error);
+  else if (verb == "taskfinish" && f.size() >= 4)  // <task> <0-based reward>
+    ok = tcg::payload::taskFinish(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)),
+                                  static_cast<std::uint32_t>(std::strtoul(arg(3), nullptr, 0)), error);
   else if (verb == "learnskill" && f.size() >= 3)
     ok = tcg::payload::learnSkill(static_cast<std::uint32_t>(std::strtoul(arg(2), nullptr, 0)), error);
   else if (verb == "hatch" && f.size() >= 4)  // <pack slot> <egg tid>

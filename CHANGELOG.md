@@ -10,6 +10,7 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 - Fixed: `quest-run` on foot talks to an NPC from the first place it touches within 5.5 m, and goes round it only when refused; it spent about
   100 s walking round one that answered from there all along.
 - Added: `quest-run` does the Pedra Doida of the level (Alicia Moon), buying its five jades at the player shops for at most 3,500 gold.
+- Added: Payload verb `taskfinish`: finishes a task that needs no NPC, with the reward chosen.
 - Added: `quest-run` spends the wait of a waiting step (Pedra Doida: 10 minutes) on another quest.
 - Fixed: the Navigator marks a wall it goes to and fro before the second time it stops closing in, instead of re-planning for ever.
 - Fixed: on foot `quest-run` leaves out quests whose giver is on an island in the sky, and obeys `tcg run` while the Daemon searches for a way.

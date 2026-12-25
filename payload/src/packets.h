@@ -53,6 +53,12 @@ inline std::array<unsigned char, 18> buildTaskReturn(std::uint32_t task, std::ui
   return buildNpcService<2>(6, {task, choice});
 }
 
+// Finish a task that needs no NPC and take reward `choice`: task notify 0x31 {u32 length, u8 0x12, u16 task, u8 choice}
+// (0x5aae60 through 0x91e620; re/notes/quest-awards.md).
+inline std::array<unsigned char, 10> buildTaskFinish(std::uint16_t task, std::uint8_t choice) {
+  return {0x31, 0, 4, 0, 0, 0, 0x12, static_cast<unsigned char>(task & 0xff), static_cast<unsigned char>(task >> 8), choice};
+}
+
 // Learn skill `skill` or its next level: service 9 {skill id} (0x7c54b0; re/notes/skills.md).
 inline std::array<unsigned char, 14> buildLearnSkill(std::uint32_t skill) { return buildNpcService<1>(9, {skill}); }
 

@@ -50,6 +50,11 @@ TEST_CASE("C2S NPC hello / task accept / task return layouts") {
   CHECK(buildLearnSkill(125) == learn);                   // as 0x7c54b0 builds it
 }
 
+TEST_CASE("C2S finish a task without an NPC, taking a reward, as 0x5aae60 and 0x91e620 build it") {
+  const std::array<unsigned char, 10> want{0x31, 0, 4, 0, 0, 0, 0x12, 0xf0, 0xc4, 1};
+  CHECK(tcg::payload::buildTaskFinish(50416, 1) == want);
+}
+
 TEST_CASE("Bank: open (service 15, no password) as 0x681b80, slot swap (0x3a) as 0x8c9390") {
   const std::array<unsigned char, 14> open{0x25, 0, 15, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0};
   CHECK(tcg::payload::buildBankOpen() == open);

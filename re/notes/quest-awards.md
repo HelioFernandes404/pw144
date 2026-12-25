@@ -49,6 +49,13 @@ Also from 0x922de0 / 0x927010 [static; live]: active entry `+0x06 & 2` picks the
 u32 accept time (unix; live 1797650268, now 1797655224), passed with now (0x91e580) for award type 2.
 quests.md has "+0x08 [hyp: accept time]": it is +0x07.
 
+- **Finish without an NPC** [decomp 0x5aae60, 0x91e620]: when the dialog was not opened by an NPC and `0x91ef20` says the
+  task is finished, the choice goes as task notify `{u16 0x31, u32 4, u8 0x12, u16 task, u8 choice}`; `0x91fba0` sends
+  type 0x15 instead, for the other kind of dialog. Payload verb `taskfinish <task> <choice>`.
+- 63601 "Voo Iniciante" is a task dice [data: 100% task 50416, method 5, no NPC, level 30]; used on account 3 it started
+  50416 [runtime, 2026-12-24]. Its rewards are five flyers, class mask at record +0x274 [data]: 63666 = 3, 63668 = 24
+  (classes 3 and 4: "Espírito Celeste"), 63669 = 192, 63670 = 36, 63667 = 768; all level 30 (+0x250).
+
 ## 2. Chains and sub-tasks
 
 - **award +0x0d = next task** [static 0x923fa0: `if (award[0xd]) lookup in [game+0x228]`; live 20482

@@ -40,6 +40,8 @@ bool taskAccept(std::uint32_t task, std::string& error);
 // first: the error then is "cannot learn: <reason>".
 bool learnSkill(std::uint32_t skill, std::string& error);
 bool taskReturn(std::uint32_t task, std::uint32_t choice, std::string& error);
+// Finishes a task that needs no NPC (an item started it), taking the 0-based reward `choice`.
+bool taskFinish(std::uint32_t task, std::uint32_t choice, std::string& error);
 // Hatch the egg of a main pack slot at the pet NPC greeted with npcHello.
 bool petHatch(int slot, std::uint32_t tid, std::string& error);
 bool transmit(std::uint32_t index, std::string& error);
