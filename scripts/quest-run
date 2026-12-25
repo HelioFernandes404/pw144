@@ -1156,6 +1156,8 @@ def by_teleporter(name, index, q):
         return False
     alight()
     clear_foes()
+    for n in npcs({hops[0].get("npc")})[:1]:
+        climb_to(n)  # 4117 at 663,969 is on the same deck: both WBs pushed at its wall from below for a minute
     log("teleporter to", name, "-", len(hops), "hops,", what["fee"], "gold")
     job = D.ask("job.start", "job", kind="teleport", to=index).get("job") or {"state": "refused"}
     until = time.time() + 120 + 90 * len(hops)
@@ -1386,16 +1388,22 @@ def deck_middle(p, y):
     return best[1] if best[0] else p
 
 
+def climb_to(n):
+    """By wings up to an NPC on a deck 8 m up with no way on foot (2584 at 665,969, 2026-12-25). The Daemon's flight ends at once this near, beside the deck."""
+    if HEIGHT[n[0]] - state()["position"][1] <= 4 or not wings():
+        return
+    clear_foes()
+    dismount()
+    payload("fly")
+    if wait(lambda s: s["motion"]["env"] == 2, 6) and go(deck_middle(n[1:], HEIGHT[n[0]]), 2, flying=True):
+        land()
+
+
 def come_down(n, tried):
     """Standing on a roof over the NPC: land on open ground at its height and walk in."""
     log("not at the NPC's height", round(state()["position"][1]), "/", round(HEIGHT[n[0]]))
-    if a.walk and HEIGHT[n[0]] - state()["position"][1] > 4 and wings():
-        # On a deck 8 m up with no way on foot (2584 at 665,969, 2026-12-25). The Daemon's flight ends at once this near, beside the deck.
-        clear_foes()
-        dismount()
-        payload("fly")
-        if wait(lambda s: s["motion"]["env"] == 2, 6) and go(deck_middle(n[1:], HEIGHT[n[0]]), 2, flying=True):
-            land()
+    if a.walk:
+        climb_to(n)
     if a.walk:
         return go(n[1:], 3) and level_with(n)
     for q in open_spots(n[1:], HEIGHT[n[0]], tried):

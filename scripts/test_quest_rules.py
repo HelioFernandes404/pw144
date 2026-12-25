@@ -210,6 +210,14 @@ class Stone(Case):
         self.assertTrue(c.q.stone((500, 0)))
         self.assertEqual((c.x, c.bag(STONE), c.gold), (400, 40, 10**6 - 3000))
 
+    def test_climbs_to_a_teleporter_on_a_deck(self):
+        c = self.stones()
+        c.teleporter, climbed = (3000, 100), []
+        c.q.npcs = lambda ids: [(4117, 100.0, 0.0)]
+        c.q.climb_to = climbed.append
+        self.assertTrue(c.q.stone((500, 0)))
+        self.assertEqual(climbed, [(4117, 100.0, 0.0)])
+
     def test_a_dear_or_a_far_teleporter_is_for_when_the_stones_are_gone(self):
         for offer in ((23000, 100), (3000, 400)):
             c = self.stones()
