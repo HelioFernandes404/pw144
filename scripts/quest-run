@@ -2266,7 +2266,7 @@ def buyers():
     at, size = 0x175AED2, 0x370
     n = struct.unpack_from("<I", b, at)[0]
     rec = (at + 4 + i * size for i in range(n))
-    return {struct.unpack_from("<I", b, r)[0] for r in rec if struct.unpack_from("<I", b, r + 0x2E8)[0] and not struct.unpack_from("<I", b, r + 0x2DC)[0]}
+    return {struct.unpack_from("<I", b, r)[0] for r in rec if struct.unpack_from("<I", b, r + 0x2E8)[0] and not struct.unpack_from("<I", b, r + 0x2DC)[0]} - {12960}  # it let both WBs' items lie, 530,660 (2026-12-25)
 
 
 def old_items():
