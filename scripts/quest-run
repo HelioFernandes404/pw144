@@ -2037,9 +2037,19 @@ def wanted(root, step):
     return [i for i, count in pairs if bag(i) < count]
 
 
+def plant_of(step):
+    """The plant only this step's Task lets one gather: its record in elements.data names the Task at +0x1b8 (2422, 27522, 2026-12-25)."""
+    data, k = (ROOT / "The Classic PW 1.4.4/data/elements.data").read_bytes(), -1
+    while (k := data.find(struct.pack("<I", step), k + 1)) >= 0:
+        tid = struct.unpack_from("<I", data, k - 0x1B8)[0] if k >= 0x1B8 else 0
+        if tid and tid in SPAWNS and len(data[k - 0x1B0 : k - 0x170].decode("utf-16le", "ignore").split("\0")[0]) > 3:
+            return tid
+    return None
+
+
 def collect(root, step, until):
     """Sweeps the item's area and gathers what is not an ordinary Mine until the item is in the bag."""
-    item, plant = wanted(root, step)[0], PLANTS.get(step)
+    item, plant = wanted(root, step)[0], PLANTS.get(step) or (plant_of(step) if wanted(root, step)[0] not in AREAS else None)
     if plant in SPAWNS:
         name, places = f"the places of plant {plant}", list(SPAWNS[plant])
         first = easiest(places)

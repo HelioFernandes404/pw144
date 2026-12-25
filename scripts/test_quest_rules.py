@@ -1199,6 +1199,19 @@ class Gear(Case):
 
 
 class Collect(Case):
+    def test_the_plant_of_a_step_is_read_from_the_game_s_data(self):
+        c = self.char()
+        f = c.q.ROOT / "The Classic PW 1.4.4/data/elements.data"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        rec = bytearray(0x200)
+        rec[0:4], rec[8:40] = (8591).to_bytes(4, "little"), "Erva do Desvio".encode("utf-16le").ljust(32, b"\0")
+        rec[0x1B8:0x1BC] = (2422).to_bytes(4, "little")
+        f.write_bytes(b"\0" * 64 + (2422).to_bytes(4, "little") + b"\0" * 700 + bytes(rec))
+        self.assertIsNone(c.q.plant_of(2422))  # nowhere on the map
+        c.q.SPAWNS[8591] = [(1690.0, -1480.0)]
+        self.assertEqual(c.q.plant_of(2422), 8591)
+        self.assertIsNone(c.q.plant_of(2423))
+
     def setUp(self):
         super().setUp()
         self.w.npc(6768, 30, 0)
