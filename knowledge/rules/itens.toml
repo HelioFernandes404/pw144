@@ -18,3 +18,9 @@ at = [[446, 568]]
 text = "Mochila cheia dos WBs: guardar no banqueiro, sem vender (usuário, 2026-12-24). Pedras de refino e o que não usam no dia a dia. O banco de cada um tem 16 espaços e 15 estão ocupados. Com a mochila cheia, compra em loja e entrega de missão com prêmio são recusadas sem aviso no log."
 source = "user"
 date = 2026-12-24
+
+[duble-de-corpo]
+names = ["Dublê de Corpo"]
+text = "Dublê de Corpo (36309) fica sempre na mochila: com ele o personagem não perde experiência quando morre. Nunca guardar no banco nem vender."
+source = "user"
+date = 2026-12-24
