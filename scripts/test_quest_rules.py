@@ -623,6 +623,31 @@ class Npc(Case):
         c = self.char(refuses={7})
         self.assertRaises(c.q.Refused, c.play, 7)
 
+    def behind_a_counter(self, r_, walk_m=100):
+        """Hands in to an NPC that nothing gets nearer to than `r_`."""
+        self.w.quest(7, GIVER, step(8, 3, TAKER))
+        c = self.char(pos=(200.0 - walk_m, 0.0), fence=(200, 0, r_))
+        c.active[7] = {"at": 0, "killed": {}}
+        return c, self.took(lambda: c.q.at_npc(TAKER, lambda: 7 not in c.active, "taskreturn", 8, 0))
+
+    def test_talks_from_the_first_place_it_touches(self):
+        """444,564: it walked round and back for 100 s, then the NPC answered from where it had stood first."""
+        c, took = self.behind_a_counter(5.2)
+        self.assertLess(took, 100 / sim.SPEED + 12)
+        self.assertEqual((c.said("no way around"), c.said("not confirmed")), ([], []))
+
+    def test_goes_round_when_it_is_too_far_to_talk(self):
+        with self.assertRaisesRegex(Exception, "not confirmed by NPC"):
+            self.behind_a_counter(6.2)
+        self.assertTrue(self.w.chars[-1].said("no way around"))
+
+    def test_goes_round_when_the_first_place_is_refused(self):
+        self.w.quest(7, GIVER, step(8, 3, TAKER))
+        c = self.char(pos=(150.0, 0.0), fence=(200, 0, 5.2), refuses={8})
+        c.active[7] = {"at": 0, "killed": {}}
+        self.assertRaises(c.q.Skip, c.q.at_npc, TAKER, lambda: 7 not in c.active, "taskreturn", 8, 0)
+        self.assertTrue(c.said("no way around"))
+
     def test_a_hand_in_has_four_attempts(self):
         """And the stall watch does not cut them short."""
         self.w.quest(7, GIVER, step(8, 3, TAKER))
@@ -1244,6 +1269,8 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("the gather is left after 25 s", "bag(item) > had, 45)", "bag(item) > had, 25)", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
     ("one round over the places", "for q in places * 2:", "for q in places:", Collect, "test_a_second_round"),
     ("an order to leave waits for the end", 'if ORDERS.leave and not', "if False and not", UserOrders, "test_skip_leaves_the_quest_at_once_and_for_good"),
+    ("round the NPC before asking it", "(4.5 if asked else TALK_M)", "4.5", Npc, "test_talks_from_the_first_place_it_touches"),
+    ("the Daemon's ladder within talking range", "math.dist(p, q) <= TALK_M and time.time() - closer > 2", "False", Npc, "test_talks_from_the_first_place_it_touches"),
     ("later uses up a try", "if not isinstance(e, PutOff):", "if True:", UserOrders, "test_later_comes_back_after_half_an_hour_with_its_tries"),
     ("next is only added to the queue", "x[0] not in ORDERS.first, ", "", UserOrders, "test_next_takes_the_place_of_one_begun"),
     ("a pause is silent", "time.time() - told > 300", "not told", UserOrders, "test_pause_between_two_quests_until_resume"),

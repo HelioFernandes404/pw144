@@ -241,6 +241,7 @@ class Char:
         self.level, self.exp, self.points = 19, 1000, 0  # 20: the runner goes for its horse
         self.stats = {"str": 70, "agi": 16, "int": 5, "vit": 30}
         self.dead_until, self.riding, self.challenge, self.stuck, self.moved_at = 0.0, False, False, False, 0.0
+        self.fence, self.pressed, self.back = None, 0.0, 0.0  # (x, z, r): nothing gets nearer than r to that place
         self.detour = 0.0  # metres its trips go round before they come nearer
         self.job, self.jobs, self.farm, self.auto, self.goal, self.foe, self.kill_at = None, 0, None, False, None, None, 0.0
         self.bags, self.worn = {}, {}  # slot -> [tid, count]; equipment slot -> tid
@@ -478,7 +479,7 @@ class Char:
         self.gathering = (self.clock.now + self.gather_s, int(key), (self.x, self.z), self.riding)
 
     def do_npchello(self, npc):
-        self.talks = int(npc) if self.near(self.w.npcs.get(int(npc), (1e9, 0)), 5) and self.clock.now - self.moved_at > 0.3 else 0
+        self.talks = int(npc) if self.near(self.w.npcs.get(int(npc), (1e9, 0)), 5.5) and self.clock.now - self.moved_at > 0.3 else 0
 
     def do_taskaccept(self, root):
         root = int(root)
@@ -548,6 +549,16 @@ class Char:
             self.moved_at = now
             return
         k = min(1, SPEED * dt / d) if d else 1
+        if self.back > 0:  # the Daemon's ladder: walks off and comes back
+            self.back -= SPEED * dt
+            self.x, self.z = self.x - (goal[0] - self.x) * k, self.z - (goal[1] - self.z) * k
+            self.moved_at = now
+            return
+        if self.fence and math.dist(self.fence[:2], (self.x + (goal[0] - self.x) * k, self.z + (goal[1] - self.z) * k)) < self.fence[2]:
+            self.pressed += dt
+            if self.job and self.pressed > 4:
+                self.pressed, self.back = 0.0, 15.0
+            return
         if d > 0.01:
             self.moved_at = now
         self.x, self.z = self.x + (goal[0] - self.x) * k, self.z + (goal[1] - self.z) * k

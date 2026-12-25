@@ -567,6 +567,7 @@ def clear_way(p):
         return
 
 
+TALK_M = 5.5  # an NPC answers from here: 4 of 4 from 5.2 m, behind what bars the last metres; refused from 6.4 m (2026-12-24)
 EDGE = 2.5 if a.fast else 12  # seconds within 7 m of the goal without getting closer: talking range is enough
 
 
@@ -1005,7 +1006,9 @@ def ride(p, again=False, patience=40):
             continue
         still = still + 1 if math.dist(s["position"], last) < 0.3 else 0  # height too: a long flight climbs straight up first
         last = s["position"]
-        if still >= (15 if a.fast else 3) and math.dist(p, q) <= 6.5:  # a counter or a wall in between: near enough to talk
+        # a counter or a wall in between: near enough to talk. Not a second try: the Daemon's ladder walked off and back for a minute
+        # at 444,564, and the NPC answered from the first place it had touched (2026-12-24).
+        if (still >= (15 if a.fast else 3) and math.dist(p, q) <= 6.5) or (a.walk and math.dist(p, q) <= TALK_M and time.time() - closer > 2):
             D.ask("job.stop", "ok")
             if raw_state().get("mount", {}).get("riding"):
                 payload("dismount")
@@ -1325,7 +1328,8 @@ def at_npc(tid, done, *verb, gate=None, tries=4):
             raise Skip(f"NPC {tid} cannot be reached on foot")
         if math.dist(found[0][1:], here(state())) > 2.5:
             go(found[0][1:], 2.5)
-        if a.walk and math.dist(found[0][1:], here(state())) > 4.5:  # "Serviço não disponível" from 6.4 m (2026-12-23)
+        # "Serviço não disponível" from 6.4 m (2026-12-23). Asked from where it stopped first; round it only when that is refused.
+        if a.walk and math.dist(found[0][1:], here(state())) > (4.5 if asked else TALK_M):
             around(found[0][1:])
         off = HEIGHT[found[0][0]] - state()["position"][1]
         if not a.walk and (attempt or off > 1.5) and math.dist(found[0][1:], here(state())) > 3.5:  # on a deck no path climbs (116,255): from the air

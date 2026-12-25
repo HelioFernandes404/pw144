@@ -31,6 +31,13 @@ side 16 m and 24 m (both), 2.5 s each. Then Portal da Cidade when teleports are 
 `nav.failed` reason `blocked`. Stuck within 30 m of the same place for 34 s: the same end. A trip asked for
 with `tcg go` never waits for the advisor; its job ends `failed`, reason `blocked`, `result.map` = where.
 
+## The last metres to an NPC (2026-12-24)
+
+Runtime, both WBs, four visits to the NPC at map 444,564: they touch something 5.2 m from it after about 10 s. The ladder
+above walked off and back for a minute, `around` for another, and then the NPC answered from 5.2 m, 4 times out of 4. From
+6.4 m it is refused ("Serviço não disponível"). So `quest-run` ends the trip once it is within `TALK_M` (5.5 m) and gets no nearer
+for 2 s, asks from there, and goes round only after a refusal.
+
 ## Shared files (`runs/shared`)
 
 - `hazards-world.json` `[x, z, r, unix time]`: hits that touch merge into one circle, up to 22 m. Expires

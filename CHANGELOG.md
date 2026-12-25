@@ -7,6 +7,8 @@ All notable changes. Format: Keep a Changelog; versions: SemVer 0.x.
 ### Added
 - `tcg run`: orders to the quest runner while it plays, to both runners of a pair: `status`, `why`, `pause`, `resume`, `skip`, `later`,
   `next` (`docs/protocol/runner.md`).
+- Fixed: `quest-run` on foot talks to an NPC from the first place it touches within 5.5 m, and goes round it only when refused; it spent about
+  100 s walking round one that answered from there all along.
 - Fixed: `knowledge.cpp` took the system's toml++ instead of the project's; with 3.5 installed, reading any TOML aborted.
 - `tcg refuel` (stones into the flyer worn); Payload verb `flyfuel`.
 - Route: leaves and avoids a player who attacks (`flee_players`, events `route.player_attack`, `route.player_avoided`); the same one again, or a
