@@ -962,6 +962,7 @@ def ride(p, again=False, patience=40):
         if job or "searching" not in str(refused) or time.time() > until:
             break
         nap(2, 1)
+        state()  # a stop, an order or a stall meanwhile
     if not job:
         J.note("refused", at=spot(here(state())), to=spot(p), why=str(refused)[:120])
         log("trip refused by the Daemon,", round(d), "m to", spot(p), "-", str(refused)[:120])
@@ -2587,6 +2588,8 @@ FORCED, REDONE = set(), set()  # "945!": take it even if the finished list has i
 def barred(t):
     """Not acceptable yet (a quest before it, an item): it stays in the queue without using up its tries."""
     why = D.ask("quest.why", task=t)
+    if a.walk and (why.get("giver") or {}).get("way") == "unreachable":
+        return True  # on an island in the sky: both stood under 468,568 for a minute and a half (2026-12-24)
     return why.get("state") == "blocked" and any(r.get("blocks_accept") for r in why.get("reasons") or [])
 
 

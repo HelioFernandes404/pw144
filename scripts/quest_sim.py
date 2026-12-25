@@ -241,6 +241,7 @@ class Char:
         self.level, self.exp, self.points = 19, 1000, 0  # 20: the runner goes for its horse
         self.stats = {"str": 70, "agi": 16, "int": 5, "vit": 30}
         self.dead_until, self.riding, self.challenge, self.stuck, self.moved_at = 0.0, False, False, False, 0.0
+        self.sky, self.searching = set(), 0.0  # quests whose giver is on an island in the sky; until when no way is found
         self.fence, self.pressed, self.back = None, 0.0, 0.0  # (x, z, r): nothing gets nearer than r to that place
         self.detour = 0.0  # metres its trips go round before they come nearer
         self.job, self.jobs, self.farm, self.auto, self.goal, self.foe, self.kill_at = None, 0, None, False, None, None, 0.0
@@ -381,6 +382,8 @@ class Char:
         return {}
 
     def on_job_start(self, kind, x, z, **how):
+        if self.clock.now < self.searching:
+            return {"error": "searching for a way there: ask again in some seconds"}
         if self.job:
             return {"error": "a job is running: tcg stop ends it"}
         if self.farm is not None:
@@ -427,7 +430,7 @@ class Char:
         return {"active": out, "finished": list(self.finished)}
 
     def on_quest_why(self, task):
-        return {"state": "ok", "reasons": [], "steps": []}
+        return {"state": "ok", "reasons": [], "steps": [], "giver": {"way": "unreachable"} if task in self.sky else {}}
 
     def on_quest_suggest(self, **kw):
         ids = [*self.active, *(t for t in self.offered if t not in self.active and t not in self.finished)]

@@ -79,3 +79,10 @@ names = ["anel físico", "anéis"]
 text = "WB usa anel físico, não mágico; são dois dedos (posições 9 e 10). Melhor até o nível 22: Símbolo Militar Inicial 24416 (nível 15, ataque 17, vem da Caixa Perfeita). Depois: 27153 Paz na Terra (item da 978 O Equilíbrio Celestial, troca no correio) = Anel Único 35635, ataque 13; 6518 Insígnia Nível 1 (nível 30, depois de Rank 1) = 20; 6520 Insígnia Nível 2 (nível 40) = 30; 1342 A Força dos Sem Alma (nível 40) = 28; 1651 Grande Dragão do Mar (nível 55) = 44. 27659 Anel Caçador de Sonhos (32) pede bilhete só de promoção."
 source = "live"
 date = 2026-12-23
+
+[jades-nivel-1]
+names = ["Jade", "pedras da Pedra Doida", "Alquimista"]
+quests = [7330]
+text = "O Comerciante (NPC) vende as pedras de nível 1 que a Pedra Doida pede (5292, 5299, 5306, 5313, 5320). As maiores se forjam no Alquimista: a de nível 2 leva 3 de nível 1; a 3 leva 9; a 4 leva 27."
+source = "user"
+date = 2026-12-24

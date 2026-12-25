@@ -724,6 +724,14 @@ class Play(Case):
         self.mains(c, until=lambda: 6 in c.finished, limit=900)
         self.assertEqual(c.said("SKIPPED 7") + c.said("LATER 7"), [])
 
+    def test_a_giver_on_an_island_in_the_sky_is_not_walked_to(self):
+        """468,568: both stood under it for a minute and a half."""
+        self.w.quest(7, GIVER, step(8, 3, TAKER))
+        self.w.quest(6, GIVER, step(9, 3, TAKER))
+        c = self.char(args=(7, 6), finished=[19000], sky={7})
+        self.mains(c, until=lambda: 6 in c.finished, limit=900)
+        self.assertEqual(c.said("accepted 7"), [])
+
     def test_timed_quests_are_offered_only_when_begun(self):
         self.w.quest(7, GIVER, step(8, 3, TAKER), windows=2)
         self.w.quest(6, GIVER, step(9, 3, TAKER))
@@ -1130,6 +1138,13 @@ class UserOrders(Case):
         self.mains(c, until=lambda: c.said("SKIPPED 7"), limit=600)
         self.assertFalse(foes[0].alive)
 
+    def test_skip_while_the_daemon_searches_for_a_way(self):
+        self.talks(7, 6)
+        c = self.char(args=(7, 6), finished=[19000], searching=self.w.clock.now + 600)
+        t0 = self.when(lambda: len(c.orders("job.start")) > 3, lambda: (self.ask(c, what="skip"), self.w.clock.now)[1])
+        self.mains(c, until=lambda: c.said("SKIPPED 7"), limit=300)
+        self.assertLess(self.w.clock.now - t0[0], 5)
+
     def test_skip_of_one_that_waits_in_the_queue(self):
         self.talks(7, 6, 5)
         c = self.char(args=(7, 6, 5), finished=[19000])
@@ -1271,6 +1286,8 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("an order to leave waits for the end", 'if ORDERS.leave and not', "if False and not", UserOrders, "test_skip_leaves_the_quest_at_once_and_for_good"),
     ("round the NPC before asking it", "(4.5 if asked else TALK_M)", "4.5", Npc, "test_talks_from_the_first_place_it_touches"),
     ("the Daemon's ladder within talking range", "math.dist(p, q) <= TALK_M and time.time() - closer > 2", "False", Npc, "test_talks_from_the_first_place_it_touches"),
+    ("a giver in the sky is walked to", 'get("way") == "unreachable"', 'get("way") == "x"', Play, "test_a_giver_on_an_island_in_the_sky_is_not_walked_to"),
+    ("orders wait for the search", "state()  # a stop, an order or a stall meanwhile", "pass", UserOrders, "test_skip_while_the_daemon_searches_for_a_way"),
     ("later uses up a try", "if not isinstance(e, PutOff):", "if True:", UserOrders, "test_later_comes_back_after_half_an_hour_with_its_tries"),
     ("next is only added to the queue", "x[0] not in ORDERS.first, ", "", UserOrders, "test_next_takes_the_place_of_one_begun"),
     ("a pause is silent", "time.time() - told > 300", "not told", UserOrders, "test_pause_between_two_quests_until_resume"),

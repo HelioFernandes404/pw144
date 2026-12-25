@@ -11,3 +11,9 @@ quests = [20605, 20606, 20610, 20625]
 text = "Parte 2 no Ancião 657,143. Feitas pela LP no nível 55 e 56: 20610 (10 caranguejos pacíficos em 639,176, 2 min), 20605 (10 agressivos nível 42 perto de 380,766), 20606 (5 cristais, planta 25740, no fundo do mar em 638,105: o comando de coleta mergulha sozinho, uns 30 s cada). Cada uma dá 1 Símbolo da Glória Abissal."
 source = "live"
 date = 2026-12-23
+
+[roteiro-40-77]
+names = ["Roteiro de up", "Pilar Esquisito", "CDU", "Vale da Fênix"]
+text = "Roteiro repassado pelo usuário: cultivo até o 40; no 40, Pilar Esquisito com o ancião da cidade da raça, que leva ao 56; depois a missão do ancião da CDU, até 57-58; depois todas as de matar 10 mobs da Cidade das Presas, Fei Wei, Pôr do Sol, Vila dos Sonhos e Vila da Pedra (cerca de 150), até 76-77; depois Vale da Fênix ou Trincheira."
+source = "user"
+date = 2026-12-24

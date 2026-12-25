@@ -47,3 +47,10 @@ quests = [20759]
 text = "Esperar o ciclo abrir em cima do voo, na ilha do NPC, e só ali se bufar. Pegar a missão e sair antes dos outros, voando baixo, para o fundo da trincheira, onde há menos gente. Atacar o monstro mais próximo: a disputa não deixa escolher. Mortos os 2 chefes, voltar logo para a ilha."
 source = "user"
 date = 2026-12-23
+
+[trincheira-quando]
+names = ["Trincheira"]
+quests = [20759]
+text = "Dica repassada: fazer depois do 70, com arma mold ou dusk +2 ou +3, que pesa na pontuação. Dá para seguir ali até o 100."
+source = "user"
+date = 2026-12-24

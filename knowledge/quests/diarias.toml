@@ -1,0 +1,31 @@
+[pedra-doida]
+names = ["Pedra Doida"]
+quests = [7330]
+at = [[530.5, 641.8]]
+text = "Uma missão por nível, do 30 ao 99 (7320 no 30, 7327 no 35, 7330 no 36), com Alicia Moon na Cidade do Dragão. Pede 1 jade de nível 1 de cada cor: 5292, 5299, 5306, 5313, 5320 (620 de ouro cada nas lojas em 2026-12-24). No nível 36 dá 68.100 de exp. O runner ainda não faz o último passo (método 5: voltar à Alicia)."
+source = "live"
+date = 2026-12-24
+
+[pedra-doida-reset]
+names = ["Pedra Doida"]
+text = "Dica repassada pelo usuário: volta a ficar disponível à 0h e também a cada 6 níveis. Subindo 6 níveis no mesmo dia dá para repetir."
+source = "user"
+date = 2026-12-24
+
+[token]
+names = ["TK", "Token", "Enviado do Castigo"]
+text = "Dica repassada: a partir do 60, com o Enviado do Castigo. Basta 1 golpe no mob para contar. Enquanto o tempo da TK corre, fazer as missões da Cidade da Presa e da Vila do Sonho. 4 TKs trocam por 1 garrafa grande de exp na loja de tokens."
+source = "user"
+date = 2026-12-24
+
+[broche-torto]
+names = ["Broche Torto", "Volta ao Mundo"]
+text = "Dica repassada: a partir do 70. Na primeira vez pega no Ancião da Cidade do Dragão e fala com Gronier Patinic, perto da Alicia Moon. Fala com 30 NPCs e volta ao Gronier; só gasta pedra de teleporte. A exp dobra no 80 e triplica no 90."
+source = "user"
+date = 2026-12-24
+
+[token-etapas]
+names = ["TK", "Token", "caixa de brocado"]
+text = "Cada TK tem 3 partes: esperar 20 minutos, matar um número de monstros que muda com o nível, e entregar uma caixa de brocado ao NPC indicado. Dá a exp e o item da loja de tokens."
+source = "user"
+date = 2026-12-24
