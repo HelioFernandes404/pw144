@@ -958,6 +958,20 @@ class Partner(Case):
             fcntl.flock(f, fcntl.LOCK_EX)
             self.assertTrue(self.took(lambda: c.q.abreast(7, 1, 1, "x")) > 800)
 
+    def test_a_place_the_partner_gave_up_before_is_tried_again(self):
+        c = self.char(partner=3)
+        self.w.pair(3, lost=[[400.0, 0.0]])
+        c.q.ride((400.0, 0.0))
+        self.assertFalse(c.said("the partner found no way"))
+        self.assertLess(abs(c.x - 400), 8)
+
+    def test_a_place_the_partner_gives_up_meanwhile_ends_the_trip(self):
+        c = self.char(partner=3)
+        t0 = self.w.clock.now
+        self.w.clock.hooks.append(lambda dt: self.w.clock.now > t0 + 5 and self.w.pair(3, lost=[[900.0, 0.0]]))
+        c.q.ride((900.0, 0.0))
+        self.assertTrue(c.said("the partner found no way"))
+
     def test_five_minutes_dead_or_fifteen_in_all(self):
         c = self.char(partner=3)
         mate = self.w.keep_pair(3, quest=7, dead=True)
@@ -1569,6 +1583,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("later uses up a try", "if not isinstance(e, PutOff):", "if True:", UserOrders, "test_later_comes_back_after_half_an_hour_with_its_tries"),
     ("next is only added to the queue", "x[0] not in ORDERS.first, ", "", UserOrders, "test_next_takes_the_place_of_one_begun"),
     ("a pause is silent", "time.time() - told > 300", "not told", UserOrders, "test_pause_between_two_quests_until_resume"),
+    ("a place given up is never tried again", "a.partner and not old and given_up(p)", "a.partner and given_up(p)", Partner, "test_a_place_the_partner_gave_up_before_is_tried_again"),
     ("boxes with a full bag", '["free"] < 6', '["free"] < 1', Boxes, "test_needs_six_free_slots"),
     ("the rest to STR", 'payload("points", vit, 0, st, ag)', 'payload("points", 0, 0, st + vit, ag)', Gear, "test_points_to_what_the_gear_needs_and_the_rest_vit"),
 )

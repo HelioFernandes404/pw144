@@ -980,6 +980,7 @@ def ride(p, again=False, patience=40):
     most, mark, marked = time.time() + 900, here(state()), time.time()
     still, last = 0, state()["position"]
     best, closer = d, time.time()
+    old = given_up(p)  # before this trip: tried again. It cut every later trip at once, a stone each, 46 m from 471,267 (both WBs, 2026-12-25)
     while time.time() < until and not STOP.exists():
         nap(1.5, 0.3)
         s = state()  # raises on death
@@ -1001,7 +1002,7 @@ def ride(p, again=False, patience=40):
             log("to and fro at", spot(q))
             lose(p)
             break
-        if a.walk and a.partner and given_up(p):
+        if a.walk and a.partner and not old and given_up(p):
             log("the partner found no way to", spot(p))
             break
         if not fly and not a.walk and v["hp"] < 0.6 * v["max_hp"] and math.dist(p, q) > 60:
