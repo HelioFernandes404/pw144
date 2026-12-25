@@ -970,7 +970,8 @@ def ride(p, again=False, patience=40):
     if not job:
         J.note("refused", at=spot(here(state())), to=spot(p), why=str(refused)[:120])
         log("trip refused by the Daemon,", round(d), "m to", spot(p), "-", str(refused)[:120])
-        return False
+        # No way by land in all that time (the lake of 20588, 492,896, 2026-12-25). Not for a hunt: its short patience tries other places.
+        return a.walk and patience >= 40 and "searching" in str(refused) and wings() and soar(p)
     log("trip by the Daemon,", round(d), "m to", spot(p), "by air" if fly else "on foot" if a.walk else "on the horse" if way else "")
     until = time.time() + 120 + d / 3
     # the way may be three times the straight line (round Cidade do Dragão to 513,597, 1.1 km for 335 m): cut there it went
