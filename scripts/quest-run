@@ -2080,12 +2080,16 @@ def collect(root, step, until):
             if not (go((x, z), 3) if swims else reach((x, z), 3)):
                 log("not reached", tid, "from", spot(here(state())))
             dismount()
+            if clear_foes() and math.dist((x, z), here(state())) > 3:  # heliowb gathered under fire until it died: 5,200 HP in 12 s (2026-12-25)
+                reach((x, z), 3)
             settle() if a.fast else time.sleep(1.5)
             payload("gather", struct.unpack("<i", struct.pack("<I", key))[0])
             # 30 s for these plants (elements.data +0x58): 25 s left just before the end (2026-12-23)
             HOLD[0] = time.time() + 45  # two of these are the 90 s of the stall watch
             had = bag(item)
-            wait(lambda _: have() or bag(item) > had, 45)  # one of five in the bag: on to the next plant
+            hit = lambda s: s["vitals"]["hp"] < 0.6 * s["vitals"]["max_hp"] and on_us()
+            wait(lambda s: have() or bag(item) > had or hit(s), 45)  # one of five in the bag: on to the next plant
+            clear_foes()
             if have():
                 log("got item", item, "from", tid, "at", spot((x, z)))
                 return

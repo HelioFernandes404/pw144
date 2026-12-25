@@ -1,0 +1,5 @@
+[amuleto-gold-evento]
+names = ["amuleto", "gold evento", "26645"]
+text = "Amuleto de Ouro 26645 (600 mil de vida) custa 8,00 Gold Evento na loja de evento (registro 579 do gshop1.data): payload eventbuy 26645 579 0. Trocar um amuleto já usado destrói o antigo com a carga que resta (sumiram dois 27070, com 14 mil e 78 mil): só trocar quando acabar."
+source = "live"
+date = 2026-12-25

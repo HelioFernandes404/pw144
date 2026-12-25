@@ -36,3 +36,9 @@ quests = [7333]
 text = "Depois de entregar as 5 jades ao Comerciante, a Alicia Moon só recebe a missão 10 minutos depois. Fazer outra missão nesse tempo."
 source = "live"
 date = 2026-12-24
+
+[tk-teste]
+names = ["tk", "token", "7059"]
+text = "Teste de 2026-12-25 com os dois WBs no nível 70 (Rato Infernal Ressuscitado 7059, em 647,475): parado por morte duas vezes; sozinhos 17 abates em 12 min, em grupo 11 em 5 min. Dois ratos ao mesmo tempo matam um deles. Sempre em grupo (scripts/wb-party) e nunca dar tk-stop no meio dos ratos. Pior que as missões nesse nível."
+source = "live"
+date = 2026-12-25

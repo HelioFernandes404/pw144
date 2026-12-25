@@ -1239,6 +1239,14 @@ class Collect(Case):
         self.collect(c)
         self.assertEqual((c.x, c.verbs("gather")), (have, []))
 
+    def test_no_gathering_under_attack(self):
+        c = self.gatherer((6769, 60, 0))
+        c.q.reach = lambda p, *a: (setattr(c, "x", p[0]), self.attack(c), c.clock.sleep(1), True)[3]
+        self.collect(c)
+        self.assertEqual(c.bag(5367), 1)
+        order = [(w, k.get("line", "")) for _, w, k in c.asked if w in ("farm.start",) or "gather" in str(k)]
+        self.assertEqual(order[0][0], "farm.start", order)
+
     def test_an_ordinary_mine_is_gathered_only_when_it_is_the_one_asked_for(self):
         c = self.gatherer((6768, 30, 0), (6769, 60, 0))
         c.q.COMMON = {6768, 6769}
@@ -1683,7 +1691,8 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("a partner that gave up is waited for", 'root not in h["open"]', "False", Partner, "test_no_use_waiting"),
     ("no help with the partner's count", 'if near and why and h.get("quest")', 'if False and h.get("quest")', Partner, "test_helps_with_the_partner_s_monsters"),
     ("the wrong race's plant", "PLANTS = {1935: 6768, 1936: 6769", "PLANTS = {1935: 6768, 1936: 6768", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
-    ("the gather is left after 25 s", "bag(item) > had, 45)", "bag(item) > had, 25)", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
+    ("gathers under fire", "if clear_foes() and math.dist((x, z), here(state())) > 3:", "if False:", Collect, "test_no_gathering_under_attack"),
+    ("the gather is left after 25 s", "bag(item) > had or hit(s), 45)", "bag(item) > had or hit(s), 25)", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
     ("one round over the places", "for q in places * 2:", "for q in places:", Collect, "test_a_second_round"),
     ("an order to leave waits for the end", 'if ORDERS.leave and not', "if False and not", UserOrders, "test_skip_leaves_the_quest_at_once_and_for_good"),
     ("round the NPC before asking it", "(4.5 if asked else TALK_M)", "4.5", Npc, "test_talks_from_the_first_place_it_touches"),
