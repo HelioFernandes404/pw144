@@ -971,6 +971,30 @@ class Play(Case):
         self.took(lambda: c.q.come_down((5, 3.0, 0.0), []))
         self.assertEqual(used, [True])  # below or level with it no stone helps
 
+    def test_a_wb_goes_down_a_gap_in_the_roof(self):
+        c = self.char(args=("--cls", "4"), pos=(0.0, 0.0))
+        c.y, c.q.HEIGHT[5], c.env, way = 228.0, 219.5, 0, []
+
+        def fly(goal, near, seconds):
+            way.append(goal)
+            c.x, c.y, c.z = goal
+            return True
+
+        def off():
+            c.env = 2
+            return True
+
+        def land():
+            c.env, c.y = 0, 219.5
+
+        c.q.surface = lambda p, top: (227.0, 1.0) if p[1] < 5 else None  # the roof ends 5 m to the north, over water
+        c.q.take_off, c.q.land, c.q.air_to = off, land, fly
+        self.took(lambda: self.assertTrue(c.q.come_down((5, 0.0, 0.0), [])))
+        self.assertEqual(len(way), 3)
+        self.assertTrue(way[0][2] >= 5 and way[0][1] > 240)
+        self.assertEqual(way[1][::2], way[0][::2])  # straight down the gap
+        self.assertEqual(way[2], (0.0, 221.5, 0.0))
+
     def test_a_wb_fights_beside_its_target_in_the_air(self):
         c = self.char(args=("--cls", "4"), pos=(0.0, 0.0))
         c.env, c.y, life, sent = 2, 300.0, [3000], []
@@ -1846,6 +1870,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("no wings to a teleporter", 'if again or job.get("reason") != "blocked"', 'if True or job.get("reason") != "blocked"', Stone, "test_flies_to_a_teleporter_with_no_way_on_foot"),
     ("stays on the roof", "> 4 and stone(n[1:], stuck=True)", "> 4 and False", Play, "test_a_stone_down_from_the_roof_over_an_npc"),
     ("no closer when refused", "elif MELEE and now - hurt > 6", "elif False and now - hurt > 6", Play, "test_a_wb_whose_blows_are_refused_goes_onto_its_target"),
+    ("down onto the roof", "if not h or h[0] < y + 2:", "if True:", Play, "test_a_wb_goes_down_a_gap_in_the_roof"),
     ("off at half HP", 'if v["hp"] >= v["max_hp"] * share:', "if True:", Play, "test_breathes_after_a_fight_before_the_trip"),
     ("into the crowd", "+ 40 * crowd[n[0]]", "", Play, "test_a_wb_picks_the_lone_flying_target"),
     ("two at once", "MELEE and len(near) > 1", "MELEE and len(near) > 9", Play, "test_a_wb_leaves_two_in_the_air_early"),
