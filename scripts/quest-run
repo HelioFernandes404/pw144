@@ -2166,7 +2166,8 @@ def collect(root, step, until):
     log("looking for item", item, "in", name)
     tried = {}
     have = lambda: item not in wanted(root, step) or leaf_id(step) != step
-    for q in places * 2:  # the second round: someone else's gather takes a plant away for a while
+    # The second round: someone else's gather takes a plant away for a while. More of them where one place gives three items (27256, 2026-12-26).
+    for q in places * max(2, 8 // max(len(places), 1)):
         if time.time() > until:
             break
         if have():  # it may arrive when this one had already left (heliowb, 2026-12-23)

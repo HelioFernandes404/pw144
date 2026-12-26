@@ -971,6 +971,26 @@ class Play(Case):
         self.took(lambda: c.q.come_down((5, 3.0, 0.0), []))
         self.assertEqual(used, [True])  # below or level with it no stone helps
 
+    def test_gathers_three_items_from_the_one_plant(self):
+        c = self.char(pos=(0.0, 0.0))
+        q, got = c.q, [0]
+        q.PLANTS[77], q.SPAWNS[35806] = 35806, [(0.0, 0.0)]
+        q.wanted = lambda root, step: [35802 if got[0] < 3 else 0]
+        q.leaf_id, q.bag = lambda step: 77, lambda item: got[0]
+        q.plants = lambda plant: [(1, 35806, 0.0, 0.0, 0.0)]
+        q.stone, q.fly, q.reach, q.clear_foes = (lambda *p, **k: True), (lambda p: True), (lambda *p: True), lambda: False
+        send = c.on_payload_cmd
+
+        def cmd(line):
+            if line.startswith("gather"):
+                got[0] += 1
+                line = "stop"  # the plants of the simulator are not these
+            return send(line)
+
+        c.on_payload_cmd = cmd
+        self.took(lambda: q.collect(77, 77, math.inf))
+        self.assertEqual(got[0], 3)
+
     def test_a_wb_flies_over_the_killers_of_arcadia(self):
         c = self.char(args=("--cls", "4"), pos=(0.0, 0.0))
         c.q.SPAWNS[7077] = [(100.0, 10.0), (120.0, -20.0), (140.0, 5.0)]
@@ -1881,6 +1901,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("no wings to a teleporter", 'if again or job.get("reason") != "blocked"', 'if True or job.get("reason") != "blocked"', Stone, "test_flies_to_a_teleporter_with_no_way_on_foot"),
     ("stays on the roof", "> 4 and stone(n[1:], stuck=True)", "> 4 and False", Play, "test_a_stone_down_from_the_roof_over_an_npc"),
     ("no closer when refused", "elif MELEE and now - hurt > 6", "elif False and now - hurt > 6", Play, "test_a_wb_whose_blows_are_refused_goes_onto_its_target"),
+    ("two rounds at the one plant", "max(2, 8 // max(len(places), 1))", "2", Play, "test_gathers_three_items_from_the_one_plant"),
     ("on foot among the killers", "if a.walk and wings() and among_killers(p, here(state())):", "if False:", Play, "test_a_wb_flies_over_the_killers_of_arcadia"),
     ("down onto the roof", "if not h or h[0] < y + 2:", "if True:", Play, "test_a_wb_goes_down_a_gap_in_the_roof"),
     ("off at half HP", 'if v["hp"] >= v["max_hp"] * share:', "if True:", Play, "test_breathes_after_a_fight_before_the_trip"),
@@ -1891,7 +1912,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("magic defence is not seen", "0x208 + 8 * k)[0] for k in range(5))", "0x208 + 8 * k)[0] * 0 for k in range(5))", Gear, "test_magic_defence_counts_for_pendants_and_belts"),
     ("gathers under fire", "if clear_foes() and math.dist((x, z), here(state())) > 3:", "if False:", Collect, "test_no_gathering_under_attack"),
     ("the gather is left after 25 s", "bag(item) > had or hit(s), 45)", "bag(item) > had or hit(s), 25)", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
-    ("one round over the places", "for q in places * 2:", "for q in places:", Collect, "test_a_second_round"),
+    ("one round over the places", "for q in places * max(2, 8 // max(len(places), 1)):", "for q in places:", Collect, "test_a_second_round"),
     ("an order to leave waits for the end", 'if ORDERS.leave and not', "if False and not", UserOrders, "test_skip_leaves_the_quest_at_once_and_for_good"),
     ("round the NPC before asking it", "(4.5 if asked else TALK_M)", "4.5", Npc, "test_talks_from_the_first_place_it_touches"),
     ("the Daemon's ladder within talking range", "math.dist(p, q) <= TALK_M and time.time() - closer > 2", "False", Npc, "test_talks_from_the_first_place_it_touches"),
