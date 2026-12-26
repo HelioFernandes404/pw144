@@ -1739,7 +1739,7 @@ def air_kill(n, boss=False):
     """True once it is dead; False to leave it alone."""
     said = 0.0
     t0 = sent = hurt = time.time()
-    sent, low, moving = 0.0, None, False
+    sent, low, moving, shifted = 0.0, None, False, 0.0
     while time.time() - t0 < (1200 if boss else 90):
         s, foe = state(), air_foe(n)
         if not foe or foe[1] <= 0:
@@ -1771,6 +1771,10 @@ def air_kill(n, boss=False):
                 k = AIR_NEAR / d
                 payload("flyto", round(p[0] + (at[0] - p[0]) * k, 1), round(p[2] + (at[2] - p[2]) * k, 1), round(p[1] + (at[1] - p[1]) * k, 1))
                 sent, moving, hurt = now, True, now
+        elif MELEE and now - hurt > 6 and now - shifted > 6:  # each blow refused 2 to 3 m from it, 20 s at a time (heliowb, 1582, 2026-12-26)
+            payload("flyto", round(p[0], 1), round(p[2], 1), round(p[1], 1))
+            shifted, moving = now, True
+            time.sleep(0.8)
         elif now - hurt > 20:
             log("air: no damage in 20 s at", round(d), "m")
             return False

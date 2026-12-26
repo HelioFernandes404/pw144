@@ -992,6 +992,23 @@ class Play(Case):
         self.took(lambda: self.assertTrue(c.q.air_kill(9)))
         self.assertTrue({"flyto", "cast", "attack"} <= set(sent))
 
+    def test_a_wb_whose_blows_are_refused_goes_onto_its_target(self):
+        c = self.char(args=("--cls", "4"), pos=(18.0, 0.0))
+        c.env, c.y, life = 2, 300.0, [2000]
+        c.q.air_foe = lambda n: ((20.0, 300.0, 0.0), life[0])
+        send = c.on_payload_cmd
+
+        def cmd(line):
+            w = line.split("\t")
+            if w[0] == "flyto":
+                c.x, c.z, c.y = map(float, w[1:4])
+            if w[0] in ("cast", "attack") and c.x > 19:  # not from 2 m
+                life[0] -= 400
+            return send(line)
+
+        c.on_payload_cmd = cmd
+        self.took(lambda: self.assertTrue(c.q.air_kill(9)))
+
     def test_talks_hovering_beside_an_npc(self):
         """3894 at 671,964, 30 m over the ground: both WBs hovered 1 m from it and gave its quest up."""
         c = self.char(pos=(0.0, 0.0))
@@ -1797,6 +1814,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("the wrong race's plant", "PLANTS = {1935: 6768, 1936: 6769", "PLANTS = {1935: 6768, 1936: 6768", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
     ("no wings to a teleporter", 'if again or job.get("reason") != "blocked"', 'if True or job.get("reason") != "blocked"', Stone, "test_flies_to_a_teleporter_with_no_way_on_foot"),
     ("stays on the roof", "> 4 and stone(n[1:], stuck=True)", "> 4 and False", Play, "test_a_stone_down_from_the_roof_over_an_npc"),
+    ("no closer when refused", "elif MELEE and now - hurt > 6", "elif False and now - hurt > 6", Play, "test_a_wb_whose_blows_are_refused_goes_onto_its_target"),
     ("no blow between the skills", "            elif MELEE:", "            elif False:", Play, "test_a_wb_fights_beside_its_target_in_the_air"),
     ("wings under water", '        payload("hold", 8)\n', '        pass\n', Play, "test_rises_to_the_surface_before_the_wings"),
     ("magic defence is not seen", "0x208 + 8 * k)[0] for k in range(5))", "0x208 + 8 * k)[0] * 0 for k in range(5))", Gear, "test_magic_defence_counts_for_pendants_and_belts"),
