@@ -1735,6 +1735,19 @@ def air_to(goal, near, seconds):
     return False
 
 
+def air_choice(live, at):
+    """The nearest one, but for a WB each neighbour within 15 m of it counts as 40 m: two dragons of 7076 killed heliowb (2512, 2026-12-26)."""
+    spot = {n[0]: (n[1], HEIGHT[n[0]], n[2]) for n in live}
+    crowd = {i: sum(math.dist(p, o) < 15 for o in spot.values()) - 1 if MELEE else 0 for i, p in spot.items()}
+    return min(live, key=lambda n: math.dist(spot[n[0]], at) + 40 * crowd[n[0]])
+
+
+def air_pressed(s):
+    """Two or more on a WB that is at 60 %: they took 3656 in 9 s."""
+    near = [m for m in s.get("attackers") or [] if m["distance_m"] < 20]
+    return MELEE and len(near) > 1 and s["vitals"]["hp"] < s["vitals"]["max_hp"] * 0.6
+
+
 def air_kill(n, boss=False):
     """True once it is dead; False to leave it alone."""
     said = 0.0
@@ -1747,7 +1760,7 @@ def air_kill(n, boss=False):
         at, (p, hp), now = s["position"], foe, time.time()
         if s["motion"]["env"] != 2:
             return False
-        if not air_care(s) or (boss and s["vitals"]["hp"] < s["vitals"]["max_hp"] * 0.5):
+        if not air_care(s) or air_pressed(s) or (boss and s["vitals"]["hp"] < s["vitals"]["max_hp"] * 0.5):
             log("air: hp", s["vitals"]["hp"], "- leaving")
             d = max(math.dist((at[0], at[2]), (p[0], p[2])), 1)
             air_to((at[0] + (at[0] - p[0]) * 90 / d, at[1] + 10, at[2] + (at[2] - p[2]) * 90 / d), 8, 25)
@@ -1822,7 +1835,7 @@ def air_hunt(root, step, until):
                 continue
         live = [n for n in npcs(set(left)) if avoid.get(n[0], 0) < now and (air_foe(n[0]) or (0, 0))[1] > 0]
         if live:
-            n = min(live, key=lambda n: math.dist((n[1], HEIGHT[n[0]], n[2]), at))
+            n = air_choice(live, at)
             goal = (n[1], at[1], n[2])
             d = math.dist((at[0], at[2]), (n[1], n[2]))
             if d > 30 and not AIR_BOSS & set(left) and at[1] > HEIGHT[n[0]] + 25:  # level first, then down: it starts over a city in the sky

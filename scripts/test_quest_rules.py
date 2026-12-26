@@ -1009,6 +1009,19 @@ class Play(Case):
         c.on_payload_cmd = cmd
         self.took(lambda: self.assertTrue(c.q.air_kill(9)))
 
+    def test_a_wb_picks_the_lone_flying_target(self):
+        live = [(1, 20.0, 0.0), (2, 24.0, 0.0), (3, 50.0, 0.0)]
+        for cls, want in (("4", 3), ("7", 1)):
+            q = self.char(args=("--cls", cls)).q
+            q.HEIGHT.update({1: 300.0, 2: 300.0, 3: 300.0})
+            self.assertEqual(q.air_choice(live, (0.0, 300.0, 0.0))[0], want)
+
+    def test_a_wb_leaves_two_in_the_air_early(self):
+        q = self.char(args=("--cls", "4")).q
+        two = [{"distance_m": 3.0}, {"distance_m": 9.0}]
+        for hp, foes, want in ((2500, two, True), (2500, two[:1], False), (4000, two, False)):
+            self.assertEqual(q.air_pressed({"vitals": {"hp": hp, "max_hp": 4600}, "attackers": foes}), want)
+
     def test_talks_hovering_beside_an_npc(self):
         """3894 at 671,964, 30 m over the ground: both WBs hovered 1 m from it and gave its quest up."""
         c = self.char(pos=(0.0, 0.0))
@@ -1815,6 +1828,8 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("no wings to a teleporter", 'if again or job.get("reason") != "blocked"', 'if True or job.get("reason") != "blocked"', Stone, "test_flies_to_a_teleporter_with_no_way_on_foot"),
     ("stays on the roof", "> 4 and stone(n[1:], stuck=True)", "> 4 and False", Play, "test_a_stone_down_from_the_roof_over_an_npc"),
     ("no closer when refused", "elif MELEE and now - hurt > 6", "elif False and now - hurt > 6", Play, "test_a_wb_whose_blows_are_refused_goes_onto_its_target"),
+    ("into the crowd", "+ 40 * crowd[n[0]]", "", Play, "test_a_wb_picks_the_lone_flying_target"),
+    ("two at once", "MELEE and len(near) > 1", "MELEE and len(near) > 9", Play, "test_a_wb_leaves_two_in_the_air_early"),
     ("no blow between the skills", "            elif MELEE:", "            elif False:", Play, "test_a_wb_fights_beside_its_target_in_the_air"),
     ("wings under water", '        payload("hold", 8)\n', '        pass\n', Play, "test_rises_to_the_surface_before_the_wings"),
     ("magic defence is not seen", "0x208 + 8 * k)[0] for k in range(5))", "0x208 + 8 * k)[0] * 0 for k in range(5))", Gear, "test_magic_defence_counts_for_pendants_and_belts"),
