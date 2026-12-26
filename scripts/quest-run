@@ -1441,27 +1441,23 @@ def deck_middle(p, y):
     return best[1] if best[0] else p
 
 
-def out_of_water():
-    """Up to the surface and off by wings, which are refused under water: both WBs swam under the deck of 7130 (649,560, 2026-12-25)."""
+def take_off():
+    """Off by wings; they are refused under water, so up to the surface first: both WBs swam under the deck of 7130 (649,560, 2026-12-25)."""
     if not wings():
         return False
     clear_foes()
     dismount()
-    payload("hold", 8)
-    time.sleep(6)
-    payload("hold", -1)
+    if state()["motion"]["env"] == 1:
+        payload("hold", 8)
+        time.sleep(6)
+        payload("hold", -1)
     payload("fly")
     return wait(lambda s: s["motion"]["env"] == 2, 6)
 
 
 def climb_to(n):
     """By wings up to an NPC on a deck 8 m up with no way on foot (2584 at 665,969, 2026-12-25). The Daemon's flight ends at once this near, beside the deck."""
-    if HEIGHT[n[0]] - state()["position"][1] <= 4 or not wings():
-        return
-    clear_foes()
-    dismount()
-    payload("fly")
-    if wait(lambda s: s["motion"]["env"] == 2, 6) and go(deck_middle(n[1:], HEIGHT[n[0]]), 2, flying=True):
+    if HEIGHT[n[0]] - state()["position"][1] > 4 and take_off() and go(deck_middle(n[1:], HEIGHT[n[0]]), 2, flying=True):
         land()
 
 
@@ -1524,8 +1520,10 @@ def at_npc(tid, done, *verb, gate=None, tries=4):
             fly(p)
             go(p, 3)
         if state()["motion"]["env"] == 1 and HEIGHT[found[0][0]] - state()["position"][1] > 4:  # in the water under its deck (446,571, 2026-12-23)
-            log("in the water under NPC", tid, "- the Daemon goes up to it")
-            cli("go", "npc", tid, *(["--fly"] if out_of_water() else []))
+            log("in the water under NPC", tid, "- up to it", "by wings" if wings() else "by the Daemon")
+            climb_to(found[0])
+            if state()["motion"]["env"] == 1:
+                cli("go", "npc", tid)
             wait(lambda s: s["motion"]["env"] == 0 and math.dist(found[0][1:], here(s)) < 4.5, 60)
             D.ask("job.stop", "ok")
         if not level_with(found[0]) and not come_down(found[0], ring):
