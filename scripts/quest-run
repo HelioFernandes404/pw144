@@ -1832,8 +1832,11 @@ def air_hunt(root, step, until):
             avoid[n[0]], moved = time.time() + (20 if won_it else 90), time.time()
             time.sleep(0.6)
             continue
-        pts = [p for t in left for p in SPAWNS.get(t, []) if math.dist(p, (at[0], at[2])) < 1500] or [p for t in left for p in SPAWNS.get(t, [])]
+        pts = [p for t in left for p in SPAWNS.get(t, []) if math.dist(p, (at[0], at[2])) < (400 if MELEE else 1500)] or [p for t in left for p in SPAWNS.get(t, [])]
         p = min(pts, key=lambda p: (visit.get(p, 0) > now - 120, visit.get(p, 0) if visit.get(p, 0) > now - 120 else 0, math.dist(p, (at[0], at[2]))))
+        if MELEE and math.dist(p, (at[0], at[2])) > 500:  # to where they are many, by stone or teleporter: 1582's nearest one hovers alone, 1 km from 18
+            p = max(pts, key=lambda p: sum(math.dist(p, o) < 300 for o in pts))
+            stone(p)
         visit[p] = now
         high = GROUND.get(p, at[1]) + (30 if AIR_BOSS & set(left) else 12)  # only what is within some 100 m is loaded: at their height, not under them
         air_to((p[0], high, p[1]), 25, 60 + math.dist(p, (at[0], at[2])) / 5)
