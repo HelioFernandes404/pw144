@@ -1072,6 +1072,12 @@ class Play(Case):
         self.took(lambda: self.assertTrue(c.q.air_kill(9)))
         self.assertTrue({"flyto", "cast", "attack"} <= set(sent))
 
+    def test_a_place_step_closes_by_walking_inside_it(self):
+        c = self.char(args=("--cls", "4"), pos=(0.0, 0.0))
+        gone = lambda: math.dist((c.x, c.z), (0.0, 0.0)) > 2  # as in the game: nothing for who stands where it landed
+        self.assertFalse(gone())
+        self.took(lambda: self.assertTrue(c.q.closes_walking((0.0, 0.0), gone)))
+
     def test_a_wb_whose_blows_are_refused_goes_onto_its_target(self):
         c = self.char(args=("--cls", "4"), pos=(18.0, 0.0))
         c.env, c.y, life = 2, 300.0, [2000]
@@ -1925,6 +1931,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("the wrong race's plant", "PLANTS = {1935: 6768, 1936: 6769", "PLANTS = {1935: 6768, 1936: 6768", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
     ("no wings to a teleporter", 'if again or job.get("reason") != "blocked"', 'if True or job.get("reason") != "blocked"', Stone, "test_flies_to_a_teleporter_with_no_way_on_foot"),
     ("stays on the roof", "> 4 and stone(n[1:], stuck=True)", "> 4 and False", Play, "test_a_stone_down_from_the_roof_over_an_npc"),
+    ("stands still in the place", "go((goal[0] + dx, goal[1] + dz), 1.5, seconds=5)", "pass", Play, "test_a_place_step_closes_by_walking_inside_it"),
     ("no closer when refused", "elif MELEE and now - hurt > 6", "elif False and now - hurt > 6", Play, "test_a_wb_whose_blows_are_refused_goes_onto_its_target"),
     ("into the canal by the teleporter", "if near and hover_in(near[0]):", "if False:", Play, "test_hovers_down_to_a_teleporter_with_no_way_on_foot"),
     ("two rounds at the one plant", "max(2, 8 // max(len(places), 1))", "2", Play, "test_gathers_three_items_from_the_one_plant"),

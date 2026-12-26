@@ -2947,7 +2947,7 @@ def play(root, choice, d):
                 CLOSES[0] = None
             if not reached and not gone():
                 raise Skip(f"place of step {step} not reached")
-            if not wait(lambda _: gone(), 40):
+            if not wait(lambda _: gone(), 8) and not closes_walking(goal, gone):
                 raise Skip(f"step {step} does not close at {spot(goal)}")
         elif q["method"] in (0, 1, 2):
             if not wait(lambda _: gone(), 60):
@@ -2982,6 +2982,16 @@ def site(root, step):
             todo.append(c)
             c = u32(c + 0x558)
     return None
+
+
+def closes_walking(goal, gone):
+    """A few steps to each side: landed from the air inside the place, both stood 40 s and the step closed only when they
+    walked (22586 and 27396, 2026-12-26)."""
+    for dx, dz in ((4, 0), (0, 4), (-4, 0), (0, 0)):
+        go((goal[0] + dx, goal[1] + dz), 1.5, seconds=5)
+        if wait(lambda _: gone(), 5):
+            return True
+    return False
 
 
 def inside(box):
