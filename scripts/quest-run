@@ -1244,6 +1244,9 @@ def by_teleporter(name, index, q):
         if again or job.get("reason") != "blocked" or math.dist(first, here(state())) > 1000 or not wings():
             break
         log("no way on foot to the teleporter: up to it by wings")
+        near = npcs({hops[0]["npc"]})[:1]
+        if near and hover_in(near[0]):  # 7427 in Arcádia: the Daemon's flight ended in the canal beside its deck (heliowb, 2026-12-26)
+            continue
         cli("go", "npc", hops[0]["npc"], "--fly")
         wait(lambda _: (D.ask("job.status", "job").get("job") or {}).get("state") not in ("running", "paused"), 45)
         D.ask("job.stop", "ok")

@@ -971,6 +971,31 @@ class Play(Case):
         self.took(lambda: c.q.come_down((5, 3.0, 0.0), []))
         self.assertEqual(used, [True])  # below or level with it no stone helps
 
+    def test_hovers_down_to_a_teleporter_with_no_way_on_foot(self):
+        c = self.char(args=("--cls", "4"), pos=(0.0, 0.0))
+        q, down, asked, flights = c.q, [], [], []
+        hop = {"npc": 7427, "map": [400.0, 550.0]}
+
+        real = q.D.ask
+
+        def ask(op, *reply, **k):
+            if not op.startswith("job."):
+                return real(op, *reply, **k)
+            if k.get("dry_run"):
+                return {"what": {"fee": 1000, "route": {"hops": [hop]}}}
+            if op == "job.start":
+                asked.append(op)
+                if len(asked) == 2:
+                    c.x = 5000.0  # taken there
+                return {"job": {"state": "failed", "reason": "blocked"} if len(asked) == 1 else {"state": "done"}}
+            return {"job": {"state": "done"}}
+
+        q.D.ask, q.wings, q.npcs = ask, lambda: True, lambda tids: [(5, 0.0, 0.0)]
+        q.climb_to, q.clear_foes, q.close_window, q.alight = lambda n: None, lambda: False, lambda: None, lambda: None
+        q.hover_in, q.cli = lambda n: down.append(n) or True, lambda *w: flights.append(w)
+        self.took(lambda: self.assertTrue(q.by_teleporter("x", 1, (5000.0, 0.0))))
+        self.assertEqual((len(down), len(asked), flights), (1, 2, []))
+
     def test_gathers_three_items_from_the_one_plant(self):
         c = self.char(pos=(0.0, 0.0))
         q, got = c.q, [0]
@@ -1901,6 +1926,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("no wings to a teleporter", 'if again or job.get("reason") != "blocked"', 'if True or job.get("reason") != "blocked"', Stone, "test_flies_to_a_teleporter_with_no_way_on_foot"),
     ("stays on the roof", "> 4 and stone(n[1:], stuck=True)", "> 4 and False", Play, "test_a_stone_down_from_the_roof_over_an_npc"),
     ("no closer when refused", "elif MELEE and now - hurt > 6", "elif False and now - hurt > 6", Play, "test_a_wb_whose_blows_are_refused_goes_onto_its_target"),
+    ("into the canal by the teleporter", "if near and hover_in(near[0]):", "if False:", Play, "test_hovers_down_to_a_teleporter_with_no_way_on_foot"),
     ("two rounds at the one plant", "max(2, 8 // max(len(places), 1))", "2", Play, "test_gathers_three_items_from_the_one_plant"),
     ("on foot among the killers", "if a.walk and wings() and among_killers(p, here(state())):", "if False:", Play, "test_a_wb_flies_over_the_killers_of_arcadia"),
     ("down onto the roof", "if not h or h[0] < y + 2:", "if True:", Play, "test_a_wb_goes_down_a_gap_in_the_roof"),
