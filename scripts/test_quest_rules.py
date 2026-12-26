@@ -524,6 +524,20 @@ class NoWay(Case):
         self.assertTrue(b.q.no_way(pts[0]))
         self.assertEqual(b.q.common_ground(8, pts[1:]), pts[1])
 
+    def test_the_second_account_waits_for_the_choice_of_the_first(self):
+        a, b = self.two("7")
+        pts, told = [(300.0, 0.0), (700.0, 0.0)], []
+        b.x, t0 = 720.0, self.w.clock.now
+        first, second = (a, b) if int(a.q.a.account) < int(b.q.a.account) else (b, a)
+        first.x, second.x = 290.0, 720.0
+
+        def choose(dt):
+            if self.w.clock.now > t0 + 2 and not told:
+                told.append(1)
+                first.q.pair_put(ground=[8, list(pts[0]), first.q.time.time()])
+        self.w.clock.hooks.append(choose)
+        self.assertEqual(second.q.common_ground(8, pts), pts[0])
+
     def test_a_bad_line_in_the_file_is_passed_over(self):
         c = self.char()
         f = c.q.ROOT / "runs/shared/no-way.txt"
@@ -1673,6 +1687,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("HP not told yet is dead", 'if u32(obj + off("npc", "max_hp")) else UNKNOWN_HP', "", Wings, "test_a_monster_never_selected_is_alive"),
     ("landed only below 2 m", 's["motion"]["env"] == 0 or s["position"][1] < s["motion"]["ground"] + 2', 's["position"][1] < s["motion"]["ground"] + 2', Land, "test_on_top_of_an_npc_it_has_landed"),
     ("a boss is a target", 'raise Skip(f"the target is a boss {sorted(STRONG & set(left))}")', "pass", NoWay, "test_a_boss_is_no_target_and_no_neighbour"),
+    ("the second does not wait for the ground", "until = time.time() + 6\n", "until = 0\n", NoWay, "test_the_second_account_waits_for_the_choice_of_the_first"),
     ("hunts beside a boss", " or boss_near(p)", "", NoWay, "test_a_boss_is_no_target_and_no_neighbour"),
     ("stands to fight a boss", "    if too_strong(on_us()):", "    if False:", ClearFoes, "test_a_boss_that_follows_is_not_fought"),
     ("clear_foes hunts the attackers' own kind", "here=True, monsters=NOTHING)", "here=True, monsters=sorted(foes))", ClearFoes, "test_kills_the_attacker_and_leaves_its_quiet_kin"),

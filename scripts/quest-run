@@ -1844,6 +1844,12 @@ def lose(*ps):
 def common_ground(step, pts):
     """The place both hunt at: what the partner chose for this step in the last 10 minutes, else the easiest, told to it."""
     m = partner().get("ground") if a.partner else None
+    if a.partner and a.partner < int(a.account) and not (m and m[0] == step and time.time() - m[2] < 600):
+        # both began in the same second, saw no choice and hunted 1.9 km apart for 20 minutes (2514, 2026-12-25): the first account chooses
+        until = time.time() + 6
+        while time.time() < until and not (m and m[0] == step and time.time() - m[2] < 600):
+            time.sleep(0.5)
+            m = partner().get("ground")
     if m and m[0] == step and time.time() - m[2] < 600:
         same = [p for p in pts if math.dist(p, m[1]) < 1]
         if same:
