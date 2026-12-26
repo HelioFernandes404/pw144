@@ -971,6 +971,17 @@ class Play(Case):
         self.took(lambda: c.q.come_down((5, 3.0, 0.0), []))
         self.assertEqual(used, [True])  # below or level with it no stone helps
 
+    def test_a_wb_flies_over_the_killers_of_arcadia(self):
+        c = self.char(args=("--cls", "4"), pos=(0.0, 0.0))
+        c.q.SPAWNS[7077] = [(100.0, 10.0), (120.0, -20.0), (140.0, 5.0)]
+        self.assertTrue(c.q.among_killers((300.0, 0.0), (0.0, 0.0)))
+        self.assertFalse(c.q.among_killers((0.0, 300.0), (0.0, 0.0)))  # another way
+        self.assertFalse(c.q.among_killers((120.0, 0.0), (80.0, 0.0)))  # a few steps of a hunt
+        flown = []
+        c.q.soar, c.q.wings = lambda p: flown.append(p) or True, lambda: True
+        self.took(lambda: self.assertTrue(c.q.ride((300.0, 0.0))))
+        self.assertEqual(flown, [(300.0, 0.0)])
+
     def test_a_wb_goes_down_a_gap_in_the_roof(self):
         c = self.char(args=("--cls", "4"), pos=(0.0, 0.0))
         c.y, c.q.HEIGHT[5], c.env, way = 228.0, 219.5, 0, []
@@ -1870,6 +1881,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("no wings to a teleporter", 'if again or job.get("reason") != "blocked"', 'if True or job.get("reason") != "blocked"', Stone, "test_flies_to_a_teleporter_with_no_way_on_foot"),
     ("stays on the roof", "> 4 and stone(n[1:], stuck=True)", "> 4 and False", Play, "test_a_stone_down_from_the_roof_over_an_npc"),
     ("no closer when refused", "elif MELEE and now - hurt > 6", "elif False and now - hurt > 6", Play, "test_a_wb_whose_blows_are_refused_goes_onto_its_target"),
+    ("on foot among the killers", "if a.walk and wings() and among_killers(p, here(state())):", "if False:", Play, "test_a_wb_flies_over_the_killers_of_arcadia"),
     ("down onto the roof", "if not h or h[0] < y + 2:", "if True:", Play, "test_a_wb_goes_down_a_gap_in_the_roof"),
     ("off at half HP", 'if v["hp"] >= v["max_hp"] * share:', "if True:", Play, "test_breathes_after_a_fight_before_the_trip"),
     ("into the crowd", "+ 40 * crowd[n[0]]", "", Play, "test_a_wb_picks_the_lone_flying_target"),

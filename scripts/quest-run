@@ -907,6 +907,18 @@ def deadly(p, q):
     return False
 
 
+KILLERS = (7077, 7025)  # Coelho Fofinho (75, shoots) and Espectro de Aurum (74): both WBs, deaths on foot around Arcádia (2026-12-26)
+
+
+def among_killers(p, q):
+    """The straight way on foot from q to p passes three or more places of them: over it by wings."""
+    d = math.dist(p, q)
+    if d < 60:
+        return False
+    way = [(q[0] + (p[0] - q[0]) * i / (d // 20 + 1), q[1] + (p[1] - q[1]) * i / (d // 20 + 1)) for i in range(int(d // 20) + 2)]
+    return sum(min(math.dist(m, w) for w in way) < 35 for t in KILLERS for m in SPAWNS.get(t, [])) >= 3
+
+
 LEAVING = [False]  # just finished a hunt: aggressive monsters all around
 
 
@@ -1006,6 +1018,8 @@ def ride(p, again=False, patience=40):
         return False
     clear_foes()
     d = math.dist(p, here(state()))
+    if a.walk and wings() and among_killers(p, here(state())):
+        return soar(p)
     at = state()["position"]
     way = next((w["by"] for w in itinerary(p) if not w["stone"]), None)
     if way == "wings":
