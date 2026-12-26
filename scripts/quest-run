@@ -982,7 +982,19 @@ def clear_foes(seconds=45):
     finally:
         D.ask("farm.stop", "ok")
     log("nothing on it any more" if clear >= 4 else "still attacked after 45 s: leaving anyway")
+    if clear >= 4:
+        breathe()
     return True
+
+
+def breathe(share=0.8, seconds=25):
+    """Stands until its HP is back, before a walk past monsters: heliowb left at half HP and died on the way (2295, 2026-12-26)."""
+    until = time.time() + seconds
+    while time.time() < until and not on_us():
+        v = state()["vitals"]
+        if v["hp"] >= v["max_hp"] * share:
+            return
+        time.sleep(0.5)
 
 
 def ride(p, again=False, patience=40):

@@ -1009,6 +1009,24 @@ class Play(Case):
         c.on_payload_cmd = cmd
         self.took(lambda: self.assertTrue(c.q.air_kill(9)))
 
+    def test_breathes_after_a_fight_before_the_trip(self):
+        q = self.char(args=("--cls", "4")).q
+        hp, looks = [2300], []
+        q.on_us = lambda: set()
+
+        def look():
+            looks.append(hp[0])
+            hp[0] += 400
+            return {"vitals": {"hp": looks[-1], "max_hp": 4600}}
+
+        q.state = look
+        self.took(q.breathe)
+        self.assertGreaterEqual(looks[-1], 4600 * 0.8)
+        looks.clear()
+        hp[0], q.on_us = 2300, lambda: {7048}  # hit again: no standing there
+        self.took(q.breathe)
+        self.assertEqual(looks, [])
+
     def test_a_wb_picks_the_lone_flying_target(self):
         live = [(1, 20.0, 0.0), (2, 24.0, 0.0), (3, 50.0, 0.0)]
         for cls, want in (("4", 3), ("7", 1)):
@@ -1828,6 +1846,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("no wings to a teleporter", 'if again or job.get("reason") != "blocked"', 'if True or job.get("reason") != "blocked"', Stone, "test_flies_to_a_teleporter_with_no_way_on_foot"),
     ("stays on the roof", "> 4 and stone(n[1:], stuck=True)", "> 4 and False", Play, "test_a_stone_down_from_the_roof_over_an_npc"),
     ("no closer when refused", "elif MELEE and now - hurt > 6", "elif False and now - hurt > 6", Play, "test_a_wb_whose_blows_are_refused_goes_onto_its_target"),
+    ("off at half HP", 'if v["hp"] >= v["max_hp"] * share:', "if True:", Play, "test_breathes_after_a_fight_before_the_trip"),
     ("into the crowd", "+ 40 * crowd[n[0]]", "", Play, "test_a_wb_picks_the_lone_flying_target"),
     ("two at once", "MELEE and len(near) > 1", "MELEE and len(near) > 9", Play, "test_a_wb_leaves_two_in_the_air_early"),
     ("no blow between the skills", "            elif MELEE:", "            elif False:", Play, "test_a_wb_fights_beside_its_target_in_the_air"),
