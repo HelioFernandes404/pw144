@@ -917,6 +917,25 @@ class Play(Case):
         self.took(lambda: self.assertTrue(c.q.come_down((5, 3.0, 0.0), [])))
         self.assertEqual(went, [False, True, False])
 
+    def test_rises_to_the_surface_before_the_wings(self):
+        """Under the deck of 7130 at 649,560 both WBs swam until the stall: wings are refused under water."""
+        c = self.char(pos=(0.0, 0.0))
+        c.env, c.y, rose, send = 1, 211.0, [], c.on_payload_cmd
+
+        def cmd(line):
+            w = line.split("\t")
+            if w[0] == "hold" and int(w[1]) > 0:
+                rose.append(1)
+            if w[0] == "fly" and rose:
+                c.env = 2
+            return send(line)
+
+        c.on_payload_cmd = cmd
+        self.took(lambda: self.assertFalse(c.q.out_of_water()))
+        self.assertEqual(rose, [])  # no flyer worn
+        c.winged, c.q.WINGS[0] = True, 0.0
+        self.took(lambda: self.assertTrue(c.q.out_of_water()))
+
     def test_talks_hovering_beside_an_npc(self):
         """3894 at 671,964, 30 m over the ground: both WBs hovered 1 m from it and gave its quest up."""
         c = self.char(pos=(0.0, 0.0))
@@ -1720,6 +1739,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("a partner that gave up is waited for", 'root not in h["open"]', "False", Partner, "test_no_use_waiting"),
     ("no help with the partner's count", 'if near and why and h.get("quest")', 'if False and h.get("quest")', Partner, "test_helps_with_the_partner_s_monsters"),
     ("the wrong race's plant", "PLANTS = {1935: 6768, 1936: 6769", "PLANTS = {1935: 6768, 1936: 6768", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
+    ("wings under water", 'payload("hold", 8)\n    time.sleep(6)\n    payload("hold", -1)\n    payload("fly")\n    return', 'payload("fly")\n    return', Play, "test_rises_to_the_surface_before_the_wings"),
     ("magic defence is not seen", "0x208 + 8 * k)[0] for k in range(5))", "0x208 + 8 * k)[0] * 0 for k in range(5))", Gear, "test_magic_defence_counts_for_pendants_and_belts"),
     ("gathers under fire", "if clear_foes() and math.dist((x, z), here(state())) > 3:", "if False:", Collect, "test_no_gathering_under_attack"),
     ("the gather is left after 25 s", "bag(item) > had or hit(s), 45)", "bag(item) > had or hit(s), 25)", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),

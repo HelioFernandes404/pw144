@@ -36,3 +36,9 @@ names = ["12517", "12520", "12523"]
 text = "Usuário liberou vender nos dois WBs a Armadura, as Perneiras e as Botas de Ferro Pesado (12517, 12520, 12523), 2026-12-25."
 source = "user"
 date = 2026-12-25
+
+[venda-wbs-loja]
+names = ["venda", "equipamento", "WB"]
+text = "Usuário liberou em 2026-12-25 vender nos dois WBs o equipamento trocado pelas peças de loja de nível 60 a 71 (12542, 1874, 12554, 1884, 5071, 1860, 12552, 1878, 35637, 35639, 35635) e trocar também o anel. O NPC paga 0 por ele: a venda só libera espaço."
+source = "user"
+date = 2026-12-25

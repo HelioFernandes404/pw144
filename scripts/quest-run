@@ -1441,6 +1441,19 @@ def deck_middle(p, y):
     return best[1] if best[0] else p
 
 
+def out_of_water():
+    """Up to the surface and off by wings, which are refused under water: both WBs swam under the deck of 7130 (649,560, 2026-12-25)."""
+    if not wings():
+        return False
+    clear_foes()
+    dismount()
+    payload("hold", 8)
+    time.sleep(6)
+    payload("hold", -1)
+    payload("fly")
+    return wait(lambda s: s["motion"]["env"] == 2, 6)
+
+
 def climb_to(n):
     """By wings up to an NPC on a deck 8 m up with no way on foot (2584 at 665,969, 2026-12-25). The Daemon's flight ends at once this near, beside the deck."""
     if HEIGHT[n[0]] - state()["position"][1] <= 4 or not wings():
@@ -1512,8 +1525,8 @@ def at_npc(tid, done, *verb, gate=None, tries=4):
             go(p, 3)
         if state()["motion"]["env"] == 1 and HEIGHT[found[0][0]] - state()["position"][1] > 4:  # in the water under its deck (446,571, 2026-12-23)
             log("in the water under NPC", tid, "- the Daemon goes up to it")
-            cli("go", "npc", tid)
-            wait(lambda s: s["motion"]["env"] != 1 and math.dist(found[0][1:], here(s)) < 4.5, 60)
+            cli("go", "npc", tid, *(["--fly"] if out_of_water() else []))
+            wait(lambda s: s["motion"]["env"] == 0 and math.dist(found[0][1:], here(s)) < 4.5, 60)
             D.ask("job.stop", "ok")
         if not level_with(found[0]) and not come_down(found[0], ring):
             raise Skip(f"NPC {tid} cannot be reached on foot")
@@ -2348,7 +2361,11 @@ OLD = {12839: "Martelo Duplo da Chama Férrea", 12835: "Machado Crescente", 1249
        # freed on 2026-12-25; the gear is sold only once something better is worn (what is worn is not in the bag)
        36092: "Alto-Falante", 8039: "Hier. 1 da Lâmina do Trovão", 1222: "Amuleto Bom da Lâmina Quebrada", 24387: "Marreta Dupla do Guarda",
        12531: "Manta de Treinamento", 12515: "Elmo do Rio de Montanha", 12532: "Braceletes Pesados Alma Férrea",
-       12517: "Armadura de Ferro Pesado", 12520: "Perneiras de Ferro Pesado", 12523: "Botas de Ferro Pesado"}
+       12517: "Armadura de Ferro Pesado", 12520: "Perneiras de Ferro Pesado", 12523: "Botas de Ferro Pesado",
+       # what the shop gear of level 60 to 71 replaced (user, 2026-12-25)
+       12542: "Manta da Cova Gélida", 1874: "Armadura de Guerra do Paraíso", 12554: "Proteção de Perna Alma Caçada",
+       1884: "Botas de Coração do Céu", 5071: "Mangas Estanca-Sangue", 1860: "Mangas de Coração do Céu",
+       12552: "Elmo Pesado da Terra Secreta", 1878: "Elmo Gui Yuan", 35637: "Pingente Único", 35639: "Cinturão Único", 35635: "Anel Único"}
 if a.cls == 7:  # helioep only: "itens fracos" (user, 2026-12-23); the ring is a second one of what it wears
     OLD = {12602: "Cinto da Seita de Su Muer", 12600: "Anel de Aparição"}
 sell_after = 0.0
