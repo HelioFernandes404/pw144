@@ -301,6 +301,9 @@ class Stone(Case):
         c.give(STONE)
         self.assertTrue(c.q.stone((1000, 0)))
         self.assertEqual(c.bag(STONE), 10)
+        self.w.waypoints, c.x = [("Perto", 1040, 0)], 1100.0
+        self.assertTrue(c.q.stone((1000, 0), stuck=True))  # held on a roof or in a hole: that is what they are kept for
+        self.assertEqual(c.bag(STONE), 9)
 
     def test_dismounts_first(self):
         c = self.stones(riding=True)
@@ -1758,7 +1761,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("clear_foes hunts the attackers' own kind", "here=True, monsters=NOTHING)", "here=True, monsters=sorted(foes))", ClearFoes, "test_kills_the_attacker_and_leaves_its_quiet_kin"),
     ("the same, in the whole quest", "here=True, monsters=NOTHING)", "here=True, monsters=sorted(foes))", Together, "test_count_done_quiet_kin_near_stone_wanted_partner_at_the_npc"),
     ("a stone must save 300 m", "STONE_SAVES = 150", "STONE_SAVES = 300", Stone, "test_only_when_it_saves_150_m"),
-    ("all the stones are spent", "have <= STONES_KEPT", "have <= 0", Stone, "test_ten_are_kept"),
+    ("all the stones are spent", "have <= (0 if stuck else STONES_KEPT)", "have <= 0", Stone, "test_ten_are_kept"),
     ("no fight when the stone is refused", "clear_foes(20)", "pass", Stone, "test_refused_in_combat_clears_the_foes_and_tries_again"),
     ("a wait for the partner is a stall", 'phase == "wait" or ', "", Stall, "test_not_while_waiting_for_the_partner"),
     ("HOLD is ignored", "time.time() < HOLD[0] or ", "", Stall, "test_not_while_it_stands_on_purpose"),

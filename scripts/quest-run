@@ -1257,7 +1257,7 @@ def stone(p, stuck=False):
         return False
     if a.walk and not stuck and by_teleporter(name, index, q):
         return True
-    if have <= STONES_KEPT or slot is None:
+    if have <= (0 if stuck else STONES_KEPT) or slot is None:  # the ten kept are for when it is stuck
         return False
     at = here(state())  # a trip by teleporter given up half way
     if state()["motion"]["env"] == 2:
