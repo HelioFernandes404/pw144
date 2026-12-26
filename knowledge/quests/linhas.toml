@@ -17,3 +17,9 @@ names = ["Roteiro de up", "Pilar Esquisito", "CDU", "Vale da Fênix"]
 text = "Roteiro repassado pelo usuário: cultivo até o 40; no 40, Pilar Esquisito com o ancião da cidade da raça, que leva ao 56; depois a missão do ancião da CDU, até 57-58; depois todas as de matar 10 mobs da Cidade das Presas, Fei Wei, Pôr do Sol, Vila dos Sonhos e Vila da Pedra (cerca de 150), até 76-77; depois Vale da Fênix ou Trincheira."
 source = "user"
 date = 2026-12-24
+
+[ritual-lealdade]
+names = ["Ritual de Passagem: Lealdade", "20611", "pilar"]
+text = "20611 (Ritual de Passagem: Lealdade, 600.000 de exp, Ancião 25122 em 657,143, nível 40 ou mais) só é aceita em grupo com exatamente 1 personagem de nível 80 a 150, que recebe a 20612. Os dois WBs, em grupo no nível 71, foram recusados em 2026-12-25."
+source = "game-data"
+date = 2026-12-25
