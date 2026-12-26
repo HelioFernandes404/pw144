@@ -252,6 +252,23 @@ class Stone(Case):
         self.assertTrue(c.q.stone((500, 0)))
         self.assertEqual(climbed, [(4117, 100.0, 0.0)])
 
+    def test_flies_to_a_teleporter_with_no_way_on_foot(self):
+        c = self.stones()
+        c.teleporter, flown, start = (3000, 100), [], c.on_job_start
+        c.winged, c.q.WINGS[0] = True, 0.0
+
+        def job(**kw):
+            if kw.get("kind") == "teleport" and not kw.get("dry_run") and not flown:
+                c.last_job = {"id": 0, "state": "failed", "reason": "blocked"}
+                return {"job": dict(c.last_job)}
+            got = start(**kw)
+            for hop in got.get("what", {}).get("route", {}).get("hops", []):
+                hop["npc"] = 29198
+            return got
+        c.on_job_start, c.q.cli = job, lambda *w: flown.append(w)
+        self.assertTrue(c.q.stone((500, 0)))
+        self.assertEqual((flown, c.x, c.bag(STONE)), ([("go", "npc", 29198, "--fly")], 400, 40))
+
     def test_a_dear_or_a_far_teleporter_is_for_when_the_stones_are_gone(self):
         for offer in ((23000, 100), (3000, 400)):
             c = self.stones()
@@ -1739,6 +1756,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("a partner that gave up is waited for", 'root not in h["open"]', "False", Partner, "test_no_use_waiting"),
     ("no help with the partner's count", 'if near and why and h.get("quest")', 'if False and h.get("quest")', Partner, "test_helps_with_the_partner_s_monsters"),
     ("the wrong race's plant", "PLANTS = {1935: 6768, 1936: 6769", "PLANTS = {1935: 6768, 1936: 6768", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
+    ("no wings to a teleporter", 'if again or job.get("reason") != "blocked"', 'if True or job.get("reason") != "blocked"', Stone, "test_flies_to_a_teleporter_with_no_way_on_foot"),
     ("wings under water", '        payload("hold", 8)\n', '        pass\n', Play, "test_rises_to_the_surface_before_the_wings"),
     ("magic defence is not seen", "0x208 + 8 * k)[0] for k in range(5))", "0x208 + 8 * k)[0] * 0 for k in range(5))", Gear, "test_magic_defence_counts_for_pendants_and_belts"),
     ("gathers under fire", "if clear_foes() and math.dist((x, z), here(state())) > 3:", "if False:", Collect, "test_no_gathering_under_attack"),
