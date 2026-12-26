@@ -1679,6 +1679,10 @@ AIR_NEAR, AIR_REACH = 17, 23  # where it stops from the target, and from how far
 AIR_POTIONS = (8612, 1801, 1798, 1797, 8620)
 AIR_MANA = (1809, 1805)
 AIR_BOSS = set()  # 4359 (Lobo-rei de Hades) was tried once, 2026-12-23: the flight ended at the first cast and it fought on the ground
+MELEE = a.cls == 4  # a WB fights in the air beside its target: hammer reach, the user's combo, normal attacks in the gaps
+if MELEE:
+    AIR_COMBO = ((106, 3.0, 0.7), (195, 8.0, 0.8), (104, 6.0, 0.9), (102, 3.0, 0.7))  # re/data/skills.jsonl
+    AIR_NEAR, AIR_REACH = 1.5, 3.2
 AIR = {"potion": 0.0, "mana": 0.0, "guard": 0.0, "cast": 0.0, "ready": {}}
 
 
@@ -1698,7 +1702,7 @@ def air_care(s):
     """Potion and Barreira de Penas; False when it has to leave the fight."""
     v, now = s["vitals"], time.time()
     share = v["hp"] / v["max_hp"]
-    if share < 0.65 and now > AIR["potion"]:
+    if share < (0.45 if MELEE else 0.65) and now > AIR["potion"]:  # a WB has the amulet first (user, 2026-12-25)
         slot = next((i for want in AIR_POTIONS for i, t in pack(0xF98).items() if t == want), None)
         if slot is not None:
             payload("useitem", slot)
@@ -1708,7 +1712,7 @@ def air_care(s):
         if slot is not None:
             payload("useitem", slot)
             AIR["mana"] = now + 15.5
-    if share < 0.75 and now > AIR["guard"] and now > AIR["cast"]:
+    if not MELEE and share < 0.75 and now > AIR["guard"] and now > AIR["cast"]:
         payload("cast", 19)
         AIR["guard"], AIR["cast"] = now + 31, now + 1.3
     return share > 0.35
@@ -1763,7 +1767,7 @@ def air_kill(n, boss=False):
                 payload("flyto", round(p[0] + (at[0] - p[0]) * k, 1), round(p[2] + (at[2] - p[2]) * k, 1), round(p[1] + 17, 1))
                 sent, moving, hurt = now, True, now
         elif d > AIR_REACH:
-            if now - sent > 1.5:
+            if now - sent > (0.6 if MELEE else 1.5):
                 k = AIR_NEAR / d
                 payload("flyto", round(p[0] + (at[0] - p[0]) * k, 1), round(p[2] + (at[2] - p[2]) * k, 1), round(p[1] + (at[1] - p[1]) * k, 1))
                 sent, moving, hurt = now, True, now
@@ -1782,6 +1786,9 @@ def air_kill(n, boss=False):
             if skill:
                 payload("cast", skill[0])
                 AIR["cast"], AIR["ready"][skill[0]] = now + skill[2] + 0.35, now + skill[1] + skill[2]
+            elif MELEE:
+                payload("attack")
+                AIR["cast"] = now + 1.2
         time.sleep(0.15)
     return False
 
@@ -1903,7 +1910,7 @@ def hunt(root, step, until):
             break
         if near0 and a.cls == 7 and set(left) <= AIR_BOSS:
             stone(easiest([p for t in left for p in SPAWNS.get(t, [])]))
-        if near0 and all(flies(t) or t in AIR_BOSS for t in left) and a.cls == 7:
+        if near0 and all(flies(t) or t in AIR_BOSS for t in left) and (a.cls == 7 or MELEE and wings()):
             return air_hunt(root, step, until)
         if near0 and all(flies(t) for t in left):
             raise Skip(f"flying monsters {list(left)}")
