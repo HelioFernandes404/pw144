@@ -5,6 +5,7 @@ import fcntl
 import json
 import math
 import socket
+import struct
 import sys
 import threading
 import time
@@ -1147,6 +1148,19 @@ class Gear(Case):
         c.q.wear_rings()
         self.assertEqual({c.worn[9], c.worn[10]}, {4, 2})  # 5 is above its level
 
+    def test_magic_defence_counts_for_pendants_and_belts(self):
+        c = self.rings({}, 1)
+
+        def record(physical, *magic):
+            data = bytearray(0x494)
+            struct.pack_into("<i", data, 0x200, physical)
+            for k, v in enumerate(magic):
+                struct.pack_into("<i", data, 0x208 + 8 * k, v)
+            return bytes(data)
+        self.assertEqual(c.q.guard_of(record(48), 0), 48)
+        self.assertEqual(c.q.guard_of(record(0, 147, 147, 147, 147, 147), 0), 147)
+        self.assertEqual(c.q.guard_of(record(0, 147), 0), 0)  # one element alone protects from little
+
     def test_no_ring_that_is_no_better(self):
         c = self.rings({9: 4, 10: 2}, 1, 3)
         c.q.wear_rings()
@@ -1706,6 +1720,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("a partner that gave up is waited for", 'root not in h["open"]', "False", Partner, "test_no_use_waiting"),
     ("no help with the partner's count", 'if near and why and h.get("quest")', 'if False and h.get("quest")', Partner, "test_helps_with_the_partner_s_monsters"),
     ("the wrong race's plant", "PLANTS = {1935: 6768, 1936: 6769", "PLANTS = {1935: 6768, 1936: 6768", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
+    ("magic defence is not seen", "0x208 + 8 * k)[0] for k in range(5))", "0x208 + 8 * k)[0] * 0 for k in range(5))", Gear, "test_magic_defence_counts_for_pendants_and_belts"),
     ("gathers under fire", "if clear_foes() and math.dist((x, z), here(state())) > 3:", "if False:", Collect, "test_no_gathering_under_attack"),
     ("the gather is left after 25 s", "bag(item) > had or hit(s), 45)", "bag(item) > had or hit(s), 25)", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
     ("one round over the places", "for q in places * 2:", "for q in places:", Collect, "test_a_second_round"),

@@ -2179,6 +2179,12 @@ def load_gear(bit=4):
             GEAR[tid] = (PLACE[major], struct.unpack_from("<i", data, at + 0x194)[0] or level, level, st, ag, it, vit)
 
 
+def guard_of(data, at):
+    """What a pendant or a belt protects: physical (+0x200) or the weakest of the five magic ones (+0x208, pairs), the larger.
+    With the physical alone it took off the magic ones just bought (user, 2026-12-25)."""
+    return max(struct.unpack_from("<i", data, at + 0x200)[0], min(struct.unpack_from("<i", data, at + 0x208 + 8 * k)[0] for k in range(5)))
+
+
 def load_rings(bit=4):
     """DECORATION_ESSENCE, 0x494 bytes: major type 247 = ring, physical attack at +0x1f0 (Símbolo Militar Inicial 24416 = 17)."""
     data = (ROOT / "The Classic PW 1.4.4/data/elements.data").read_bytes()
@@ -2192,14 +2198,14 @@ def load_rings(bit=4):
         attack = struct.unpack_from("<i", data, first + 0x1F0)[0]
         if major == 247 and attack > 0 and mask >> bit & 1:
             RINGS[tid] = (attack, level)
-        guard = struct.unpack_from("<i", data, first + 0x200)[0]
+        guard = guard_of(data, first)
         if major in (171, 234) and guard > 0 and mask >> bit & 1:
             TRINKETS[tid] = ({171: 2, 234: 5}[major], guard, level)
         first += size
 
 
 def wear_trinkets():
-    """The pendant (slot 2) and the belt (slot 5) with the most defence at +0x200; both lay in the bag unused (user, 2026-12-23)."""
+    """The pendant (slot 2) and the belt (slot 5) with the most defence (guard_of); both lay in the bag unused (user, 2026-12-23)."""
     if not RINGS:
         load_rings()
     level = state()["character"]["level"]
