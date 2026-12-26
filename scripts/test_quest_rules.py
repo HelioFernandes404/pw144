@@ -953,6 +953,21 @@ class Play(Case):
         c.winged, c.q.WINGS[0] = True, 0.0
         self.took(lambda: self.assertTrue(c.q.take_off()))
 
+    def test_a_stone_down_from_the_roof_over_an_npc(self):
+        c = self.char(pos=(0.0, 0.0))
+        c.y, c.q.HEIGHT[5], c.env, used = 215.0, 200.0, 0, []
+
+        def stone(p, stuck=False):
+            used.append(stuck)
+            c.y = 200.0
+            return True
+        c.q.stone, c.q.reach = stone, lambda p, near: True
+        self.took(lambda: self.assertTrue(c.q.come_down((5, 3.0, 0.0), [])))
+        self.assertEqual(used, [True])
+        c.q.go = lambda p, near, flying=False: True
+        self.took(lambda: c.q.come_down((5, 3.0, 0.0), []))
+        self.assertEqual(used, [True])  # below or level with it no stone helps
+
     def test_talks_hovering_beside_an_npc(self):
         """3894 at 671,964, 30 m over the ground: both WBs hovered 1 m from it and gave its quest up."""
         c = self.char(pos=(0.0, 0.0))
@@ -1757,6 +1772,7 @@ MUTANTS = (  # what breaks, where in the source, by what, the test that must fai
     ("no help with the partner's count", 'if near and why and h.get("quest")', 'if False and h.get("quest")', Partner, "test_helps_with_the_partner_s_monsters"),
     ("the wrong race's plant", "PLANTS = {1935: 6768, 1936: 6769", "PLANTS = {1935: 6768, 1936: 6768", Collect, "test_only_the_own_race_s_plant_on_foot_and_to_the_end"),
     ("no wings to a teleporter", 'if again or job.get("reason") != "blocked"', 'if True or job.get("reason") != "blocked"', Stone, "test_flies_to_a_teleporter_with_no_way_on_foot"),
+    ("stays on the roof", "> 4 and stone(n[1:], stuck=True)", "> 4 and False", Play, "test_a_stone_down_from_the_roof_over_an_npc"),
     ("wings under water", '        payload("hold", 8)\n', '        pass\n', Play, "test_rises_to_the_surface_before_the_wings"),
     ("magic defence is not seen", "0x208 + 8 * k)[0] for k in range(5))", "0x208 + 8 * k)[0] * 0 for k in range(5))", Gear, "test_magic_defence_counts_for_pendants_and_belts"),
     ("gathers under fire", "if clear_foes() and math.dist((x, z), here(state())) > 3:", "if False:", Collect, "test_no_gathering_under_attack"),
