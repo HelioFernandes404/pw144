@@ -1215,7 +1215,7 @@ def by_teleporter(name, index, q):
             job = D.ask("job.status", "job").get("job") or {}
         D.ask("job.stop", "ok")
         # No way on foot to the one of 112,258 from the banker's: a stone each, or 14 minutes of flight (both WBs, 2026-12-26).
-        if again or job.get("reason") != "blocked" or math.dist(first, here(state())) > NPC_NEAR_M or not wings():
+        if again or job.get("reason") != "blocked" or math.dist(first, here(state())) > 1000 or not wings():
             break
         log("no way on foot to the teleporter: up to it by wings")
         cli("go", "npc", hops[0]["npc"], "--fly")
